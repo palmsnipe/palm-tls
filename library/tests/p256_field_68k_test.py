@@ -53,15 +53,26 @@ def check_reduction(cpu):
     # With zero low limbs, Montgomery cancellation leaves the high half
     # intact. Exercise the comparison at and around each limb of p.
     out, product = 0x101002, 0x102002
-    values = [P]
+    radix = 1 << 256
+    values = [P * radix]
     for bit in range(0, 256, 16):
-        values.extend((P - (1 << bit), P + (1 << bit)))
+        values.extend(((P - (1 << bit)) * radix, (P + (1 << bit)) * radix))
+    # Stress carries between the eight 32-bit cancellation rounds, including
+    # arbitrary products up to the single-subtraction bound T < p*radix.
+    values.extend((0, 1, radix - 1, P * radix - 1))
+    for digit in range(8):
+        mask = ((1 << 32) - 1) << (32 * digit)
+        values.extend((mask, radix - 1 - mask, (P - 1) * radix + mask))
+    rng = random.Random(68032)
+    values.extend(rng.randrange(P * radix) for _ in range(256))
     for value in values:
-        wide = bytes(32) + encode(value) + struct.pack('>H', value >> 256)
-        cpu.cpu.mem_write(product, wide)
+        wide = encode(value) + encode(value >> 256) + struct.pack('>H', value >> 512)
+        cpu.cpu.mem_write(product - 2, b'OK' + wide + b'OK')
         cpu.cpu.mem_write(out - 2, b'OK' + b'\xa5' * LIMBS.size + b'OK')
         cpu.invoke('FeMontgomeryReducePublic', (out, product), False)
-        assert cpu.cpu.mem_read(out - 2, LIMBS.size + 4) == b'OK' + encode(value % P) + b'OK'
+        expected = encode(value * MONTGOMERY_INVERSE % P)
+        assert cpu.cpu.mem_read(out - 2, LIMBS.size + 4) == b'OK' + expected + b'OK', hex(value)
+        assert cpu.cpu.mem_read(product - 2, 2) == cpu.cpu.mem_read(product + len(wide), 2) == b'OK'
     return len(values)
 
 

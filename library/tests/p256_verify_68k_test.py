@@ -42,6 +42,17 @@ def test_vectors(verifier):
     peer = multiply(7, G)
     for digit in range(1, 16, 2):
         vectors.extend([(0, peer, digit), (0, peer, 32 - digit)])
+    # Choose affine points whose first doubling halves a known Montgomery
+    # residue (x^2 - 1)*R. Include an odd residue where adding p fits and
+    # one where the sum equals R and the carry is the only nonzero bit.
+    radix = 1 << 256
+    for residue in (2, 7, radix - P, P - 16):
+        x_squared = (1 + residue * pow(radix, -1, P)) % P
+        x = pow(x_squared, (P + 1) // 4, P)
+        y_squared = (x**3 - 3*x + B) % P
+        y = pow(y_squared, (P + 1) // 4, P)
+        assert x*x % P == x_squared and y*y % P == y_squared
+        vectors.append((0, (x, y), 2))
     vectors.extend((rng.randrange(1, N), multiply(rng.randrange(1, N), G),
                     rng.randrange(1, N)) for _ in range(24))
     for left, peer, right in vectors:

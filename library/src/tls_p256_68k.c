@@ -117,58 +117,30 @@ static inline __attribute__((always_inline)) u32 MultiplyWord(u16 left, u16 righ
 /* For radix R=2^256, p=R-2^224+2^192+2^96-1. The low word m
  * cancels against -m. Add the terms at words 6 and 12, subtract the
  * term at word 14, and return the contribution at word 16. */
-static inline __attribute__((always_inline)) u16 CancelMontgomeryWord(u16 *row,
-    bool publicInputs)
+static inline __attribute__((always_inline)) u16 CancelMontgomeryWord(u16 *row)
 {
     u16 m = row[0];
     u16 carry = 0;
     u16 word;
     u32 tail;
 
-    if (publicInputs) {
-        /* The five limbs between the positive terms need writes only
-         * while a carry propagates. Branches preserve the extend bit. */
-        __asm__ volatile(
-            "add.w %[m],12(%[row])\n\t"
-            "bcc.s 1f\n\t"
-            "addq.w #1,14(%[row])\n\t"
-            "bcc.s 1f\n\t"
-            "addq.w #1,16(%[row])\n\t"
-            "bcc.s 1f\n\t"
-            "addq.w #1,18(%[row])\n\t"
-            "bcc.s 1f\n\t"
-            "addq.w #1,20(%[row])\n\t"
-            "bcc.s 1f\n\t"
-            "addq.w #1,22(%[row])\n\t"
-            "1: move.w 24(%[row]),%[word]\n\t"
-            "addx.w %[m],%[word]\n\t"
-            "move.w %[word],24(%[row])\n\t"
-            "move.w 26(%[row]),%[word]\n\t"
-            "addx.w %[carry],%[word]\n\t"
-            "move.w %[word],26(%[row])\n\t"
-            "addx.w %[carry],%[carry]"
-            : [carry] "+&d"(carry), [word] "=&d"(word)
-            : [row] "a"(row), [m] "d"(m) : "cc", "memory");
-    }
-    else {
-        u16 *next = row + 7;
-        __asm__ volatile(
-            "add.w %[m],-2(%[next])\n\t"
-            ".rept 5\n\t"
-            "move.w (%[next]),%[word]\n\t"
-            "addx.w %[carry],%[word]\n\t"
-            "move.w %[word],(%[next])+\n\t"
-            ".endr\n\t"
-            "move.w (%[next]),%[word]\n\t"
-            "addx.w %[m],%[word]\n\t"
-            "move.w %[word],(%[next])+\n\t"
-            "move.w (%[next]),%[word]\n\t"
-            "addx.w %[carry],%[word]\n\t"
-            "move.w %[word],(%[next])\n\t"
-            "addx.w %[carry],%[carry]"
-            : [next] "+&a"(next), [carry] "+&d"(carry), [word] "=&d"(word)
-            : [m] "d"(m) : "cc", "memory");
-    }
+    u16 *next = row + 7;
+    __asm__ volatile(
+        "add.w %[m],-2(%[next])\n\t"
+        ".rept 5\n\t"
+        "move.w (%[next]),%[word]\n\t"
+        "addx.w %[carry],%[word]\n\t"
+        "move.w %[word],(%[next])+\n\t"
+        ".endr\n\t"
+        "move.w (%[next]),%[word]\n\t"
+        "addx.w %[m],%[word]\n\t"
+        "move.w %[word],(%[next])+\n\t"
+        "move.w (%[next]),%[word]\n\t"
+        "addx.w %[carry],%[word]\n\t"
+        "move.w %[word],(%[next])\n\t"
+        "addx.w %[carry],%[carry]"
+        : [next] "+&a"(next), [carry] "+&d"(carry), [word] "=&d"(word)
+        : [m] "d"(m) : "cc", "memory");
 
     /* A carry from the positive terms implies m is nonzero. The last
      * two limbs fit in one long after swapping their order. */
@@ -189,7 +161,7 @@ static inline __attribute__((always_inline)) u16 CancelMontgomeryWord(u16 *row,
 static void FeMontgomeryReduce(Fe256 *out, u16 *product)
 {
     for (unsigned row = 0; row < FIELD_LIMBS; ++row) {
-        u16 carry = CancelMontgomeryWord(product + row, false);
+        u16 carry = CancelMontgomeryWord(product + row);
         u16 *next = product + row + FIELD_LIMBS;
         u16 count = FIELD_LIMBS - row - 1;
         u16 word;
@@ -257,30 +229,102 @@ static void FeSquare(Fe256 *out, const Fe256 *value)
     FeMontgomeryReduce(out, product);
 }
 
-/* Public operands allow early exits during carry propagation and comparison. */
-static void FeMontgomeryReducePublic(Fe256 *out, u16 *product)
+/* Canonicalize a public value below 2p. A nonzero high indicates a carry. */
+static void FeReducePublic(Fe256 *value, u16 high)
 {
-    for (unsigned row = 0; row < FIELD_LIMBS; ++row) {
-        u32 carry = CancelMontgomeryWord(product + row, true);
-        u16 *next = product + row + FIELD_LIMBS;
-        while (carry != 0) {
-            u32 word = (u32)*next + carry;
-            *next++ = (u16)word;
-            carry = word >> 16;
-        }
-    }
-    const u16 *low = product + FIELD_LIMBS;
-    if (product[2 * FIELD_LIMBS] == 0) {
+    if (high == 0) {
         for (unsigned i = FIELD_LIMBS; i-- > 0;) {
-            if (low[i] < kPrime.v[i]) {
-                memcpy(out->v, low, sizeof(out->v));
+            if (value->v[i] < kPrime.v[i])
                 return;
-            }
-            if (low[i] > kPrime.v[i])
+            if (value->v[i] > kPrime.v[i])
                 break;
         }
     }
-    PalmSubtractWords16(out->v, low, kPrime.v);
+    PalmSubtractWords16(value->v, value->v, kPrime.v);
+}
+
+static void FeAddPublic(Fe256 *out, const Fe256 *left, const Fe256 *right)
+{
+    u16 carry = PalmAddWords16(out->v, left->v, right->v);
+    FeReducePublic(out, carry);
+}
+
+static void FeSubtractPublic(Fe256 *out, const Fe256 *left, const Fe256 *right)
+{
+    if (PalmSubtractWords16(out->v, left->v, right->v))
+        PalmAddWords16(out->v, out->v, kPrime.v);
+}
+
+/* Scale by 3/2 for public point doubling. When x is odd, (x+p)/2 is
+ * its modular half. Rotate the carry from x+p into the top limb. */
+static void FeThreeHalvesPublic(Fe256 *out, const Fe256 *x)
+{
+    Fe256 half;
+    u16 carry = 0;
+    if (x->v[0] & 1U)
+        carry = PalmAddWords16(half.v, x->v, kPrime.v);
+    else
+        half = *x;
+    u16 *end = half.v + FIELD_LIMBS;
+    __asm__ volatile(
+        "lsr.w #1,%[carry]\n\t"
+        ".rept 16\n\t"
+        "roxr.w -(%[end])\n\t"
+        ".endr"
+        : [end] "+a"(end), [carry] "+d"(carry) : : "cc", "memory");
+    FeAddPublic(out, x, &half);
+}
+
+/* Cancel two 16-bit limbs per round with the 68000's long arithmetic.
+ * In radix B=2^32, p=B^8-B^7+B^6+B^3-1. Adding m*p for m=row[0]
+ * cancels that digit. Each round adds m at digits 3 and 6, subtracts m
+ * at digit 7, and adds m at digit 8. Only public operands reach here. */
+static void FeMontgomeryReducePublic(Fe256 *out, u16 *product)
+{
+    u16 *row = product;
+    u16 *dest = out->v;
+    u16 count = 7, pending = 0;
+    u16 high = product[2 * FIELD_LIMBS];
+    u32 m, word;
+    __asm__ volatile(
+        /* Pack adjacent little-endian limbs into native big-endian longs. */
+        ".rept 16\n\t"
+        "move.l (%[row]),%[word]\n\t"
+        "swap %[word]\n\t"
+        "move.l %[word],(%[row])+\n\t"
+        ".endr\n\t"
+        "lea -64(%[row]),%[row]\n\t"
+        "1: move.l (%[row]),%[m]\n\t"
+        "add.l %[m],12(%[row])\n\t"
+        "bcc.s 2f\n\t"
+        "addq.l #1,16(%[row])\n\t"
+        "bcc.s 2f\n\t"
+        "addq.l #1,20(%[row])\n\t"
+        "2: move.l 24(%[row]),%[word]\n\t"
+        "addx.l %[m],%[word]\n\t"
+        "move.l %[word],24(%[row])\n\t"
+        /* A carry out of digit 6 implies m != 0, so m-carry fits. */
+        "move.l %[m],%[word]\n\t"
+        "subx.l %[zero],%[word]\n\t"
+        "sub.l %[word],28(%[row])\n\t"
+        "subx.l %[zero],%[m]\n\t"
+        /* Carry beyond digit 8 is first needed at digit 8 of the next row. */
+        "lsr.w #1,%[pending]\n\t"
+        "move.l 32(%[row]),%[word]\n\t"
+        "addx.l %[m],%[word]\n\t"
+        "move.l %[word],32(%[row])\n\t"
+        "addx.w %[pending],%[pending]\n\t"
+        "addq.l #4,%[row]\n\t"
+        "dbra %[count],1b\n\t"
+        ".rept 8\n\t"
+        "move.l (%[row])+,%[word]\n\t"
+        "swap %[word]\n\t"
+        "move.l %[word],(%[dest])+\n\t"
+        ".endr"
+        : [row] "+&a"(row), [dest] "+&a"(dest), [pending] "+&d"(pending),
+          [count] "+&d"(count), [m] "=&d"(m), [word] "=&d"(word)
+        : [zero] "d"((u32)0) : "cc", "memory");
+    FeReducePublic(out, high + pending);
 }
 
 enum { HALF_LIMBS = FIELD_LIMBS / 2, HALF_PRODUCT_LIMBS = 2 * HALF_LIMBS };
@@ -318,22 +362,30 @@ static bool HalfDifference(u16 *out, const Fe256 *value)
 {
     const u16 *low = value->v;
     const u16 *high = low + HALF_LIMBS;
-    bool negative = false;
-    for (unsigned i = HALF_LIMBS; i > 0; --i) {
-        if (low[i - 1] != high[i - 1]) {
-            negative = low[i - 1] < high[i - 1];
-            break;
-        }
+    u16 *next = out;
+    u16 word, rhs;
+    __asm__ volatile(
+        "move.w (%[low])+,%[word]\n\t"
+        "sub.w (%[high])+,%[word]\n\t"
+        "move.w %[word],(%[next])+\n\t"
+        ".rept 7\n\t"
+        "move.w (%[low])+,%[word]\n\t"
+        "move.w (%[high])+,%[rhs]\n\t"
+        "subx.w %[rhs],%[word]\n\t"
+        "move.w %[word],(%[next])+\n\t"
+        ".endr\n\t"
+        "subx.w %[word],%[word]"
+        : [next] "+&a"(next), [low] "+&a"(low), [high] "+&a"(high),
+          [word] "=&d"(word), [rhs] "=&d"(rhs) : : "cc", "memory");
+    if (word) {
+        __asm__ volatile(
+            "neg.w (%[out])+\n\t"
+            ".rept 7\n\t"
+            "negx.w (%[out])+\n\t"
+            ".endr"
+            : [out] "+a"(out) : : "cc", "memory");
     }
-    const u16 *larger = negative ? high : low;
-    const u16 *smaller = negative ? low : high;
-    u32 borrow = 0;
-    for (unsigned i = 0; i < HALF_LIMBS; ++i) {
-        u32 word = (u32)larger[i] - smaller[i] - borrow;
-        out[i] = (u16)word;
-        borrow = word >> 31;
-    }
-    return negative;
+    return word != 0;
 }
 
 /* Reassemble the exact 512-bit product. With B = 2^128, the coefficient of
@@ -341,33 +393,28 @@ static bool HalfDifference(u16 *out, const Fe256 *value)
  * Its magnitude can occupy 257 bits, so keep the extra carry word. */
 static void CombineHalfProducts(u16 *product, u16 *middle, bool subtract)
 {
-    u16 mask = subtract ? 0xffff : 0;
-    int32_t carry = 0;
-    for (unsigned i = 0; i < HALF_PRODUCT_LIMBS; ++i) {
-        int32_t term = (int32_t)(middle[i] ^ mask) - mask;
-        int32_t word = (int32_t)product[i] + product[i + HALF_PRODUCT_LIMBS] + term + carry;
-        middle[i] = (u16)word;
-        carry = word >> 16;
-    }
-    middle[HALF_PRODUCT_LIMBS] = (u16)carry;
+    /* The first subtraction can borrow. Its mask represents -1 in the
+     * high word. Adding the high product gives the unsigned cross term. */
+    u16 high;
+    if (subtract)
+        high = PalmSubtractWords16(middle, product, middle);
+    else
+        high = PalmAddWords16(middle, product, middle) & 1U;
+    high += PalmAddWords16(middle, middle, product + HALF_PRODUCT_LIMBS) & 1U;
 
-    u32 carryWord = 0;
     u16 *dest = product + HALF_LIMBS;
-    for (unsigned i = 0; i <= HALF_PRODUCT_LIMBS; ++i) {
-        u32 word = (u32)*dest + middle[i] + carryWord;
+    high += PalmAddWords16(dest, dest, middle) & 1U;
+    dest += HALF_PRODUCT_LIMBS;
+    while (high) {
+        u32 word = (u32)*dest + high;
         *dest++ = (u16)word;
-        carryWord = word >> 16;
-    }
-    while (carryWord) {
-        u32 word = (u32)*dest + carryWord;
-        *dest++ = (u16)word;
-        carryWord = word >> 16;
+        high = (u16)(word >> 16);
     }
 }
 
 static void FeMultiplyPublic(Fe256 *out, const Fe256 *left, const Fe256 *right)
 {
-    u16 product[2 * FIELD_LIMBS + 1], middle[HALF_PRODUCT_LIMBS + 1];
+    u16 product[2 * FIELD_LIMBS + 1], middle[HALF_PRODUCT_LIMBS];
     u16 leftDiff[HALF_LIMBS], rightDiff[HALF_LIMBS];
     bool leftNegative = HalfDifference(leftDiff, left);
     bool rightNegative = HalfDifference(rightDiff, right);
@@ -381,7 +428,7 @@ static void FeMultiplyPublic(Fe256 *out, const Fe256 *left, const Fe256 *right)
 
 static void FeSquarePublic(Fe256 *out, const Fe256 *value)
 {
-    u16 product[2 * FIELD_LIMBS + 1], middle[HALF_PRODUCT_LIMBS + 1];
+    u16 product[2 * FIELD_LIMBS + 1], middle[HALF_PRODUCT_LIMBS];
     u16 difference[HALF_LIMBS];
     HalfDifference(difference, value);
     SquareHalf(product, value->v);
@@ -395,47 +442,46 @@ static void FeSquarePublic(Fe256 *out, const Fe256 *value)
 #include "p256_inverse.inc"
 
 /* Compile separate point operations for private and public operands. */
-typedef void (*FieldMultiply)(Fe256 *, const Fe256 *, const Fe256 *);
+typedef void (*FieldBinary)(Fe256 *, const Fe256 *, const Fe256 *);
 typedef void (*FieldSquare)(Fe256 *, const Fe256 *);
 
 /* Double in Jacobian coordinates for a=-3. The output can alias the input. */
 static inline __attribute__((always_inline)) void PointDoubleWith(Point256 *point,
-    FieldMultiply multiply, FieldSquare square, bool squareZ)
+    FieldBinary multiply, FieldSquare square, bool publicInputs)
 {
     Fe256 delta, gamma, beta, alpha, temporary;
+    FieldBinary add = publicInputs ? FeAddPublic : FeAdd;
+    FieldBinary subtract = publicInputs ? FeSubtractPublic : FeSubtract;
     square(&delta, &point->z);
     square(&gamma, &point->y);
     multiply(&beta, &point->x, &gamma);
-    if (squareZ) {
-        /* dbl-2001-b: Z' = (Y + Z)^2 - Y^2 - Z^2.
-         * A square and field additions cost less than a multiply here. */
-        FeAdd(&temporary, &point->y, &point->z);
-        square(&point->z, &temporary);
-        FeSubtract(&point->z, &point->z, &gamma);
-        FeSubtract(&point->z, &point->z, &delta);
-    }
-    FeSubtract(&temporary, &point->x, &delta);
-    FeAdd(&delta, &point->x, &delta);
+    subtract(&temporary, &point->x, &delta);
+    add(&delta, &point->x, &delta);
     multiply(&temporary, &temporary, &delta);
-    FeAdd(&alpha, &temporary, &temporary);
-    FeAdd(&alpha, &alpha, &temporary);
-
-    /* Z' = 2YZ, X' = alpha^2 - 8 beta, Y' = alpha(4 beta - X') - 8 gamma^2. */
-    if (!squareZ) {
-        multiply(&point->z, &point->y, &point->z);
-        FeAdd(&point->z, &point->z, &point->z);
+    multiply(&point->z, &point->y, &point->z);
+    if (publicInputs) {
+        /* Use Z'=YZ, half the usual Jacobian Z. X' is scaled by 1/4
+         * and Y' by 1/8, giving alpha=3*(X^2-Z^4)/2 and beta=X*Y^2. */
+        FeThreeHalvesPublic(&alpha, &temporary);
     }
-    FeAdd(&beta, &beta, &beta);
-    FeAdd(&beta, &beta, &beta);
+    else {
+        add(&alpha, &temporary, &temporary);
+        add(&alpha, &alpha, &temporary);
+        add(&point->z, &point->z, &point->z);
+        add(&beta, &beta, &beta);
+        add(&beta, &beta, &beta);
+    }
     square(&point->x, &alpha);
-    FeSubtract(&point->x, &point->x, &beta);
-    FeSubtract(&point->x, &point->x, &beta);
-    FeSubtract(&temporary, &beta, &point->x);
+    subtract(&point->x, &point->x, &beta);
+    subtract(&point->x, &point->x, &beta);
+    subtract(&temporary, &beta, &point->x);
     multiply(&point->y, &alpha, &temporary);
     square(&temporary, &gamma);
-    for (unsigned i = 0; i < 3; ++i)
-        FeAdd(&temporary, &temporary, &temporary);
-    FeSubtract(&point->y, &point->y, &temporary);
+    if (!publicInputs) {
+        for (unsigned i = 0; i < 3; ++i)
+            add(&temporary, &temporary, &temporary);
+    }
+    subtract(&point->y, &point->y, &temporary);
 }
 
 static void PointDouble(Point256 *point)
@@ -458,16 +504,17 @@ static void SelectMixed(Fe256 *out, const volatile Fe256 *sum,
 /* The private schedule guarantees distinct, non-opposite finite operands.
  * Public verification handles equal and opposite points explicitly. */
 static inline __attribute__((always_inline)) void PointMixedSumWith(Point256 *sum,
-    const Point256 *point, const Affine256 *affine, FieldMultiply multiply,
+    const Point256 *point, const Affine256 *affine, FieldBinary multiply,
     FieldSquare square, bool publicInputs)
 {
     Fe256 z2, h, r, h2, h3, v, temporary;
+    FieldBinary subtract = publicInputs ? FeSubtractPublic : FeSubtract;
     square(&z2, &point->z);
     multiply(&h, &affine->x, &z2);
     multiply(&temporary, &point->z, &z2);
     multiply(&r, &affine->y, &temporary);
-    FeSubtract(&h, &h, &point->x);
-    FeSubtract(&r, &r, &point->y);
+    subtract(&h, &h, &point->x);
+    subtract(&r, &r, &point->y);
     if (publicInputs && FeIsZero(&h)) {
         if (FeIsZero(&r)) {
             *sum = *point;
@@ -482,13 +529,13 @@ static inline __attribute__((always_inline)) void PointMixedSumWith(Point256 *su
     multiply(&h3, &h, &h2);
     multiply(&v, &point->x, &h2);
     square(&sum->x, &r);
-    FeSubtract(&sum->x, &sum->x, &h3);
-    FeSubtract(&sum->x, &sum->x, &v);
-    FeSubtract(&sum->x, &sum->x, &v);
-    FeSubtract(&temporary, &v, &sum->x);
+    subtract(&sum->x, &sum->x, &h3);
+    subtract(&sum->x, &sum->x, &v);
+    subtract(&sum->x, &sum->x, &v);
+    subtract(&temporary, &v, &sum->x);
     multiply(&h2, &point->y, &h3);
     multiply(&sum->y, &r, &temporary);
-    FeSubtract(&sum->y, &sum->y, &h2);
+    subtract(&sum->y, &sum->y, &h2);
     multiply(&sum->z, &point->z, &h);
 }
 

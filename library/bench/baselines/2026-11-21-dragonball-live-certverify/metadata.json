@@ -1,0 +1,48 @@
+{
+  "platform": "Palm OS 4.1 m515, CloudpilotEmu DragonBall, stock and 16x",
+  "toolchain": "m68k-none-elf-gcc 16.1.0 -m68000 -mshort -Os",
+  "tick_ms": 10,
+  "samples_per_case": 5,
+  "session_sha256": "5f208009b2a26a044961a876b7461155916446ada671670d8eac0d996c175bb6",
+  "emulator_sha256": "6894c538666df16dfce41b26704a6eb274fad1d621163a961fb8f17d68a7027e",
+  "benchmark_prc_sha256": "40911aa2fe001458f9134db955e81b1db9e4b089fa511a6323407bb9b1bdd61a",
+  "wolfssl": {
+    "version": "5.9.4",
+    "commit": "3c5eead44904df64e6a5a1f4ebdce377d35a849a",
+    "fast_hex": 1,
+    "fingerprint": "a753282046e7748c5ac2181a24c245a7919b85b752fcfe4302690c69160c5198"
+  },
+  "fixture": {
+    "trust_anchor_count": 8,
+    "trust_bytes": 4560,
+    "trust_sha256": "956bd2d265a0c780fbe255835dbf6c437b6bed2e6aeb5c6dee799c58fa0673aa",
+    "leaf_sha256": "aea233816457e554350bbd55c4e553891e0a0a553b3fd52ac8458c40b4fe8d8b",
+    "port": 23443,
+    "openssl": "OpenSSL 3.5.9 29 Sep 2026",
+    "tls13_group": "x25519"
+  },
+  "baseline_commit": "fe4e4eff6beaad2a44583c14ce55cd0bc1e3c77e",
+  "builds": {
+    "baseline": {
+      "library_sha256": "f16c08eaa97423cb1130cb335b554ceefcefa865ba95203ac821bf9f1b121272",
+      "library_bytes": 640483,
+      "tls13_elf_sha256": "6b624f1853301b3cd68c0fab6f89eb59984d0e705a0f4473ec07d910345e18b2"
+    },
+    "field-only": {
+      "library_sha256": "66ac37af3325a9559c7042c83578d28e03213f69b9a221b29b3128a34531d8d3",
+      "library_bytes": 640731,
+      "tls13_elf_sha256": "55916ac3e2773da101fdd937ad8c3943c18a5aa3cd7b031754da3a24957c382a"
+    },
+    "candidate": {
+      "library_sha256": "bba98a7d737da48f33c7373490893bd022f2aa78c7e745843d02546d6b10a0e1",
+      "library_bytes": 640943,
+      "tls13_elf_sha256": "29d31d6a8278b1c1e3207ab3101d070a48d1a640f97b01ad7ffe89c25f9047b5"
+    }
+  },
+  "field_only_source_sha256": {
+    "library/src/tls_p256_68k.c": "2d2d6f3cf2d1f0440474ad31bc0e90a6d916aa042c44daf29d74520e46c493bb"
+  },
+  "candidate_source_sha256": {
+    "library/src/tls_p256_68k.c": "945e688bd7f51fd697fe5c5c03c5f41484a64591ff857e9cfe6cea8287999f3e"
+  }
+}

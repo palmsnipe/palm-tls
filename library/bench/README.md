@@ -98,7 +98,8 @@ python3 library/bench/handshake_results.py --dragonball --signature \
 For certificate signature and live TLS `CertificateVerify` timings, use
 `--signature-sources` with the same results file.
 [m515 signature timings by source](baselines/2026-11-20-dragonball-signature-sources) ·
-[Cold and warm certificate signature cache comparison](baselines/2026-11-20-dragonball-certificate-signature-cache)
+[Cold and warm certificate signature cache comparison](baselines/2026-11-20-dragonball-certificate-signature-cache) ·
+[Live P-256 CertificateVerify and warm handshakes on the m515](baselines/2026-11-21-dragonball-live-certverify)
 
 ## DragonBall X25519 and P-256 key exchange
 

@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Count instructions in a full-width double-scalar verification in the linked 68K ELF."""
+import argparse
+from bisect import bisect_right
+from collections import Counter
+import csv
+import hashlib
+from pathlib import Path
+import subprocess
+import sys
+
+from unicorn import UC_HOOK_CODE
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'tests'))
+from crypto_oracle_test import G, N, add, multiply
+from p256_verify_68k_test import Verifier
+
+
+def scalar(label):
+    return int.from_bytes(hashlib.sha256(label.encode()).digest(), 'big') % N
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('elf', type=Path)
+    parser.add_argument('nm', type=Path)
+    args = parser.parse_args()
+    peer = multiply(scalar('PalmTLS public test point'), G)
+    u1 = scalar('PalmTLS verifier u1')
+    u2 = scalar('PalmTLS verifier u2')
+    r = add(multiply(u1, G), multiply(u2, peer))[0] % N
+    verifier = Verifier(args.elf, args.nm)
+    counts = Counter()
+
+    def count(cpu, pc, size, data):
+        counts[pc] += 1
+
+    verifier.cpu.hook_add(UC_HOOK_CODE, count)
+    verifier.verify(u1, peer, u2, r, True)
+
+    labels = {}
+    symbols = subprocess.check_output([str(args.nm), '-n', str(args.elf)], text=True)
+    for line in symbols.splitlines():
+        fields = line.split()
+        if len(fields) == 3 and fields[1] in ('t', 'T'):
+            labels[int(fields[0], 16)] = fields[2]
+    starts = sorted(labels)
+    groups = Counter()
+    for pc, instructions in counts.items():
+        index = bisect_right(starts, pc) - 1
+        assert index >= 0
+        groups[labels[starts[index]]] += instructions
+
+    total = sum(groups.values())
+    writer = csv.writer(sys.stdout, lineterminator='\n')
+    writer.writerow(('symbol', 'exclusive_instructions', 'percent'))
+    for name, instructions in groups.most_common():
+        writer.writerow((name, instructions, f'{100 * instructions / total:.2f}'))
+
+
+if __name__ == '__main__':
+    main()
