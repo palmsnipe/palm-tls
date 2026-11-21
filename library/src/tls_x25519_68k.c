@@ -4,6 +4,7 @@
 
 #ifdef __m68k__
 #include "palm_comba_68k.h"
+#include "palm_word_chain_68k.h"
 #endif
 
 #ifdef PALM_WOLFSSL_68K_X25519
@@ -16,7 +17,7 @@ typedef uint16_t u16;
 typedef uint32_t u32;
 
 enum { LIMBS = 16, HALF_LIMBS = LIMBS / 2 };
-_Static_assert(HALF_LIMBS == 8, "68K Comba kernels use eight-word halves");
+_Static_assert(LIMBS == 16, "68K field kernels use sixteen-word rows and eight-word halves");
 typedef struct { u16 limb[LIMBS]; } Field;
 typedef struct { Field plus, minus, xy2d; } AffineNiels;
 typedef struct { Field x, y, z, t; } EdwardsPoint;
@@ -38,80 +39,129 @@ static inline __attribute__((always_inline)) u16 WordMask(u16 bit)
     return mask;
 }
 
-/* MULU timing depends on the source word. Use the public operand there. */
-static inline __attribute__((always_inline)) u32 MultiplyPublicWord(u16 left, u16 right)
+/* Accumulate a sixteen-word row. Each limb sum fits in 32 bits:
+ * (2^16-1)^2 + 2*(2^16-1) = 2^32-1. The public factor is the MULU
+ * source because its bit count affects 68000 multiply time. Keep a single
+ * copy of the unrolled row for both peer multiplication and reduction. */
+static __attribute__((noinline)) u16 MultiplyAddPublicWord(u16 *out, const u16 *value,
+    const u16 *addend, u16 factor)
 {
+    u32 carry = 0;
 #ifdef __m68k__
-    u32 result = left;
-    __asm__("mulu.w %1,%0" : "+d"(result) : "d"(right) : "cc");
-    return result;
+    u32 term;
+    /* ADD.W leaves the low-word overflow in X. MOVE and SWAP preserve
+     * it until ADDX incorporates it into the next carry. */
+    __asm__ volatile(
+        ".rept 16\n\t"
+        "move.w (%[value])+,%[term]\n\t"
+        "mulu.w %[factor],%[term]\n\t"
+        "add.l %[term],%[carry]\n\t"
+        "add.w (%[addend])+,%[carry]\n\t"
+        "move.w %[carry],(%[out])+\n\t"
+        "move.w %[zero],%[carry]\n\t"
+        "swap %[carry]\n\t"
+        "addx.w %[zero],%[carry]\n\t"
+        ".endr"
+        : [out] "+&a"(out), [value] "+&a"(value), [addend] "+&a"(addend),
+          [carry] "+&d"(carry), [term] "=&d"(term)
+        : [factor] "d"(factor), [zero] "d"((u16)0) : "cc", "memory");
 #else
-    return (u32)left * right;
+    for (unsigned i = 0; i < LIMBS; i++) {
+        u32 word = (u32)value[i] * factor + addend[i] + carry;
+        out[i] = (u16)word;
+        carry = word >> 16;
+    }
 #endif
+    return (u16)carry;
 }
 
-/* Internal field elements occupy 256 bits. Fold carries at bit 256 using
- * 2^256 = 38 (mod p). The second pass handles at most one carry or borrow.
- * If the first pass wrapped, its new value is within 1444 of the other
- * end of the range, so the second pass cannot wrap again. */
+/* Internal elements occupy 256 bits, with 2^256 = 38 (mod p). */
 static u16 AddWord(Field *out, u32 carry)
 {
+#ifdef __m68k__
+    u16 *next = out->limb;
+    u16 word;
+    /* The a24 reduction can supply more than 16 bits. Add both halves
+     * before propagating X through the remaining fourteen limbs. */
+    __asm__ volatile(
+        "add.w %[carry],(%[next])+\n\t"
+        "swap %[carry]\n\t"
+        "move.w (%[next]),%[word]\n\t"
+        "addx.w %[carry],%[word]\n\t"
+        "move.w %[word],(%[next])+\n\t"
+        ".rept 14\n\t"
+        "move.w (%[next]),%[word]\n\t"
+        "addx.w %[zero],%[word]\n\t"
+        "move.w %[word],(%[next])+\n\t"
+        ".endr\n\t"
+        "subx.w %[word],%[word]"
+        : [next] "+&a"(next), [carry] "+&d"(carry), [word] "=&d"(word)
+        : [zero] "d"((u16)0) : "cc", "memory");
+    return word & 1U;
+#else
     for (unsigned i = 0; i < LIMBS; i++) {
         carry += out->limb[i];
         out->limb[i] = (u16)carry;
         carry >>= 16;
     }
     return (u16)carry;
+#endif
 }
 
-static u16 SubtractWord(Field *out, u32 borrow)
+static u16 SubtractWord(Field *out, u16 borrow)
 {
     for (unsigned i = 0; i < LIMBS; i++) {
         u32 word = (u32)out->limb[i] - borrow;
         out->limb[i] = (u16)word;
-        borrow = word >> 31;
+        borrow = (u16)(word >> 31);
     }
-    return (u16)borrow;
+    return borrow;
 }
 
 static void FoldCarry(Field *out, u16 carry)
 {
+    /* carry <= 38. If adding 38*carry wraps, the residue is below 1444,
+     * so the second correction fits entirely in limb zero. */
     carry = AddWord(out, 38U * carry);
-    AddWord(out, 38U * carry);
+    out->limb[0] += 38U * carry;
 }
 
 static void FieldAdd(Field *out, const Field *left, const Field *right)
 {
+#ifdef __m68k__
+    u16 carry = PalmAddWords16(out->limb, left->limb, right->limb) & 1U;
+#else
     u32 carry = 0;
     for (unsigned i = 0; i < LIMBS; i++) {
         u32 word = (u32)left->limb[i] + right->limb[i] + carry;
         out->limb[i] = (u16)word;
         carry = word >> 16;
     }
+#endif
     FoldCarry(out, (u16)carry);
 }
 
 static void FieldSubtract(Field *out, const Field *left, const Field *right)
 {
+#ifdef __m68k__
+    u16 borrow = PalmSubtractWords16(out->limb, left->limb, right->limb) & 1U;
+#else
     u32 borrow = 0;
     for (unsigned i = 0; i < LIMBS; i++) {
         u32 word = (u32)left->limb[i] - right->limb[i] - borrow;
         out->limb[i] = (u16)word;
         borrow = word >> 31;
     }
+#endif
     borrow = SubtractWord(out, 38U * borrow);
-    SubtractWord(out, 38U * borrow);
+    /* On underflow the low limb is at least 2^16 - 38. */
+    out->limb[0] -= 38U * borrow;
 }
 
 static void ReduceProduct(Field *out, const u16 product[2 * LIMBS])
 {
-    u32 carry = 0;
-    for (unsigned i = 0; i < LIMBS; i++) {
-        u32 word = (u32)product[i] + 38UL * product[i + LIMBS] + carry;
-        out->limb[i] = (u16)word;
-        carry = word >> 16;
-    }
-    FoldCarry(out, (u16)carry);
+    u16 carry = MultiplyAddPublicWord(out->limb, product + LIMBS, product, 38);
+    FoldCarry(out, carry);
 }
 
 #ifdef __m68k__
@@ -234,14 +284,8 @@ static void FieldMultiplyByPublic(Field *out, const Field *left, const Field *ri
 {
     u16 product[2 * LIMBS] = {0};
     for (unsigned i = 0; i < LIMBS; i++) {
-        u32 carry = 0;
-        for (unsigned j = 0; j < LIMBS; j++) {
-            u32 word = MultiplyPublicWord(left->limb[i], right->limb[j]) +
-                product[i + j] + carry;
-            product[i + j] = (u16)word;
-            carry = word >> 16;
-        }
-        product[i + LIMBS] = (u16)carry;
+        u16 *row = product + i;
+        row[LIMBS] = MultiplyAddPublicWord(row, left->limb, row, right->limb[i]);
     }
     ReduceProduct(out, product);
 }

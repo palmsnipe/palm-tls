@@ -12,7 +12,9 @@ from p256_fixed_68k_test import M68k
 P = (1 << 255) - 19
 LIMIT = 1 << 256
 WORDS = struct.Struct('>16H')
-OPERATIONS = {'multiply': 'FieldMultiply', 'square': 'FieldSquare'}
+OPERATIONS = {'multiply': 'FieldMultiply', 'square': 'FieldSquare',
+              'peer_multiply': 'FieldMultiplyByPublic', 'add': 'FieldAdd',
+              'subtract': 'FieldSubtract'}
 
 
 def encode(value):
@@ -31,12 +33,18 @@ def check(machine, operation, a, b=None, alias=None, trace=False):
         output = right
     else:
         memory.mem_write(output - 2, b'OK' + b'\xa5' * WORDS.size + b'OK')
-    args = (output, left, right) if operation == 'multiply' else (output, left)
+    args = (output, left) if b is None else (output, left, right)
     _, result = machine.invoke(OPERATIONS[operation], args, trace)
     data = memory.mem_read(output - 2, WORDS.size + 4)
     value = sum(word << (16 * i) for i, word in enumerate(WORDS.unpack(data[2:-2])))
     assert data[:2] == data[-2:] == b'OK'
-    assert value % P == a * (a if b is None else b) % P, (operation, hex(a), b, alias)
+    if operation == 'add':
+        expected = a + b
+    elif operation == 'subtract':
+        expected = a - b
+    else:
+        expected = a * (a if b is None else b)
+    assert value % P == expected % P, (operation, hex(a), b, alias)
     if output != left:
         assert memory.mem_read(left, WORDS.size) == encode(a)
     if b is not None and output != right:
@@ -52,24 +60,36 @@ def verify(machine):
     edge_pairs = list(itertools.product(edges, repeat=2))
     products = edge_pairs + [(rng.randrange(LIMIT), rng.randrange(LIMIT)) for _ in range(256)]
     squares = (*edges, *(rng.randrange(LIMIT) for _ in range(256)))
-    for a, b in products:
-        check(machine, 'multiply', a, b)
-    for a in squares:
-        check(machine, 'square', a)
-    for a, b in edge_pairs:
-        check(machine, 'multiply', a, b, alias='left')
-        check(machine, 'multiply', a, b, alias='right')
-    for a in edges:
-        check(machine, 'square', a, alias='left')
-
+    cases = 0
     for operation in OPERATIONS:
-        fixtures = products if operation == 'multiply' else [(a, None) for a in squares]
+        if operation == 'square':
+            fixtures = [(a, None) for a in squares]
+            overlap = [(a, None) for a in edges]
+            aliases = ('left',)
+        else:
+            fixtures = products
+            overlap = edge_pairs
+            aliases = ('left', 'right')
+        for a, b in overlap:
+            for alias in aliases:
+                check(machine, operation, a, b, alias=alias)
         traces = {check(machine, operation, a, b, trace=True) for a, b in fixtures}
+        cases += len(fixtures) + len(overlap) * len(aliases)
         assert len(traces) == 1, f'{operation} has input-dependent traces'
         instructions, accesses, _ = traces.pop()
         print(f'# {operation}: {len(fixtures)} identical traces, '
               f'{instructions} instructions and {accesses} data accesses')
-    return len(products) + len(squares) + 2 * len(edge_pairs) + len(edges)
+    # The ladder's a24 product can supply a two-word correction. Check
+    # both the result and the carry across the 256-bit boundary.
+    addr = 0x101002
+    for adjustment in (0, 19, 38, 1444, 0xffff, 0x10000, 121665 * 38):
+        for a in (0, 0xffff, LIMIT - 1 - adjustment, LIMIT - 1):
+            machine.cpu.mem_write(addr - 2, b'OK' + encode(a) + b'OK')
+            carry, _ = machine.invoke('AddWord', (addr, adjustment), False)
+            assert carry == (a + adjustment) >> 256
+            assert machine.cpu.mem_read(addr - 2, WORDS.size + 4) == b'OK' + encode(a + adjustment) + b'OK'
+            cases += 1
+    return cases
 
 
 def main():
@@ -87,7 +107,7 @@ def main():
         print('variant,operation,median_instructions,min_instructions,max_instructions')
         for label, machine in (('baseline', baseline), ('candidate', candidate)):
             for operation in OPERATIONS:
-                counts = [check(machine, operation, a, b if operation == 'multiply' else None,
+                counts = [check(machine, operation, a, None if operation == 'square' else b,
                                 trace=True)[0] for a, b in pairs]
                 print(f'{label},{operation},{statistics.median(counts):g},{min(counts)},{max(counts)}')
 

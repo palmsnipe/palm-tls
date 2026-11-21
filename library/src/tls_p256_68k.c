@@ -6,6 +6,7 @@
 #include <wolfssl/wolfcrypt/error-crypt.h>
 
 #include "palm_comba_68k.h"
+#include "palm_word_chain_68k.h"
 #include "tls_handshake_profile.h"
 
 typedef mp_digit u16;
@@ -51,40 +52,7 @@ static u16 FeIsZero(const Fe256 *value)
     return IsZero(combined);
 }
 
-/* Limbs are least significant first. MOVE preserves X between successive
- * ADDX/SUBX instructions. Return the final carry or borrow as a word mask.
- * Each input limb is loaded before the output store, including for aliases. */
 _Static_assert(FIELD_LIMBS == 16, "68000 field carry chains use 16 words");
-#define FIELD_WORD_CHAIN(op) \
-    "move.w (%[left])+,%[word]\n\t" \
-    op ".w (%[right])+,%[word]\n\t" \
-    "move.w %[word],(%[out])+\n\t" \
-    ".rept 15\n\t" \
-    "move.w (%[left])+,%[word]\n\t" \
-    "move.w (%[right])+,%[rhs]\n\t" \
-    op "x.w %[rhs],%[word]\n\t" \
-    "move.w %[word],(%[out])+\n\t" \
-    ".endr\n\t" \
-    "subx.w %[word],%[word]"
-
-static u16 AddWords(u16 *out, const u16 *left, const u16 *right)
-{
-    u16 word, rhs;
-    __asm__ volatile(FIELD_WORD_CHAIN("add")
-        : [out] "+&a"(out), [left] "+&a"(left), [right] "+&a"(right),
-          [word] "=&d"(word), [rhs] "=&d"(rhs) : : "cc", "memory");
-    return word;
-}
-
-static u16 SubtractWords(u16 *out, const u16 *left, const u16 *right)
-{
-    u16 word, rhs;
-    __asm__ volatile(FIELD_WORD_CHAIN("sub")
-        : [out] "+&a"(out), [left] "+&a"(left), [right] "+&a"(right),
-          [word] "=&d"(word), [rhs] "=&d"(rhs) : : "cc", "memory");
-    return word;
-}
-#undef FIELD_WORD_CHAIN
 
 /* Add p & mask in place. The limbs of p, from low to high, are six
  * FFFF, six zeros, one, zero, and two FFFF. */
@@ -115,19 +83,19 @@ static void AddMaskedPrime(Fe256 *out, u16 mask)
  * extra input limb did not supply that borrow. */
 static void FeReduce(Fe256 *out, const u16 *input, u16 high)
 {
-    u16 borrow = SubtractWords(out->v, input, kPrime.v);
+    u16 borrow = PalmSubtractWords16(out->v, input, kPrime.v);
     AddMaskedPrime(out, borrow & (u16)(high - 1U));
 }
 
 static void FeAdd(Fe256 *out, const Fe256 *left, const Fe256 *right)
 {
-    u16 carry = AddWords(out->v, left->v, right->v);
+    u16 carry = PalmAddWords16(out->v, left->v, right->v);
     FeReduce(out, out->v, carry & 1U);
 }
 
 static void FeSubtract(Fe256 *out, const Fe256 *left, const Fe256 *right)
 {
-    u16 borrow = SubtractWords(out->v, left->v, right->v);
+    u16 borrow = PalmSubtractWords16(out->v, left->v, right->v);
     AddMaskedPrime(out, borrow);
 }
 
@@ -312,7 +280,7 @@ static void FeMontgomeryReducePublic(Fe256 *out, u16 *product)
                 break;
         }
     }
-    SubtractWords(out->v, low, kPrime.v);
+    PalmSubtractWords16(out->v, low, kPrime.v);
 }
 
 enum { HALF_LIMBS = FIELD_LIMBS / 2, HALF_PRODUCT_LIMBS = 2 * HALF_LIMBS };
