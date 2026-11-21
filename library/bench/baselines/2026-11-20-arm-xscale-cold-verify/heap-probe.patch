@@ -1,0 +1,170 @@
+--- a/library/bench/release.c
++++ b/library/bench/release.c
+@@ -78,6 +78,9 @@
+ /* Only the 0.1.3 public ABI is used. Time the complete SessionOpen path,
+  * including lazy engine loading, context/trust setup and key generation.
+  * DNS and TCP connection setup, ticket receipt and cleanup are excluded. */
++#ifndef TEST_LOW_HEAP
++#define TEST_LOW_HEAP 0
++#endif
+ static Boolean Sample(DmOpenRef db, UInt16 tls, UInt16 net,
+     const char *name, UInt16 sample, UInt32 options, UInt16 resumed)
+ {
+@@ -113,6 +116,17 @@
+     MemSet(&opened, sizeof(opened), 0);
+     opened.structSize = sizeof(opened);
+     deadline = TimGetTicks() + 60UL*SysTicksPerSecond();
++    if (StrCompare(name, "cold_full") == 0) {
++        MemPtr temp = MemPtrNew(4);
++        UInt32 freeBytes, largest;
++        if (!temp) goto done;
++        UInt16 heap = MemPtrHeapID(temp);
++        MemPtrFree(temp);
++        if (MemHeapFreeBytes(heap, &freeBytes, &largest) != errNone ||
++            FtrSet('Thsb', 0x7c01, freeBytes) != errNone ||
++            FtrSet('Thsb', 0x7c02, 0) != errNone) goto done;
++        FtrSet('Thsb', 0x7c03, freeBytes);
++    }
+     start = TimGetTicks();
+     error = PalmTlsLibSessionOpen(tls, &params, &opened);
+     load = opened.loadTicks;
+@@ -130,6 +144,25 @@
+         StrPrintF(row,"# failure,%s,%u,%d,%lu,%u\n",name,sample,error,
+             (UInt32)opened.status,opened.sessionReused);
+         Emit(db,row); goto done;
++    }
++    if (StrCompare(name, "cold_full") == 0) {
++        UInt32 remaining, largest;
++        MemPtr probe = MemPtrNew(4);
++        if (!probe) goto close;
++        UInt16 heap = MemPtrHeapID(probe);
++        MemPtrFree(probe);
++        if (MemHeapFreeBytes(heap, &remaining, &largest) != errNone)
++            goto close;
++        StrPrintF(row, "# heap-probe,open,%lu\n", remaining);
++        if (!Emit(db,row)) goto close;
++        UInt32 minimum, count, initial;
++        if (FtrGet('Thsb', 0x7c01, &minimum) || FtrGet('Thsb', 0x7c02, &count) ||
++            FtrGet('Thsb', 0x7c03, &initial)) goto close;
++        StrPrintF(row, "# heap-trace,%lu,%lu,%lu\n", initial, minimum, count);
++        if (!Emit(db, row)) goto close;
++        Boolean storage = DmFindDatabase(0, "Palm TLS Work") != 0;
++        StrPrintF(row, "# heap-probe,storage,%u\n", storage);
++        if (!Emit(db,row) || storage != TEST_LOW_HEAP) goto close;
+     }
+     MemSet(&io, sizeof(io), 0);
+     io.structSize = sizeof(io); io.sessionId = opened.sessionId;
+@@ -202,7 +235,39 @@
+     if (error && error != netErrAlreadyOpen) goto cleanup;
+     netOpen = true;
+     if (!Emit(db, "case,sample,frequency,open_ticks,load_ticks,reported_handshake_ticks,session_reused\n")) goto cleanup;
++    #if TEST_LOW_HEAP
++    if (FtrSet('Thsb', 0x7c01, 0) || FtrSet('Thsb', 0x7c02, 0) ||
++        FtrSet('Thsb', 0x7c03, 0)) goto cleanup;
++    MemHandle pressure[128] = {0};
++    MemPtr probe = MemPtrNew(4);
++    if (!probe) goto cleanup;
++    UInt16 count = 0, heap = MemPtrHeapID(probe);
++    MemPtrFree(probe);
++    UInt32 freeBytes, largest;
++    if (MemHeapFreeBytes(heap, &freeBytes, &largest) == errNone) {
++        char row[80];
++        StrPrintF(row, "# heap-probe,before_pressure,%lu\n", freeBytes);
++        Emit(db,row);
++    }
++    while (count < 128 && MemHeapFreeBytes(heap, &freeBytes, &largest) == errNone &&
++           freeBytes > 540000UL && largest > 128U) {
++        UInt32 size = freeBytes - 540000UL;
++        if (size > 60000UL) size = 60000UL;
++        if (size > largest - 128U) size = largest - 128U;
++        pressure[count] = MemHandleNew(size);
++        if (!pressure[count]) break;
++        count++;
++    }
++    if (MemHeapFreeBytes(heap, &freeBytes, &largest) == errNone) {
++        char row[80];
++        StrPrintF(row, "# heap-probe,free,%lu\n", freeBytes);
++        Emit(db,row);
++        if (freeBytes <= 540000UL && freeBytes >= 400000UL) success = Run(db, tls, net);
++    }
++    while (count) MemHandleFree(pressure[--count]);
++#else
+     success = Run(db, tls, net);
++#endif
+ cleanup:
+     if (tlsOpen) PalmTlsLibClose(tls);
+     if (netOpen) NetLibClose(net, false);
+--- a/library/src/tls_loader.c
++++ b/library/src/tls_loader.c
+@@ -66,6 +66,15 @@
+     if ((linkedAddress & 0xf8ff0000UL) == 0x10000000UL)
+         return linkedAddress + deltas[(UInt16)(linkedAddress >> 24) & 7U];
+     return linkedAddress;
++}
++
++
++static void SampleHeap(MemPtr pointerP)
++{
++    UInt32 minimum, remaining, largest;
++    if (!pointerP || FtrGet('Thsb', 0x7c01, &minimum) != errNone) return;
++    if (MemHeapFreeBytes(MemPtrHeapID(pointerP), &remaining, &largest) == errNone &&
++        remaining < minimum) FtrSet('Thsb', 0x7c01, remaining);
+ }
+ 
+ static Boolean CopySegment(MemHandle *sourceHP, UInt8 *destP, UInt32 size,
+@@ -175,6 +184,7 @@
+         if (storage) {
+             scratchP = (UInt8 *)MemPtrNew(size);
+             if (!scratchP) return false;
++            SampleHeap(scratchP);
+         }
+         if (sourceHandles[segment]) {
+             if (!CopySegment(&sourceHandles[segment], scratchP, size, false, resultP)) {
+@@ -347,6 +357,7 @@
+             resultP->status = palmTlsStatusNoMemory;
+             goto cleanup;
+         }
++        if (index == PALM_TLS_WRITABLE_SEGMENT) SampleHeap(engineP->segments[index]);
+     }
+ 
+     if (profile) {
+--- a/library/src/tls_palm.c
++++ b/library/src/tls_palm.c
+@@ -103,6 +103,17 @@
+     return resultP;
+ }
+ 
++
++static void SampleHeap(MemPtr pointerP)
++{
++    UInt32 minimum, remaining, largest, count;
++    if (!pointerP || FtrGet('Thsb', 0x7c01, &minimum) != errNone) return;
++    if (MemHeapFreeBytes(MemPtrHeapID(pointerP), &remaining, &largest) == errNone &&
++        remaining < minimum) FtrSet('Thsb', 0x7c01, remaining);
++    if (FtrGet('Thsb', 0x7c02, &count) == errNone)
++        FtrSet('Thsb', 0x7c02, count + 1);
++}
++
+ void *WolfPalmMalloc(unsigned long size)
+ {
+     void *memoryP = MemPtrNew((UInt32)size);
+@@ -110,6 +121,7 @@
+         MemPtrFree(memoryP);
+         return 0;
+     }
++    SampleHeap(memoryP);
+     return memoryP;
+ }
+ 
+@@ -129,7 +141,10 @@
+         return 0;
+     }
+     oldSize = MemPtrSize(pointerP);
+-    if (MemPtrResize(pointerP, (UInt32)size) == errNone) return pointerP;
++    if (MemPtrResize(pointerP, (UInt32)size) == errNone) {
++        SampleHeap(pointerP);
++        return pointerP;
++    }
+     newPointerP = WolfPalmMalloc(size);
+     if (newPointerP == 0) return 0;
+     MemMove(newPointerP, pointerP, oldSize < size ? oldSize : (UInt32)size);

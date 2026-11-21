@@ -37,6 +37,10 @@ SECTIONS
         *libwolfssl*.a:src_libwolfssl_la-asn.o(.text.wolfssl_local_Match*)
         *libwolfssl*.a:src_libwolfssl_la-asn.o(.text.GetUriHost* .text.DirStringNext*)
         *libwolfssl*.a:src_libwolfssl_la-ecc.o(.text.wc_ecc_is_point*)
+        /* Keep each engine's largest relocation scratch allocation within
+         * its existing size when linking the direct verifier. */
+        *libwolfssl-armlet.a:src_libwolfssl_la-ecc.o(.text.wc_ecc_verify_hash_ex)
+        *libwolfssl-browser-armlet.a:src_libwolfssl_la-ecc.o(.text.wc_ecc_point_is_at_infinity)
         *libwolfssl*.a:src_libwolfssl_la-ecc.o(.text.PalmP256Public* .text.PalmPublic*)
         *tls_p256_68k.o(.text .text.* .rodata .rodata.*)
         *tls_engine_*.o(.text .text.* .rodata .rodata.*)
@@ -84,6 +88,7 @@ SECTIONS
     } > tls2
 
     .tls3 : {
+        *tls_armlet_browser.o(.p256_verify_bridge)
         *tls_palm*.o(.text .text.* .rodata .rodata.*)
         *tls_drbg*.o(.text .text.* .rodata .rodata.*)
         *libwolfssl*.a:src_libwolfssl_la-coding.o(.text .text.* .rodata .rodata.*)

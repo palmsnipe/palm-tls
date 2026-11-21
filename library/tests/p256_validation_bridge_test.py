@@ -7,11 +7,13 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from crypto_oracle_test import G, P
+from crypto_oracle_test import G, N, P, multiply
 
 root = Path(__file__).resolve().parents[1]
 source = (root / 'src/tls_armlet.c').read_text()
 bridge = source[source.index('/* Exact domain checks'):source.index('int PalmTlsArmletP256Multiply(')]
+generator = source[source.index('static const UInt8 kP256Generator'):source.index('static Boolean RunP256KnownAnswer')]
+verify_bridge = source[source.index('int PalmTlsArmletVerifyP256Hash'):source.index('int PalmTlsArmletP256OrderReduce')]
 errors = (root.parent / '.palm-tls/src/wolfssl/wolfssl/wolfcrypt/error-crypt.h').read_text()
 defines = '\n'.join('#define ' + name + ' ' + re.search(r'\b' + name + r'\s*=\s*(-?\d+)', errors).group(1)
                     for name in ('IS_POINT_E', 'ECC_OUT_OF_RANGE_E', 'ECC_BAD_ARG_E'))
@@ -20,6 +22,15 @@ defines = '\n'.join('#define ' + name + ' ' + re.search(r'\b' + name + r'\s*=\s*
 def array(name, number):
     return 'static const UInt16 ' + name + '[16] = {' + ','.join(str((number >> (16*i)) & 65535) for i in range(16)) + '};\n'
 
+
+# The same affine key and nonce sign three different hash lengths.
+qx, qy = multiply(7, G)
+sig_r = multiply(11, G)[0] % N
+digest = bytes(range(1, 65))
+signatures = [
+    ((int.from_bytes(digest[:min(n, 32)], 'big') + sig_r * 7) * pow(11, -1, N)) % N
+    for n in (20, 32, 64)
+]
 
 with tempfile.TemporaryDirectory() as directory:
     build = Path(directory)
@@ -48,15 +59,24 @@ typedef struct {
 #define false 0
 #define true 1
 #define MemSet(p,n,v) memset(p,v,n)
+#define MemMove memmove
+#define PalmTlsVerifyProfileEnter(phase) ((void)0)
+#define PalmTlsVerifyProfileLeave() ((void)0)
 static Boolean gArmletEnabled = true;
 static void *gArmletEntryP = (void *)1;
 static PalmTlsArmletMultiplyRequest storage;
 static PalmTlsArmletMultiplyRequest *gRequestP = &storage;
 static UInt32 forcedStatus;
+static int failCommand, invalidResponse;
 static int calls;
 extern UInt32 PalmTlsArmletEntry(const void *, void *, void *);
 static UInt32 PceNativeCall(void *entry, void *request) {
     assert(entry); calls++;
+    PalmTlsArmletMultiplyRequest *params = request;
+    if (failCommand && params->command == failCommand) return PALM_TLS_ARMLET_ERROR;
+    if (invalidResponse && params->command == PALM_TLS_ARMLET_COMMAND_P256_VERIFY) {
+        params->output[0] = 2; return PALM_TLS_ARMLET_SUCCESS;
+    }
     return forcedStatus ? forcedStatus : PalmTlsArmletEntry(0,request,0);
 }
 static int fp_cmp_d(fp_int *a, UInt16 b) {
@@ -64,8 +84,10 @@ static int fp_cmp_d(fp_int *a, UInt16 b) {
     if (a->used > 1) return 1;
     return a->dp[0] == b ? FP_EQ : a->dp[0] < b ? -1 : 1;
 }
-''' + defines + '\n' + bridge + '\n' +
-        array('gx', G[0]) + array('gy', G[1]) + array('prime', P) +
+''' + defines + '\n' + bridge + generator + verify_bridge + '\n' +
+        array('qx', qx) + array('qy', qy) + array('sigR', sig_r) +
+        ''.join(array('sigS' + str(i), sig) for i, sig in enumerate(signatures)) +
+        array('gx', G[0]) + array('gy', G[1]) + array('prime', P) + array('order', N) +
         array('af', P-3) + array('bf', (G[1]**2-G[0]**3+3*G[0]) % P) + '''
 static void load(fp_int *value, const UInt16 *digits) {
     memset(value,0,sizeof(*value)); value->used=16;
@@ -131,6 +153,38 @@ int main(void) {
     assert(!PalmTlsArmletP256Validate(&point,&result) && result==123);
     forcedStatus=PALM_TLS_ARMLET_P256_OUT_OF_RANGE;
     assert(!PalmTlsArmletP256IsPoint(&point,&a,&b,&p,&result) && result==123);
+    forcedStatus=0;
+    fp_int r,s;
+    UInt8 hash[64];
+    for (i=0;i<64;i++) hash[i]=(UInt8)(i+1);
+    load(&x,qx); load(&y,qy); load(&r,sigR);
+    const UInt16 *signatures[] = {sigS0,sigS1,sigS2};
+    unsigned lengths[] = {20,32,64};
+    for (i=0;i<3;i++) {
+        load(&s,signatures[i]);
+        assert(PalmTlsArmletVerifyP256Hash(hash,lengths[i],&r,&s,&point,&result) && result==1);
+        hash[0]^=1;
+        assert(PalmTlsArmletVerifyP256Hash(hash,lengths[i],&r,&s,&point,&result) && result==0);
+        hash[0]^=1;
+    }
+    result=123;
+    for (i=0;i<2;i++) {
+        failCommand=i ? PALM_TLS_ARMLET_COMMAND_P256_VERIFY : PALM_TLS_ARMLET_COMMAND_P256_ORDER;
+        assert(!PalmTlsArmletVerifyP256Hash(hash,32,&r,&s,&point,&result) && result==123);
+    }
+    failCommand=0; invalidResponse=1;
+    assert(!PalmTlsArmletVerifyP256Hash(hash,32,&r,&s,&point,&result) && result==123);
+    invalidResponse=0;
+    memset(&s,0,sizeof(s));
+    assert(!PalmTlsArmletVerifyP256Hash(hash,32,&r,&s,&point,&result) && result==123);
+    load(&s,order);
+    assert(!PalmTlsArmletVerifyP256Hash(hash,32,&r,&s,&point,&result) && result==123);
+    load(&s,sigS1); load(&r,order);
+    assert(!PalmTlsArmletVerifyP256Hash(hash,32,&r,&s,&point,&result) && result==123);
+    r.used=-1;
+    assert(!PalmTlsArmletVerifyP256Hash(hash,32,&r,&s,&point,&result) && result==123);
+    load(&r,sigR); y.dp[0]^=1;
+    assert(!PalmTlsArmletVerifyP256Hash(hash,32,&r,&s,&point,&result) && result==123);
     return 0;
 }
 ''')

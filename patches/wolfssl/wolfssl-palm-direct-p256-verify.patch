@@ -1,0 +1,29 @@
+diff --git a/wolfcrypt/src/ecc.c b/wolfcrypt/src/ecc.c
+--- a/wolfcrypt/src/ecc.c
++++ b/wolfcrypt/src/ecc.c
+@@ -243,6 +243,8 @@
+     const mp_int* rightScalarP, ecc_point* resultP, mp_int* modulusP);
+ #ifndef WOLFSSL_CHECK_VER_FAULTS
+ #define PALM_WOLFSSL_ARMLET_ORDER
++extern int PalmTlsArmletVerifyP256Hash(const byte* hash, word32 hashlen,
++    const mp_int* r, const mp_int* s, const ecc_point* peer, int* res);
+ extern int PalmTlsArmletP256OrderScalars(const mp_int* digestP, const mp_int* rP,
+     const mp_int* sP, mp_int* inverseP, mp_int* u1P, mp_int* u2P,
+     const mp_int* orderP);
+@@ -10656,6 +10658,16 @@
+    if (wc_ecc_is_valid_idx(key->idx) == 0 || key->dp == NULL) {
+       return ECC_BAD_ARG_E;
+    }
++
++#if defined(PALM_WOLFSSL_ARMLET_ORDER) && !defined(WOLFSSL_ASYNC_CRYPT)
++   /* The native order operation checks both scalar ranges. On rejection,
++    * use the normal path for wolfSSL's precise range and domain errors. */
++   if (key->type == ECC_PUBLICKEY && key->dp->id == ECC_SECP256R1 &&
++       key->dp == wc_ecc_get_curve_params(key->idx)) {
++       if (PalmTlsArmletVerifyP256Hash(hash, hashlen, r, s, &key->pubkey, res))
++           return MP_OKAY;
++   }
++#endif
+ 
+ #ifdef PALM_WOLFSSL_VERIFY_PROFILE
+    PalmTlsVerifyProfileEnter(palmTlsProfileRange);

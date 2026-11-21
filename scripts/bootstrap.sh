@@ -71,6 +71,7 @@ patches=(
   wolfssl-palm-arm-sha512.patch
   wolfssl-palm-arm-hkdf.patch
   wolfssl-palm-reuse-identical-names.patch
+  wolfssl-palm-direct-p256-verify.patch
 )
 for patch_name in "${patches[@]}"; do
   apply_git_patch_once "$wolfssl" "$PALM_TLS_ROOT/patches/wolfssl/$patch_name" \

@@ -1,0 +1,71 @@
+{
+  "baseline_tag": "v0.1.12",
+  "baseline_commit": "fd329d3b444523b749c7f4fb1a83abcd364c554a",
+  "release_asset": "PalmTLSArm.prc",
+  "toolchain_image": "ghcr.io/palmsnipe/palm-toolchain-sdk@sha256:2c441bfa432785cf90e34fb5f4efe241c07a9e3666ee475119d856f96db3299f",
+  "wolfssl_commit": "3c5eead44904df64e6a5a1f4ebdce377d35a849a",
+  "boards": {
+    "pxa255": {
+      "device": "Tungsten E2",
+      "session_sha256": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181"
+    },
+    "pxa270": {
+      "device": "Palm TX",
+      "session_sha256": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374"
+    }
+  },
+  "mips": 100,
+  "timer_hz": 100,
+  "group": "p256",
+  "cipher": "TLS_CHACHA20_POLY1305_SHA256",
+  "emulator_sha256": "f720b17f1abefbf0d65494b6463da33976cfbf244937ab6eb3ccfe4288990fce",
+  "arm_image_sha256": "c9225659967eb33146812ed7d712c710df34f67c32d321a9a85d501ba08be196",
+  "trust.pem_sha256": "8cbf846c6f56a1c84bfe1bdfa6ed449e1102a608a4722a5ea7bfd2005ce8381a",
+  "server.der_sha256": "89938ee3285702303239ea68297a822f3798a0fc1346bc9aabc6718adfc0a7b4",
+  "anchor_count": 8,
+  "builds": {
+    "release": {
+      "library_sha256": "33e64a886234e0bc7268d78033010532fbea8732099727a22ee7388e36c11b45",
+      "bytes": 710171,
+      "tls13_segment_bytes": [
+        63052,
+        62357,
+        53764,
+        60892,
+        62568
+      ],
+      "tls13_writable_bytes": 60892,
+      "tls13_max_relocation_scratch_bytes": 63052,
+      "heap_trace_library_sha256": "221e817dc2f032a0aa85c29805ddb97066151903c229c2dfae065355d98fba5e"
+    },
+    "optimized": {
+      "library_sha256": "ea081c03f9b7dd638394c1f7711aff4bb71e13104f257e9210135e747135c41a",
+      "bytes": 711435,
+      "tls13_segment_bytes": [
+        63052,
+        62473,
+        54252,
+        60892,
+        62568
+      ],
+      "tls13_writable_bytes": 60892,
+      "tls13_max_relocation_scratch_bytes": 63052,
+      "heap_trace_library_sha256": "a6deed2d37e825b4aee133baf83b044e24cc96b2153eae2c31cd779afe40c891"
+    }
+  },
+  "app_sha256": {
+    "normal": "61f77f865c95d39bc85d893620a09f1b42f96a8108be4da4518e149a6d75f863",
+    "profile": "a035be51cc2a92daba881241279806928daf74d877d3d3adfa74ae67860839b2",
+    "pressure": "6198e8e4febedaf8a70a7a2d730cc2e1974c070813b9cbf724cd39bb0f8d850d",
+    "trace": "014d312905ee99b562d6ec3be48a390b0ac3aa6308baee6cb13a6a84e8997ff6"
+  },
+  "control_rebuild_matches_all_release_resources": true,
+  "final_source_build_matches_all_measured_resources": true,
+  "p384_sha384_certificate_regression": {
+    "leaf_sha256": "391d86371c0c091c300e8738a6efd8716099d8a77c5a26d51b5dc3f23849625f",
+    "trust_sha256": "67d1260705f338b68bfa801c87352d922260e18a3a32e41bd2ed33e30fd234b5",
+    "full_opens_per_board": 10,
+    "resumed_opens_per_board": 5
+  },
+  "fixture_openssl": "OpenSSL 3.5.9 29 Sep 2026"
+}

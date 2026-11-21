@@ -185,11 +185,11 @@ $(PALM_BUILD)/tls_verify_profile.o: src/tls_verify_profile.c src/tls_verify_prof
 	$(CC) $(filter-out -mpcrel -fpic,$(COMMON_FLAGS)) -c $< -o $@
 $(PALM_BUILD)/tls_handshake_profile.o: src/tls_handshake_profile.c src/tls_handshake_profile.h include/palm_tls.h | $(PALM_BUILD)
 	$(CC) $(filter-out -mpcrel -fpic,$(COMMON_FLAGS)) -c $< -o $@
-$(PALM_BUILD)/tls_armlet.o: src/tls_armlet.c src/tls_armlet.h src/tls_arm_compat.h src/tls_palm.h arm/armlet_abi.h include/palm_tls.h $(WOLFSSL_SETTINGS) | $(PALM_BUILD)
+$(PALM_BUILD)/tls_armlet.o: src/tls_armlet.c src/tls_armlet.h src/tls_arm_compat.h src/tls_palm.h src/tls_verify_profile.h arm/armlet_abi.h include/palm_tls.h $(WOLFSSL_SETTINGS) | $(PALM_BUILD)
 	$(CC) $(filter-out -mpcrel -fpic,$(COMMON_FLAGS)) -c $< -o $@
-$(PALM_BUILD)/tls_armlet_wide.o: src/tls_armlet.c src/tls_armlet.h src/tls_arm_compat.h src/tls_palm.h arm/armlet_abi.h include/palm_tls.h $(WOLFSSL_SETTINGS) | $(PALM_BUILD)
+$(PALM_BUILD)/tls_armlet_wide.o: src/tls_armlet.c src/tls_armlet.h src/tls_arm_compat.h src/tls_palm.h src/tls_verify_profile.h arm/armlet_abi.h include/palm_tls.h $(WOLFSSL_SETTINGS) | $(PALM_BUILD)
 	$(CC) $(filter-out -mpcrel -fpic,$(COMMON_FLAGS)) -DPALM_WOLFSSL_WIDE_CERTS -c $< -o $@
-$(PALM_BUILD)/tls_armlet_browser.o: src/tls_armlet.c src/tls_armlet.h src/tls_arm_compat.h src/tls_palm.h arm/armlet_abi.h include/palm_tls.h $(WOLFSSL_SETTINGS) | $(PALM_BUILD)
+$(PALM_BUILD)/tls_armlet_browser.o: src/tls_armlet.c src/tls_armlet.h src/tls_arm_compat.h src/tls_palm.h src/tls_verify_profile.h arm/armlet_abi.h include/palm_tls.h $(WOLFSSL_SETTINGS) | $(PALM_BUILD)
 	$(CC) $(filter-out -mpcrel -fpic,$(COMMON_FLAGS)) -DPALM_WOLFSSL_BROWSER -c $< -o $@
 $(PALM_BUILD)/tls_armlet_68k.o: src/tls_armlet_68k.c include/palm_tls.h | $(PALM_BUILD)
 	$(CC) $(filter-out -mpcrel -fpic,$(COMMON_FLAGS)) -c $< -o $@

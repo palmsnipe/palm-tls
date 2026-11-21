@@ -6,6 +6,7 @@
 #include "palm_tls.h"
 #include "tls_armlet.h"
 #include "tls_arm_compat.h"
+#include "tls_verify_profile.h"
 #include "tls_palm.h"
 #include "../arm/armlet_abi.h"
 
@@ -97,18 +98,19 @@ static Boolean RunMultiplyKnownAnswer(void)
     return true;
 }
 
+static const UInt8 kP256Generator[64] = {
+    0x6b, 0x17, 0xd1, 0xf2, 0xe1, 0x2c, 0x42, 0x47,
+    0xf8, 0xbc, 0xe6, 0xe5, 0x63, 0xa4, 0x40, 0xf2,
+    0x77, 0x03, 0x7d, 0x81, 0x2d, 0xeb, 0x33, 0xa0,
+    0xf4, 0xa1, 0x39, 0x45, 0xd8, 0x98, 0xc2, 0x96,
+    0x4f, 0xe3, 0x42, 0xe2, 0xfe, 0x1a, 0x7f, 0x9b,
+    0x8e, 0xe7, 0xeb, 0x4a, 0x7c, 0x0f, 0x9e, 0x16,
+    0x2b, 0xce, 0x33, 0x57, 0x6b, 0x31, 0x5e, 0xce,
+    0xcb, 0xb6, 0x40, 0x68, 0x37, 0xbf, 0x51, 0xf5
+};
+
 static Boolean RunP256KnownAnswer(void)
 {
-    static const UInt8 generator[64] = {
-        0x6b, 0x17, 0xd1, 0xf2, 0xe1, 0x2c, 0x42, 0x47,
-        0xf8, 0xbc, 0xe6, 0xe5, 0x63, 0xa4, 0x40, 0xf2,
-        0x77, 0x03, 0x7d, 0x81, 0x2d, 0xeb, 0x33, 0xa0,
-        0xf4, 0xa1, 0x39, 0x45, 0xd8, 0x98, 0xc2, 0x96,
-        0x4f, 0xe3, 0x42, 0xe2, 0xfe, 0x1a, 0x7f, 0x9b,
-        0x8e, 0xe7, 0xeb, 0x4a, 0x7c, 0x0f, 0x9e, 0x16,
-        0x2b, 0xce, 0x33, 0x57, 0x6b, 0x31, 0x5e, 0xce,
-        0xcb, 0xb6, 0x40, 0x68, 0x37, 0xbf, 0x51, 0xf5
-    };
     PalmTlsArmletMultiplyRequest *requestP = gRequestP;
     UInt16 index;
     MemSet(requestP, sizeof(*requestP), 0);
@@ -116,11 +118,11 @@ static Boolean RunP256KnownAnswer(void)
     requestP->leftUsed = 1;
     requestP->command = PALM_TLS_ARMLET_COMMAND_P256_MUL;
     requestP->left[31] = 1;
-    MemMove(requestP->right, generator, sizeof(generator));
+    MemMove(requestP->right, kP256Generator, sizeof(kP256Generator));
     if (PceNativeCall(gArmletEntryP, requestP) !=
         PALM_TLS_ARMLET_P256_SUCCESS) return false;
-    for (index = 0; index < sizeof(generator); index++)
-        if (requestP->output[index] != generator[index]) return false;
+    for (index = 0; index < sizeof(kP256Generator); index++)
+        if (requestP->output[index] != kP256Generator[index]) return false;
     requestP->leftUsed = 0;
     requestP->command = PALM_TLS_ARMLET_COMMAND_P256_MUL;
     if (PceNativeCall(gArmletEntryP, requestP) !=
@@ -129,11 +131,11 @@ static Boolean RunP256KnownAnswer(void)
     requestP->command = PALM_TLS_ARMLET_COMMAND_P256_MAP;
     if (PceNativeCall(gArmletEntryP, requestP) !=
         PALM_TLS_ARMLET_P256_SUCCESS) return false;
-    for (index = 0; index < sizeof(generator); index++)
-        if (requestP->output[index] != generator[index]) return false;
+    for (index = 0; index < sizeof(kP256Generator); index++)
+        if (requestP->output[index] != kP256Generator[index]) return false;
     requestP->leftUsed = requestP->rightUsed = 0;
     requestP->command = PALM_TLS_ARMLET_COMMAND_P256_VALIDATE;
-    MemMove(requestP->right, generator, sizeof(generator));
+    MemMove(requestP->right, kP256Generator, sizeof(kP256Generator));
     MemSet(requestP->output, sizeof(requestP->output), 0xa5);
     if (PceNativeCall(gArmletEntryP, requestP) != PALM_TLS_ARMLET_P256_SUCCESS)
         return false;
@@ -887,7 +889,8 @@ static Boolean P256CoordinateInRange(const fp_int *valueP)
 static Boolean WriteBigEndian256(UInt8 *bytesP, const fp_int *valueP)
 {
     UInt16 index;
-    if (valueP == 0 || valueP->sign != FP_ZPOS || valueP->used > 16)
+    if (valueP == 0 || valueP->sign != FP_ZPOS ||
+        valueP->used < 0 || valueP->used > 16)
         return false;
     MemSet(bytesP, 32, 0);
     for (index = 0; index < (UInt16)valueP->used; index++) {
@@ -1053,6 +1056,55 @@ int PalmTlsArmletP256OrderScalars(const mp_int *digestP, const mp_int *rP,
     if (result == FP_OKAY) result = fp_read_unsigned_bin(u1P, requestP->output, 32);
     if (result == FP_OKAY) result = fp_read_unsigned_bin(u2P, requestP->output + 32, 32);
     return result == FP_OKAY ? MP_OKAY : MP_READ_E;
+}
+
+/* The caller has identified the built-in P-256 domain. Keep u1 and u2 in
+ * the existing ARM request instead of converting them back to mp_int and
+ * allocating generic curve parameters and working points. Return false
+ * for unsupported inputs or native errors so wolfSSL retains its errors. */
+#ifdef PALM_WOLFSSL_BROWSER
+__attribute__((section(".p256_verify_bridge")))
+#endif
+int PalmTlsArmletVerifyP256Hash(const UInt8 *hashP, UInt32 length,
+    const mp_int *rP, const mp_int *sP, const ecc_point *peerP, int *verifiedP)
+{
+    PalmTlsArmletMultiplyRequest *requestP = gRequestP;
+    if (!gArmletEnabled || !gArmletEntryP || !requestP ||
+        peerP->z->sign != FP_ZPOS || fp_cmp_d(peerP->z, 1) != FP_EQ ||
+        !P256CoordinateInRange(peerP->x) || !P256CoordinateInRange(peerP->y) ||
+        !WriteBigEndian256(requestP->left + 32, rP) ||
+        !WriteBigEndian256(requestP->left + 64, sP))
+        return false;
+
+    int equation;
+    if (!NativeP256Equation(peerP, &equation) || equation != MP_OKAY)
+        return false;
+    /* NativeP256Equation left the two affine coordinates in right[0..63]. */
+    MemMove(requestP->right + 64, requestP->right, 64);
+    MemMove(requestP->right, kP256Generator, sizeof(kP256Generator));
+
+    /* ECDSA uses the leftmost 256 bits and pads shorter digests on the left. */
+    if (length > 32) length = 32;
+    if (length < 32) MemSet(requestP->left, 32 - length, 0);
+    MemMove(requestP->left + (32 - length), hashP, length);
+    requestP->version = PALM_TLS_ARMLET_VERSION;
+    requestP->leftUsed = requestP->rightUsed = 0;
+    requestP->command = PALM_TLS_ARMLET_COMMAND_P256_ORDER;
+    PalmTlsVerifyProfileEnter(palmTlsProfileOrder);
+    UInt32 status = PceNativeCall(gArmletEntryP, requestP);
+    PalmTlsVerifyProfileLeave();
+    if (status != PALM_TLS_ARMLET_SUCCESS) return false;
+
+    MemMove(requestP->left + 64, requestP->left + 32, 32);
+    MemMove(requestP->left, requestP->output, 64);
+    requestP->command = PALM_TLS_ARMLET_COMMAND_P256_VERIFY;
+    PalmTlsVerifyProfileEnter(palmTlsProfilePoint);
+    status = PceNativeCall(gArmletEntryP, requestP);
+    PalmTlsVerifyProfileLeave();
+    if (status != PALM_TLS_ARMLET_SUCCESS || requestP->output[0] > 1)
+        return false;
+    *verifiedP = requestP->output[0];
+    return true;
 }
 
 int PalmTlsArmletP256OrderReduce(const mp_int *valueP, mp_int *resultP,
