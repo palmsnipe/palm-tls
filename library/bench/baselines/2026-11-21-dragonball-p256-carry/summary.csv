@@ -1,0 +1,9 @@
+speed,build,case,median_total_ms,min_total_ms,max_total_ms,median_load_ms,median_handshake_ms,median_signature_ms,median_certificate_signature_ms,median_certificate_verify_ms,median_double_ms,median_add_ms,median_keyshare_ms,median_key_agreement_ms
+1x,baseline,cache_full_cold,12210,12160,12240,210,12000,6610,3340,3270,4250,1580,1230,3240
+1x,baseline,cache_full_warm,8450,8400,8460,0,8450,3290,10,3280,2140,790,1230,3240
+1x,candidate,cache_full_cold,11200,11180,11220,210,10990,5610,2830,2780,3460,1430,1230,3240
+1x,candidate,cache_full_warm,7910,7910,7950,0,7910,2770,10,2760,1720,720,1240,3240
+16x,baseline,cache_full_cold,760,760,770,10,750,410,210,210,260,100,70,210
+16x,baseline,cache_full_warm,520,520,530,0,520,200,0,200,120,60,80,200
+16x,candidate,cache_full_cold,700,690,700,10,680,350,180,170,220,80,80,200
+16x,candidate,cache_full_warm,490,490,500,0,490,170,0,170,90,60,80,200

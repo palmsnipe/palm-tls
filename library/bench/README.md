@@ -92,7 +92,8 @@ python3 library/bench/handshake_results.py --dragonball --signature \
 ```
 
 [68K signature profile and optimization](baselines/2026-11-20-dragonball-signature-profile) ·
-[Public P-256 field kernels](baselines/2026-11-20-dragonball-p256-field-kernels)
+[Public P-256 field kernels](baselines/2026-11-20-dragonball-p256-field-kernels) ·
+[P-256 carry propagation on the m515](baselines/2026-11-21-dragonball-p256-carry)
 
 For certificate signature and live TLS `CertificateVerify` timings, use
 `--signature-sources` with the same results file.

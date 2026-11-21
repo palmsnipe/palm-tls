@@ -1,0 +1,38 @@
+{
+  "baseline_commit": "187a7be23db1b350a797df2e7984a0b74876606e",
+  "platform": "Palm OS 4.1 m515, CloudpilotEmu DragonBall, stock and 16x",
+  "toolchain": "m68k-none-elf-gcc 16.1.0 -m68000 -mshort -Os",
+  "tick_ms": 10,
+  "samples_per_case": 5,
+  "session_sha256": "5f208009b2a26a044961a876b7461155916446ada671670d8eac0d996c175bb6",
+  "emulator_sha256": "6894c538666df16dfce41b26704a6eb274fad1d621163a961fb8f17d68a7027e",
+  "benchmark_prc_sha256": "40911aa2fe001458f9134db955e81b1db9e4b089fa511a6323407bb9b1bdd61a",
+  "wolfssl": {
+    "version": "5.9.4",
+    "commit": "3c5eead44904df64e6a5a1f4ebdce377d35a849a",
+    "fast_hex": 1,
+    "fingerprint": "a753282046e7748c5ac2181a24c245a7919b85b752fcfe4302690c69160c5198"
+  },
+  "fixture": {
+    "trust_anchor_count": 8,
+    "trust_bytes": 4560,
+    "trust_sha256": "956bd2d265a0c780fbe255835dbf6c437b6bed2e6aeb5c6dee799c58fa0673aa",
+    "leaf_sha256": "aea233816457e554350bbd55c4e553891e0a0a553b3fd52ac8458c40b4fe8d8b",
+    "port": 23443,
+    "openssl": "OpenSSL 3.5.9 29 Sep 2026",
+    "tls13_group": "x25519"
+  },
+  "builds": {
+    "baseline": {
+      "library_sha256": "70e67b50b00e567919114afd5149ca80cd27d6612c3a34793987c1c58b6cc7fd",
+      "library_bytes": 640071,
+      "tls13_elf_sha256": "dc5aadbca4ebc87d9d7e681637a8441456669803795f61d3f0397b11f174a90f"
+    },
+    "candidate": {
+      "library_sha256": "f533e0ec5f88ce9b5aa022454064d90a9631b2a4e1fd623945819ef3d9391f69",
+      "library_bytes": 640647,
+      "tls13_elf_sha256": "520bbe3c4816e15159dda6cb1624928f3255d156a1f3cf5187b0e3d608ac8876"
+    }
+  },
+  "candidate_source_sha256": "1219280eacafd09d9671f2b85cd9af53ca0f5478ec248ffeef5250ef2388be5c"
+}

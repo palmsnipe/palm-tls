@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the linked public P-256 field kernels against Python integers."""
+"""Check the linked 68K P-256 field kernels against Python integers."""
 import argparse
 import itertools
 import random
@@ -12,7 +12,8 @@ from p256_fixed_68k_test import M68k
 
 LIMBS = struct.Struct('>16H')
 MONTGOMERY_INVERSE = pow(1 << 256, -1, P)
-OPERATIONS = {'multiply': 'FeMultiplyPublic', 'square': 'FeSquarePublic'}
+OPERATIONS = {'multiply': 'FeMultiplyPublic', 'square': 'FeSquarePublic',
+              'add': 'FeAdd', 'subtract': 'FeSubtract'}
 
 
 def encode(value):
@@ -31,16 +32,37 @@ def check(cpu, operation, a, b=None, alias=None, trace=False):
         output = right
     else:
         emulator.mem_write(output - 2, b'OK' + b'\xa5' * LIMBS.size + b'OK')
-    args = (output, left, right) if operation == 'multiply' else (output, left)
+    args = (output, left) if b is None else (output, left, right)
     _, (instructions, _, _) = cpu.invoke(OPERATIONS[operation], args, trace)
     data = emulator.mem_read(output - 2, LIMBS.size + 4)
-    expected = (a * (a if b is None else b) * MONTGOMERY_INVERSE) % P
+    if operation == 'add':
+        expected = (a + b) % P
+    elif operation == 'subtract':
+        expected = (a - b) % P
+    else:
+        expected = (a * (a if b is None else b) * MONTGOMERY_INVERSE) % P
     assert data == b'OK' + encode(expected) + b'OK', (operation, hex(a), b, alias)
     if output != left:
         assert emulator.mem_read(left, LIMBS.size) == encode(a)
     if b is not None and output != right:
         assert emulator.mem_read(right, LIMBS.size) == encode(b)
     return instructions
+
+
+def check_reduction(cpu):
+    # With zero low limbs, Montgomery cancellation leaves the high half
+    # intact. Exercise the comparison at and around each limb of p.
+    out, product = 0x101002, 0x102002
+    values = [P]
+    for bit in range(0, 256, 16):
+        values.extend((P - (1 << bit), P + (1 << bit)))
+    for value in values:
+        wide = bytes(32) + encode(value) + struct.pack('>H', value >> 256)
+        cpu.cpu.mem_write(product, wide)
+        cpu.cpu.mem_write(out - 2, b'OK' + b'\xa5' * LIMBS.size + b'OK')
+        cpu.invoke('FeMontgomeryReducePublic', (out, product), False)
+        assert cpu.cpu.mem_read(out - 2, LIMBS.size + 4) == b'OK' + encode(value % P) + b'OK'
+    return len(values)
 
 
 def verify(cpu):
@@ -51,16 +73,25 @@ def verify(cpu):
     products = list(itertools.product(edges, repeat=2))
     products.extend((rng.randrange(P), rng.randrange(P)) for _ in range(256))
     squares = (*edges, *(rng.randrange(P) for _ in range(256)))
+    count = 0
     for a, b in products:
         check(cpu, 'multiply', a, b)
+        count += 1
+        for alias in (None, 'left', 'right'):
+            check(cpu, 'add', a, b, alias)
+            check(cpu, 'subtract', a, b, alias)
+            count += 2
     for a in squares:
         check(cpu, 'square', a)
+        count += 1
     for a, b in itertools.product(edges, repeat=2):
         check(cpu, 'multiply', a, b, alias='left')
         check(cpu, 'multiply', a, b, alias='right')
+        count += 2
     for a in edges:
         check(cpu, 'square', a, alias='left')
-    return len(products) + len(squares) + 2 * len(edges)**2 + len(edges)
+        count += 1
+    return count + check_reduction(cpu)
 
 
 def main():
@@ -78,7 +109,7 @@ def main():
         print('variant,operation,median_instructions,min_instructions,max_instructions')
         for name, cpu in (('baseline', baseline), ('candidate', candidate)):
             for operation in OPERATIONS:
-                counts = [check(cpu, operation, a, b if operation == 'multiply' else None,
+                counts = [check(cpu, operation, a, None if operation == 'square' else b,
                                 trace=True) for a, b in pairs]
                 print(f'{name},{operation},{statistics.median(counts):g},{min(counts)},{max(counts)}')
 
