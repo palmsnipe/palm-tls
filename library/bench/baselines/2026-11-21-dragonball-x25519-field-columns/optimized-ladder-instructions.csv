@@ -1,0 +1,16 @@
+symbol,exclusive_instructions,percent
+MultiplyHalf,1484100,27.33
+SquareHalf,1429020,26.31
+MultiplyAddPublicWord,873375,16.08
+CombineHalfProducts,544680,10.03
+HalfDifference,235620,4.34
+AddWord,202725,3.73
+FieldSubtract,135660,2.50
+SwapPoints,134640,2.48
+PalmTlsX25519Agree,109894,2.02
+FieldAdd,86700,1.60
+FieldMultiplyByPublic,57375,1.06
+FieldMultiply,45900,0.85
+ReduceProduct,43605,0.80
+FieldSquare,32640,0.60
+memset,15300,0.28

@@ -3,7 +3,6 @@
 #include <string.h>
 
 #ifdef __m68k__
-#include "palm_comba_68k.h"
 #include "palm_word_chain_68k.h"
 #endif
 
@@ -110,12 +109,28 @@ static u16 AddWord(Field *out, u32 carry)
 
 static u16 SubtractWord(Field *out, u16 borrow)
 {
+#ifdef __m68k__
+    u16 *next = out->limb;
+    u16 word;
+    __asm__ volatile(
+        "sub.w %[borrow],(%[next])+\n\t"
+        ".rept 15\n\t"
+        "move.w (%[next]),%[word]\n\t"
+        "subx.w %[zero],%[word]\n\t"
+        "move.w %[word],(%[next])+\n\t"
+        ".endr\n\t"
+        "subx.w %[word],%[word]"
+        : [next] "+&a"(next), [word] "=&d"(word)
+        : [borrow] "d"(borrow), [zero] "d"((u16)0) : "cc", "memory");
+    return word & 1U;
+#else
     for (unsigned i = 0; i < LIMBS; i++) {
         u32 word = (u32)out->limb[i] - borrow;
         out->limb[i] = (u16)word;
         borrow = (u16)(word >> 31);
     }
     return borrow;
+#endif
 }
 
 static void FoldCarry(Field *out, u16 carry)
@@ -165,71 +180,161 @@ static void ReduceProduct(Field *out, const u16 product[2 * LIMBS])
 }
 
 #ifdef __m68k__
-/* Use both products in a timing-balanced pair. For two successive left
- * limbs a and c, multiply a by b and c by ~b. Recover c*b exactly as
- * (c << 16) - (c + c*~b). Both multiply sources come from the same
- * secret right limb and their combined popcount is always sixteen. */
+/* Split the 128-bit left operand into 64-bit halves L and H. Accumulate
+ * L*R and H*(~R)+H in parallel, with R and ~R each 128 bits wide.
+ * Each pair of MULUs has complementary source words. Since
+ * H*R = (H << 128) - (H*(~R)+H), assembling the two column products
+ * takes one fixed subtraction. */
 static void MultiplyHalf(u16 *out, const u16 *left, const u16 *right)
 {
-    memset(out, 0, HALF_LIMBS * sizeof(*out));
-    for (unsigned i = 0; i < HALF_LIMBS; i++) {
-        const u16 *next = left;
-        u16 *row = out + i;
-        u16 factor = right[i];
-        u32 term, odd, carry = 0;
-        /* As in MultiplyAddPublicWord, X transfers the low-word overflow
-         * into the high word. Each row sets the last word needed by the next. */
-#define ACCUMULATE_ROW_PRODUCT(reg) \
-        "add.l %[" #reg "],%[carry]\n\t" \
-        "add.w (%[row]),%[carry]\n\t" \
-        "move.w %[carry],(%[row])+\n\t" \
-        "move.w %[zero],%[carry]\n\t" \
-        "swap %[carry]\n\t" \
-        "addx.w %[zero],%[carry]\n\t"
-        __asm__ volatile(
-            ".rept 4\n\t"
-            "move.w (%[next])+,%[term]\n\t"
-            "mulu.w %[factor],%[term]\n\t"
-            ACCUMULATE_ROW_PRODUCT(term)
-            "moveq #0,%[odd]\n\t"
-            "move.w (%[next])+,%[odd]\n\t"
-            "move.l %[odd],%[term]\n\t"
-            "mulu.w %[complement],%[term]\n\t"
-            "add.l %[odd],%[term]\n\t"
-            "swap %[odd]\n\t"
-            "sub.l %[term],%[odd]\n\t"
-            ACCUMULATE_ROW_PRODUCT(odd)
-            ".endr\n\t"
-            "move.w %[carry],(%[row])"
-            : [row] "+&a"(row), [next] "+&a"(next), [carry] "+&d"(carry),
-              [term] "=&d"(term), [odd] "=&d"(odd)
-            : [factor] "d"(factor), [complement] "d"((u16)~factor), [zero] "d"((u16)0)
-            : "cc", "memory");
-#undef ACCUMULATE_ROW_PRODUCT
-    }
+    u16 correction[12];
+    u16 *dest = out, *next = correction;
+    u32 lower = 0, upper = 0, term, paired;
+    u16 lowerHigh, upperHigh, source;
+
+    __asm__ volatile(
+        ".set .Lcol%=,0\n\t"
+        ".rept 11\n\t"
+        "moveq #0,%[lowerHigh]\n\t"
+        "moveq #0,%[upperHigh]\n\t"
+        ".if .Lcol%= < 4\n\t"
+        "moveq #0,%[term]\n\t"
+        "move.w (8+2*.Lcol%=)(%[left]),%[term]\n\t"
+        "add.l %[term],%[upper]\n\t"
+        ".endif\n\t"
+        ".set .Li%=,0\n\t"
+        ".rept 4\n\t"
+        ".if .Li%= <= .Lcol%= && .Lcol%= - .Li%= < 8\n\t"
+        "move.w (2*(.Lcol%= - .Li%=))(%[right]),%[source]\n\t"
+        "move.w (2*.Li%=)(%[left]),%[term]\n\t"
+        "mulu.w %[source],%[term]\n\t"
+        "not.w %[source]\n\t"
+        "move.w (8+2*.Li%=)(%[left]),%[paired]\n\t"
+        "mulu.w %[source],%[paired]\n\t"
+        "add.l %[term],%[lower]\n\t"
+        "addx.w %[zero],%[lowerHigh]\n\t"
+        "add.l %[paired],%[upper]\n\t"
+        "addx.w %[zero],%[upperHigh]\n\t"
+        ".endif\n\t"
+        ".set .Li%=,.Li%=+1\n\t"
+        ".endr\n\t"
+        "move.w %[lower],(%[dest])+\n\t"
+        "move.w %[lowerHigh],%[lower]\n\t"
+        "swap %[lower]\n\t"
+        "move.w %[upper],(%[next])+\n\t"
+        "move.w %[upperHigh],%[upper]\n\t"
+        "swap %[upper]\n\t"
+        ".set .Lcol%=,.Lcol%=+1\n\t"
+        ".endr\n\t"
+        "move.w %[lower],(%[dest])+\n\t"
+        "move.w %[upper],(%[next])+\n\t"
+        "move.l 8(%[left]),(%[dest])+\n\t"
+        "move.l 12(%[left]),(%[dest])+\n\t"
+        "lea -24(%[dest]),%[dest]\n\t"
+        "lea -24(%[next]),%[next]\n\t"
+        "move.w (%[dest]),%[term]\n\t"
+        "sub.w (%[next])+,%[term]\n\t"
+        "move.w %[term],(%[dest])+\n\t"
+        ".rept 11\n\t"
+        "move.w (%[dest]),%[term]\n\t"
+        "move.w (%[next])+,%[paired]\n\t"
+        "subx.w %[paired],%[term]\n\t"
+        "move.w %[term],(%[dest])+\n\t"
+        ".endr"
+        : [lower] "+&d"(lower), [upper] "+&d"(upper), [dest] "+&a"(dest),
+          [next] "+&a"(next), [lowerHigh] "=&d"(lowerHigh), [upperHigh] "=&d"(upperHigh),
+          [term] "=&d"(term), [paired] "=&d"(paired), [source] "=&d"(source)
+        : [left] "a"(left), [right] "a"(right), [zero] "d"((u16)0) : "cc", "memory");
 }
 
-/* The two MULU source words are complementary. Their combined popcount
- * is fixed, which balances the operand-dependent 68000 multiply time. */
-#define HALF_ADD_SECRET_PRODUCT \
-    "move.w (2*.Lword%=)(%[left]),%[term]\n\t" \
-    "move.w %[term],%[padding]\n\t" \
-    "move.w (2*(.Lcolumn%= - .Lword%=))(%[right]),%[source]\n\t" \
-    "mulu.w %[source],%[term]\n\t" \
-    "not.w %[source]\n\t" \
-    "mulu.w %[source],%[padding]\n\t" \
-    PALM_COMBA_8_ACCUMULATE
-
+/* Accumulate two adjacent square columns together. Terms x[i]*x[k-i]
+ * and x[i]*x[k+1-i] share a source limb. Using its complement for the
+ * second term costs one subtraction from 65535*x[k+1-i]. The four terms
+ * left over in the falling columns share x[7] and form two more pairs.
+ * All 36 MULUs contribute to the square. */
 static void SquareHalf(u16 *out, const u16 *value)
 {
-    u32 low, carry = 0, term, padding;
-    u16 high, source;
-    __asm__ volatile(PALM_COMBA_8_SQUARE(HALF_ADD_SECRET_PRODUCT)
-        : [out] "+&a"(out), [carry] "+&d"(carry), [low] "=&d"(low), [high] "=&d"(high),
-          [term] "=&d"(term), [padding] "=&d"(padding), [source] "=&d"(source)
-        : [left] "a"(value), [right] "a"(value), [zero] "d"((u16)0) : "cc", "memory");
+    u32 correction[HALF_LIMBS];
+    for (unsigned i = 1; i < HALF_LIMBS; ++i) {
+        u32 limb = value[i];
+        correction[i] = (limb << 16) - limb;
+    }
+    /* Store the four x[7] products in their eventual output columns.
+     * The column loop reads each long just before overwriting its slot. */
+    u16 *edge = out + 8;
+    for (unsigned i = 1; i <= 5; i += 4) {
+        u32 first = value[i], second = value[i + 2], adjusted = correction[i + 2];
+        u16 factor = value[7];
+        __asm__ volatile(
+            "mulu.w %[factor],%[first]\n\t"
+            "not.w %[factor]\n\t"
+            "mulu.w %[factor],%[second]\n\t"
+            "sub.l %[second],%[adjusted]\n\t"
+            "move.l %[first],(%[edge])+\n\t"
+            "move.l %[adjusted],(%[edge])+"
+            : [factor] "+&d"(factor), [first] "+&d"(first), [second] "+&d"(second),
+              [adjusted] "+d"(adjusted), [edge] "+a"(edge) : : "cc", "memory");
+    }
+
+    u32 carry = 0, even, odd, term, paired, source;
+    u16 evenHigh, oddHigh;
+    __asm__ volatile(
+        ".set .Lk%=,0\n\t"
+        ".rept 8\n\t"
+        "moveq #0,%[even]\n\t"
+        "moveq #0,%[evenHigh]\n\t"
+        "moveq #0,%[odd]\n\t"
+        "moveq #0,%[oddHigh]\n\t"
+        ".set .Li%=,0\n\t"
+        ".rept .Lk%=/2+1\n\t"
+        ".if .Lk%= - .Li%= < 8\n\t"
+        /* Double the even off-diagonal sum before adding its diagonal. */
+        ".if .Li%= == .Lk%=/2 && .Lk%= > 0 && .Lk%= < 14\n\t"
+        "add.l %[even],%[even]\n\t"
+        "addx.w %[evenHigh],%[evenHigh]\n\t"
+        ".endif\n\t"
+        ".if .Lk%= - .Li%= == 7\n\t"
+        "move.l (%[out]),%[term]\n\t"
+        ".else\n\t"
+        "move.w (2*.Li%=)(%[x]),%[source]\n\t"
+        "move.w (2*(.Lk%= - .Li%=))(%[x]),%[term]\n\t"
+        "mulu.w %[source],%[term]\n\t"
+        "not.w %[source]\n\t"
+        "move.w (2*(.Lk%= + 1 - .Li%=))(%[x]),%[paired]\n\t"
+        "mulu.w %[source],%[paired]\n\t"
+        "move.l (4*(.Lk%= + 1 - .Li%=))(%[correction]),%[source]\n\t"
+        "sub.l %[paired],%[source]\n\t"
+        "add.l %[source],%[odd]\n\t"
+        "addx.w %[zero],%[oddHigh]\n\t"
+        ".endif\n\t"
+        "add.l %[term],%[even]\n\t"
+        "addx.w %[zero],%[evenHigh]\n\t"
+        ".endif\n\t"
+        ".set .Li%=,.Li%=+1\n\t"
+        ".endr\n\t"
+        ".if .Lk%= < 14\n\t"
+        "add.l %[odd],%[odd]\n\t"
+        "addx.w %[oddHigh],%[oddHigh]\n\t"
+        ".endif\n\t"
+        /* Write the even column first so its carry enters the odd column. */
+        "add.l %[carry],%[even]\n\t"
+        "addx.w %[zero],%[evenHigh]\n\t"
+        "move.w %[even],(%[out])+\n\t"
+        "move.w %[evenHigh],%[even]\n\t"
+        "swap %[even]\n\t"
+        "add.l %[even],%[odd]\n\t"
+        "addx.w %[zero],%[oddHigh]\n\t"
+        "move.w %[odd],(%[out])+\n\t"
+        "move.w %[oddHigh],%[odd]\n\t"
+        "swap %[odd]\n\t"
+        "movea.l %[odd],%[carry]\n\t"
+        ".set .Lk%=,.Lk%=+2\n\t"
+        ".endr"
+        : [out] "+&a"(out), [carry] "+&a"(carry), [even] "=&d"(even), [odd] "=&d"(odd),
+          [evenHigh] "=&d"(evenHigh), [oddHigh] "=&d"(oddHigh), [term] "=&d"(term),
+          [paired] "=&d"(paired), [source] "=&d"(source)
+        : [x] "a"(value), [correction] "a"(correction), [zero] "d"((u16)0) : "cc", "memory");
 }
-#undef HALF_ADD_SECRET_PRODUCT
 #else
 static void MultiplyHalf(u16 *out, const u16 *left, const u16 *right)
 {

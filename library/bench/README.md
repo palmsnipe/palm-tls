@@ -130,6 +130,7 @@ noncanonical peer encodings, and rejection of all-zero shared secrets.
 python3 library/bench/check-x25519-68k.py
 ```
 
+[X25519 multiplication and squaring after the CertificateVerify optimization](baselines/2026-11-21-dragonball-x25519-field-columns) ·
 [X25519 ladder profile and warm handshake comparison](baselines/2026-11-21-dragonball-x25519-ladder) ·
 [X25519 agreement and warm handshakes on the m515](baselines/2026-11-21-dragonball-x25519-agreement) ·
 [Karatsuba key exchange and handshake results](baselines/2026-11-20-dragonball-x25519-karatsuba) ·

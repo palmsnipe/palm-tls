@@ -1,0 +1,13 @@
+speed,build,batch,operations,median_ms,min_ms,max_ms
+1x,baseline,multiply_batch,1020,1010,1010,1020
+1x,baseline,square_batch,1020,810,800,810
+1x,baseline,peer_batch,255,270,260,270
+1x,optimized,multiply_batch,1020,840,830,840
+1x,optimized,square_batch,1020,630,620,630
+1x,optimized,peer_batch,255,260,260,270
+16x,baseline,multiply_batch,1020,60,60,70
+16x,baseline,square_batch,1020,50,50,50
+16x,baseline,peer_batch,255,20,10,20
+16x,optimized,multiply_batch,1020,50,50,60
+16x,optimized,square_batch,1020,40,30,40
+16x,optimized,peer_batch,255,20,10,20

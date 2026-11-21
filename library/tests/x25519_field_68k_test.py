@@ -60,7 +60,8 @@ def check_balanced_multipliers(machine):
     data_regs = [getattr(m68k_const, f'UC_M68K_REG_D{i}') for i in range(8)]
     end = machine.symbols['MultiplyAddPublicWord']
     rng = random.Random(68008)
-    for operation, expected_count in (('multiply', 3 * 64), ('square', 3 * 72)):
+    # All 36 terms of each half square contribute to complementary pairs.
+    for operation, expected_count in (('multiply', 3 * 64), ('square', 3 * 36)):
         sources = []
         reducing = False
 
@@ -95,7 +96,11 @@ def verify(machine):
     rng = random.Random(6825519)
     edge_pairs = list(itertools.product(edges, repeat=2))
     products = edge_pairs + [(rng.randrange(LIMIT), rng.randrange(LIMIT)) for _ in range(256)]
-    squares = (*edges, *(rng.randrange(LIMIT) for _ in range(256)))
+    # Isolate every diagonal and cross term, including the products paired
+    # separately in the falling columns. Full limbs also exercise carries.
+    limbs = [0xffff << (16 * i) for i in range(16)]
+    squares = (*edges, *(a | b for a, b in itertools.combinations_with_replacement(limbs, 2)),
+               *(rng.randrange(LIMIT) for _ in range(256)))
     cases = 0
     for operation in OPERATIONS:
         if operation == 'square':
