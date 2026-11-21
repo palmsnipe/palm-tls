@@ -1,0 +1,27 @@
+case,sample,ticks,frequency
+x25519_fixed_keygen,0,116,100
+x25519_native_agreement,0,288,100
+multiply_batch,0,135,100
+square_batch,0,88,100
+peer_batch,0,27,100
+x25519_fixed_keygen,1,115,100
+x25519_native_agreement,1,288,100
+multiply_batch,1,135,100
+square_batch,1,89,100
+peer_batch,1,26,100
+x25519_fixed_keygen,2,116,100
+x25519_native_agreement,2,288,100
+multiply_batch,2,135,100
+square_batch,2,88,100
+peer_batch,2,27,100
+x25519_fixed_keygen,3,116,100
+x25519_native_agreement,3,288,100
+multiply_batch,3,134,100
+square_batch,3,88,100
+peer_batch,3,26,100
+x25519_fixed_keygen,4,116,100
+x25519_native_agreement,4,288,100
+multiply_batch,4,135,100
+square_batch,4,88,100
+peer_batch,4,27,100
+# complete ladder-batches-v1

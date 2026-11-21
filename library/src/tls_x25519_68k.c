@@ -165,6 +165,50 @@ static void ReduceProduct(Field *out, const u16 product[2 * LIMBS])
 }
 
 #ifdef __m68k__
+/* Use both products in a timing-balanced pair. For two successive left
+ * limbs a and c, multiply a by b and c by ~b. Recover c*b exactly as
+ * (c << 16) - (c + c*~b). Both multiply sources come from the same
+ * secret right limb and their combined popcount is always sixteen. */
+static void MultiplyHalf(u16 *out, const u16 *left, const u16 *right)
+{
+    memset(out, 0, HALF_LIMBS * sizeof(*out));
+    for (unsigned i = 0; i < HALF_LIMBS; i++) {
+        const u16 *next = left;
+        u16 *row = out + i;
+        u16 factor = right[i];
+        u32 term, odd, carry = 0;
+        /* As in MultiplyAddPublicWord, X transfers the low-word overflow
+         * into the high word. Each row sets the last word needed by the next. */
+#define ACCUMULATE_ROW_PRODUCT(reg) \
+        "add.l %[" #reg "],%[carry]\n\t" \
+        "add.w (%[row]),%[carry]\n\t" \
+        "move.w %[carry],(%[row])+\n\t" \
+        "move.w %[zero],%[carry]\n\t" \
+        "swap %[carry]\n\t" \
+        "addx.w %[zero],%[carry]\n\t"
+        __asm__ volatile(
+            ".rept 4\n\t"
+            "move.w (%[next])+,%[term]\n\t"
+            "mulu.w %[factor],%[term]\n\t"
+            ACCUMULATE_ROW_PRODUCT(term)
+            "moveq #0,%[odd]\n\t"
+            "move.w (%[next])+,%[odd]\n\t"
+            "move.l %[odd],%[term]\n\t"
+            "mulu.w %[complement],%[term]\n\t"
+            "add.l %[odd],%[term]\n\t"
+            "swap %[odd]\n\t"
+            "sub.l %[term],%[odd]\n\t"
+            ACCUMULATE_ROW_PRODUCT(odd)
+            ".endr\n\t"
+            "move.w %[carry],(%[row])"
+            : [row] "+&a"(row), [next] "+&a"(next), [carry] "+&d"(carry),
+              [term] "=&d"(term), [odd] "=&d"(odd)
+            : [factor] "d"(factor), [complement] "d"((u16)~factor), [zero] "d"((u16)0)
+            : "cc", "memory");
+#undef ACCUMULATE_ROW_PRODUCT
+    }
+}
+
 /* The two MULU source words are complementary. Their combined popcount
  * is fixed, which balances the operand-dependent 68000 multiply time. */
 #define HALF_ADD_SECRET_PRODUCT \
@@ -175,16 +219,6 @@ static void ReduceProduct(Field *out, const u16 product[2 * LIMBS])
     "not.w %[source]\n\t" \
     "mulu.w %[source],%[padding]\n\t" \
     PALM_COMBA_8_ACCUMULATE
-
-static void MultiplyHalf(u16 *out, const u16 *left, const u16 *right)
-{
-    u32 low = 0, term, padding;
-    u16 high, source;
-    __asm__ volatile(PALM_COMBA_8_MULTIPLY(HALF_ADD_SECRET_PRODUCT)
-        : [out] "+&a"(out), [low] "+&d"(low), [high] "=&d"(high), [term] "=&d"(term),
-          [padding] "=&d"(padding), [source] "=&d"(source)
-        : [left] "a"(left), [right] "a"(right), [zero] "d"((u16)0) : "cc", "memory");
-}
 
 static void SquareHalf(u16 *out, const u16 *value)
 {
@@ -221,6 +255,37 @@ static void SquareHalf(u16 *out, const u16 *value)
  * visits all eight words, even when the halves are equal. */
 static u16 HalfDifference(u16 *out, const Field *value)
 {
+#ifdef __m68k__
+    const u16 *low = value->limb, *high = low + HALF_LIMBS;
+    u16 *next = out;
+    u16 word, rhs, mask;
+    /* SUBX leaves the sign in X. After copying it to a mask, LSR sets
+     * X to the initial +1 for a negative difference. EOR preserves X. */
+    __asm__ volatile(
+        "move.w (%[low])+,%[word]\n\t"
+        "sub.w (%[high])+,%[word]\n\t"
+        "move.w %[word],(%[next])+\n\t"
+        ".rept 7\n\t"
+        "move.w (%[low])+,%[word]\n\t"
+        "move.w (%[high])+,%[rhs]\n\t"
+        "subx.w %[rhs],%[word]\n\t"
+        "move.w %[word],(%[next])+\n\t"
+        ".endr\n\t"
+        "subx.w %[mask],%[mask]\n\t"
+        "move.w %[mask],%[rhs]\n\t"
+        "lsr.w #1,%[rhs]\n\t"
+        "lea -16(%[next]),%[next]\n\t"
+        ".rept 8\n\t"
+        "move.w (%[next]),%[word]\n\t"
+        "eor.w %[mask],%[word]\n\t"
+        "addx.w %[zero],%[word]\n\t"
+        "move.w %[word],(%[next])+\n\t"
+        ".endr"
+        : [next] "+&a"(next), [low] "+&a"(low), [high] "+&a"(high),
+          [word] "=&d"(word), [rhs] "=&d"(rhs), [mask] "=&d"(mask)
+        : [zero] "d"((u16)0) : "cc", "memory");
+    return mask & 1U;
+#else
     u32 borrow = 0;
     for (unsigned i = 0; i < HALF_LIMBS; i++) {
         u32 word = (u32)value->limb[i] - value->limb[i + HALF_LIMBS] - borrow;
@@ -235,6 +300,7 @@ static u16 HalfDifference(u16 *out, const Field *value)
         carry >>= 16;
     }
     return (u16)borrow;
+#endif
 }
 
 /* The middle coefficient is lowProduct + highProduct minus the signed
@@ -243,6 +309,42 @@ static u16 HalfDifference(u16 *out, const Field *value)
 static void CombineHalfProducts(u16 product[2 * LIMBS], u16 middle[LIMBS + 1], u16 subtract)
 {
     u16 mask = WordMask(subtract);
+#ifdef __m68k__
+    const u16 *low = product, *high = product + LIMBS;
+    u16 *next = middle;
+    u32 carry = subtract, word = 0;
+    /* Add the complemented magnitude plus one for subtraction. Its
+     * implicit 2^256 is removed from the high limb after the loop. */
+    __asm__ volatile(
+        ".rept 16\n\t"
+        "move.w (%[next]),%[word]\n\t"
+        "eor.w %[mask],%[word]\n\t"
+        "add.l %[word],%[carry]\n\t"
+        "move.w (%[low])+,%[word]\n\t"
+        "add.l %[word],%[carry]\n\t"
+        "move.w (%[high])+,%[word]\n\t"
+        "add.l %[word],%[carry]\n\t"
+        "move.w %[carry],(%[next])+\n\t"
+        "clr.w %[carry]\n\t"
+        "swap %[carry]\n\t"
+        ".endr"
+        : [next] "+&a"(next), [low] "+&a"(low), [high] "+&a"(high),
+          [word] "+&d"(word), [carry] "+&d"(carry)
+        : [mask] "d"(mask) : "cc", "memory");
+    u16 *dest = product + HALF_LIMBS;
+    u16 overflow = PalmAddWords16(dest, dest, middle) & 1U;
+    u16 top = (u16)carry - subtract + overflow;
+    dest += LIMBS;
+    __asm__ volatile(
+        "add.w %[top],(%[dest])+\n\t"
+        ".rept 7\n\t"
+        "move.w (%[dest]),%[word]\n\t"
+        "addx.w %[zero],%[word]\n\t"
+        "move.w %[word],(%[dest])+\n\t"
+        ".endr"
+        : [dest] "+&a"(dest), [word] "=&d"(word)
+        : [top] "d"(top), [zero] "d"((u16)0) : "cc", "memory");
+#else
     int32_t carry = 0;
     for (unsigned i = 0; i < LIMBS; i++) {
         int32_t term = (int32_t)(middle[i] ^ mask) - mask;
@@ -264,6 +366,7 @@ static void CombineHalfProducts(u16 product[2 * LIMBS], u16 middle[LIMBS + 1], u
         dest[i] = (u16)carryWord;
         carryWord >>= 16;
     }
+#endif
 }
 
 static void FieldMultiply(Field *out, const Field *left, const Field *right)

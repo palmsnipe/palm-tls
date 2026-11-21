@@ -7,6 +7,8 @@ import statistics
 import struct
 from pathlib import Path
 
+from unicorn import UC_HOOK_CODE, m68k_const
+
 from p256_fixed_68k_test import M68k
 
 P = (1 << 255) - 19
@@ -50,6 +52,40 @@ def check(machine, operation, a, b=None, alias=None, trace=False):
     if b is not None and output != right:
         assert memory.mem_read(right, WORDS.size) == encode(b)
     return result
+
+
+def check_balanced_multipliers(machine):
+    # Instruction/address traces alone cannot see operand-dependent MULU timing.
+    # Read each actual source register until field reduction starts its public row.
+    data_regs = [getattr(m68k_const, f'UC_M68K_REG_D{i}') for i in range(8)]
+    end = machine.symbols['MultiplyAddPublicWord']
+    rng = random.Random(68008)
+    for operation, expected_count in (('multiply', 3 * 64), ('square', 3 * 72)):
+        sources = []
+        reducing = False
+
+        def record(cpu, pc, size, _):
+            nonlocal reducing
+            if pc == end:
+                reducing = True
+            if reducing:
+                return
+            opcode = int.from_bytes(cpu.mem_read(pc, 2), 'big')
+            if (opcode & 0xf1c0) == 0xc0c0:  # MULU.W <ea>,Dn
+                assert (opcode & 0x38) == 0, 'expected a data-register source'
+                sources.append(cpu.reg_read(data_regs[opcode & 7]) & 0xffff)
+
+        machine.cpu.ctl_flush_tb()
+        hook = machine.cpu.hook_add(UC_HOOK_CODE, record)
+        try:
+            check(machine, operation, rng.randrange(LIMIT),
+                  rng.randrange(LIMIT) if operation == 'multiply' else None)
+        finally:
+            machine.cpu.hook_del(hook)
+            machine.cpu.ctl_flush_tb()
+        assert reducing and len(sources) == expected_count, (operation, len(sources))
+        assert all((a ^ b) == 0xffff for a, b in zip(sources[::2], sources[1::2]))
+        print(f'# {operation}: {len(sources) // 2} complementary MULU source pairs')
 
 
 def verify(machine):
@@ -100,6 +136,7 @@ def main():
     args = parser.parse_args()
     candidate = M68k(args.elf, args.nm)
     print(f'# {verify(candidate)} linked field cases passed')
+    check_balanced_multipliers(candidate)
     if args.baseline:
         baseline = M68k(args.baseline, args.nm)
         rng = random.Random(68255)

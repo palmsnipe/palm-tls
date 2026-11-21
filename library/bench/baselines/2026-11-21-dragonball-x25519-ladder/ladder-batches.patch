@@ -1,0 +1,101 @@
+--- a/library/src/tls_x25519_68k.c
++++ b/library/src/tls_x25519_68k.c
+@@ -622,3 +622,26 @@
+     return ret;
+ }
+ #endif
++
++/* Per-bit field-operation counts for the 255-step Montgomery ladder. */
++void PalmTlsBenchLadderBatch(unsigned kind, const uint8_t input[32],
++    const uint8_t peerBytes[32], uint8_t output[32])
++{
++    Field value, peer;
++    DecodeField(&value, input);
++    DecodeField(&peer, peerBytes);
++    peer.limb[LIMBS - 1] &= 0x7fff;
++    if (kind == 0) {
++        for (unsigned i = 0; i < 4 * 255; ++i)
++            FieldMultiply(&value, &value, &peer);
++    }
++    else if (kind == 1) {
++        for (unsigned i = 0; i < 4 * 255; ++i)
++            FieldSquare(&value, &value);
++    }
++    else {
++        for (unsigned i = 0; i < 255; ++i)
++            FieldMultiplyByPublic(&value, &value, &peer);
++    }
++    EncodeField(output, &value);
++}
+--- a/library/bench/key-exchange.c
++++ b/library/bench/key-exchange.c
+@@ -219,13 +219,49 @@
+         MemCmp(output, zero, sizeof(output)) == 0;
+ }
+
+-static Boolean Run(DmOpenRef db)
++static Boolean __attribute__((unused)) RunStandard(DmOpenRef db)
+ {
+     if (!Emit(db, "case,sample,ticks,frequency\n")) return false;
+     for (UInt16 sample = 0; sample < SAMPLES; sample++) {
+         Boolean ok = sample & 1 ? X25519Native(db, sample) && X25519(db, sample) && P256(db, sample) :
+             P256(db, sample) && X25519(db, sample) && X25519Native(db, sample);
+         if (!ok) return false;
++    }
++    return X25519InputChecks();
++}
++
++
++void PalmTlsBenchLadderBatch(UInt16 kind, const UInt8 input[32],
++    const UInt8 peer[32], UInt8 output[32]);
++
++static Boolean Run(DmOpenRef db)
++{
++    static const char *const names[] = {"multiply_batch", "square_batch", "peer_batch"};
++    static const UInt32 expected[5][3] = {
++        {0x91d1de98UL, 0xf17d0c25UL, 0x350f1cd5UL},
++        {0x648b52a2UL, 0x90f53b9fUL, 0xd0ab0cb9UL},
++        {0x6679566aUL, 0xc1d9eda1UL, 0x2718ce3fUL},
++        {0xd9151472UL, 0x6d478948UL, 0x90229965UL},
++        {0x615f2a71UL, 0xcb48fb0aUL, 0x0b2bc6d3UL}
++    };
++    if (!Emit(db, "case,sample,ticks,frequency\n")) return false;
++    for (UInt16 sample = 0; sample < SAMPLES; ++sample) {
++        if (!X25519Native(db, sample)) return false;
++        UInt8 input[32] = {0}, peer[32], output[32];
++        input[0] = 2 + sample;
++        for (unsigned j = 0; j < 32; ++j)
++            peer[j] = (UInt8)(29*j + 7*sample + 5);
++        for (UInt16 kind = 0; kind < 3; ++kind) {
++            EvtResetAutoOffTimer();
++            UInt32 start = TimGetTicks();
++            PalmTlsBenchLadderBatch(kind, input, peer, output);
++            UInt32 elapsed = TimGetTicks() - start;
++            UInt32 digest = 2166136261UL;
++            for (unsigned j = 0; j < 32; ++j)
++                digest = (digest ^ output[j]) * 16777619UL;
++            if (digest != expected[sample][kind] ||
++                !Sample(db, names[kind], sample, elapsed)) return false;
++        }
+     }
+     return X25519InputChecks();
+ }
+@@ -242,7 +278,7 @@
+     DmOpenRef db = OpenResults();
+     Boolean success = db && Run(db);
+     if (db) {
+-        success = Emit(db, success ? "# complete key-exchange-v3\n" : "# FAILED\n") && success;
++        success = Emit(db, success ? "# complete ladder-batches-v1\n" : "# FAILED\n") && success;
+         if (DmCloseDatabase(db) != errNone) success = false;
+     }
+     Show(success ? "Done: results saved" : "FAILED: see results");
+--- a/library/bench/key_exchange_results.py
++++ b/library/bench/key_exchange_results.py
+@@ -11,6 +11,7 @@
+ NATIVE_AGREEMENT = 'x25519_native_agreement'
+ COLUMNS = ('case', 'sample', 'ticks', 'frequency')
+ VERSIONS = {
++    '# complete ladder-batches-v1': (FIXED_CASE, NATIVE_AGREEMENT, 'multiply_batch', 'square_batch', 'peer_batch'),
+     '# complete key-exchange-v1': CASES,
+     '# complete key-exchange-v2': CASES + (FIXED_CASE,),
+     '# complete key-exchange-v3': CASES + (FIXED_CASE, NATIVE_AGREEMENT),
