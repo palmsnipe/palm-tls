@@ -1,0 +1,15 @@
+diff --git a/wolfcrypt/src/coding.c b/wolfcrypt/src/coding.c
+--- a/wolfcrypt/src/coding.c
++++ b/wolfcrypt/src/coding.c
+@@ -177,6 +177,11 @@
+ 
+     if ((in == NULL && inLen > 0) || out == NULL || outLen == NULL)
+         return BAD_FUNC_ARG;
++
++#ifdef PALM_WOLFSSL_PARSED_CA_CACHE
++    j = PalmTlsArmletBase64Prefix(in, inLen, out, *outLen, &i);
++    inLen -= j;
++#endif
+ 
+     while (inLen > 3) {
+         int pad3 = 0;

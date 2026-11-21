@@ -46,6 +46,10 @@ extern void PalmTlsEcdheProfileEnter(unsigned short phase);
 extern void PalmTlsEcdheProfileLeave(void);
 extern void PalmTlsTrustProfileEnter(unsigned short phase);
 extern void PalmTlsTrustProfileLeave(void);
+#ifdef PALM_WOLFSSL_PARSED_CA_CACHE
+extern unsigned long PalmTlsArmletBase64Prefix(const unsigned char *, unsigned long,
+    unsigned char *, unsigned long, unsigned long *);
+#endif
 #endif
 #define XMALLOC(size, heap, type) WolfPalmMalloc((unsigned long)(size))
 #define XFREE(pointer, heap, type) WolfPalmFree(pointer)

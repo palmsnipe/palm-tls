@@ -24,6 +24,8 @@
 #include <time.h>
 #ifdef PALM_WOLFSSL_BROWSER
 #endif
+#ifdef PALM_WOLFSSL_PARSED_CA_CACHE
+#endif
 #endif
 #define XMALLOC(size, heap, type) WolfPalmMalloc((unsigned long)(size))
 #define XFREE(pointer, heap, type) WolfPalmFree(pointer)

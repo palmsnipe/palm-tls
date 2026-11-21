@@ -1,0 +1,40 @@
+--- a/library/bench/release.c
++++ b/library/bench/release.c
+@@ -160,9 +160,19 @@
+             FtrGet('Thsb', 0x7c03, &initial)) goto close;
+         StrPrintF(row, "# heap-trace,%lu,%lu,%lu\n", initial, minimum, count);
+         if (!Emit(db, row)) goto close;
+-        Boolean storage = DmFindDatabase(0, "Palm TLS Work") != 0;
+-        StrPrintF(row, "# heap-probe,storage,%u\n", storage);
+-        if (!Emit(db,row) || storage != TEST_LOW_HEAP) goto close;
++        UInt16 mask = 0;
++        for (UInt16 i = 0; i < 5; i++) {
++            UInt32 value;
++            if (FtrGet(PALM_TLS_LIB_CREATOR, 0x4300 + i, &value) == errNone) {
++                if (i == 3 || !value || MemHeapDynamic(MemPtrHeapID((void *)value)))
++                    goto close;
++                mask |= 1U << i;
++            }
++        }
++        Boolean database = DmFindDatabase(0, "Palm TLS Work") != 0;
++        if (!database && mask != 0x17) goto close;
++        StrPrintF(row, "# heap-probe,backend,%04x,%u\n", mask, database);
++        if (!Emit(db,row)) goto close;
+     }
+     MemSet(&io, sizeof(io), 0);
+     io.structSize = sizeof(io); io.sessionId = opened.sessionId;
+@@ -202,7 +212,13 @@
+             !Sample(db,tls,net,"warm_full",sample,0,0) ||
+             !Sample(db,tls,net,"resumed",sample,PALM_TLS_SESSION_ALLOW_RESUME,1)) return false;
+     }
+-    return true;
++    if (PalmTlsLibPurgeCache(tls) != errNone || DmFindDatabase(0, "Palm TLS Work"))
++        return false;
++    for (UInt16 i = 0; i < 5; i++) {
++        UInt32 value;
++        if (FtrGet(PALM_TLS_LIB_CREATOR, 0x4300 + i, &value) == errNone) return false;
++    }
++    return Emit(db, "# heap-probe,purged,1\n");
+ }
+ UInt32 PilotMain(UInt16 command, void *parameters, UInt16 flags)
+ {

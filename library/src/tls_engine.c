@@ -1249,7 +1249,7 @@ PalmTlsSegmentEntry(const PalmTlsEngineParams *paramsP,
             if (!controlP->initialized) {
                 Boolean profile = (paramsP->options & PALM_TLS_ENGINE_PROFILE_STARTUP) != 0;
                 UInt32 start = profile ? TimGetTicks() : 0;
-                PalmTlsArmletInitialize();
+                PalmTlsArmletInitialize(paramsP->libraryDbRefP);
                 if ((paramsP->options & PALM_TLS_ENGINE_DISABLE_ARM) != 0)
                     PalmTlsArmletDisable();
                 if (profile) {

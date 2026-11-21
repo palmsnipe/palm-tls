@@ -229,13 +229,14 @@ void PalmTlsUnloadEngine(PalmTlsLibraryState *stateP)
     }
     for (index = PALM_TLS_SEGMENT_COUNT; index > 0; index--) {
         UInt16 slot = index - 1;
-        if (engineP->segments[slot] != 0)
-            MemHandleUnlock(engineP->segmentHandles[slot]);
-        if (engineP->segmentHandles[slot] != 0) {
-            if (slot != PALM_TLS_WRITABLE_SEGMENT)
-                DmReleaseResource(engineP->segmentHandles[slot]);
-            else
+        if (engineP->segmentHandles[slot]) {
+            if (engineP->segments[slot]) MemHandleUnlock(engineP->segmentHandles[slot]);
+            if (slot == PALM_TLS_WRITABLE_SEGMENT)
                 MemHandleFree(engineP->segmentHandles[slot]);
+            else
+                DmReleaseResource(engineP->segmentHandles[slot]);
+        } else if (engineP->segments[slot]) {
+            FtrPtrFree(PALM_TLS_LIB_CREATOR, PALM_TLS_CODE_FEATURE_FIRST + slot);
         }
     }
     if (engineP->workDbP != 0) DmCloseDatabase(engineP->workDbP);
@@ -243,10 +244,84 @@ void PalmTlsUnloadEngine(PalmTlsLibraryState *stateP)
     MemSet(engineP, sizeof(*engineP), 0);
 }
 
+/* Feature pointer storage is executable on Palm OS and survives application
+ * switches. Keep the resource database path for devices that cannot supply
+ * a storage-heap feature. Both paths use DmWrite for relocated code. */
+static UInt8 *NewCodeFeature(UInt16 index, UInt32 size)
+{
+    UInt16 feature = PALM_TLS_CODE_FEATURE_FIRST + index;
+    UInt32 oldValue;
+    void *codeP = NULL;
+    if (FtrGet(PALM_TLS_LIB_CREATOR, feature, &oldValue) == errNone &&
+        FtrPtrFree(PALM_TLS_LIB_CREATOR, feature) != errNone) return NULL;
+    if (FtrPtrNew(PALM_TLS_LIB_CREATOR, feature, size, &codeP) != errNone)
+        return NULL;
+    if (MemHeapDynamic(MemPtrHeapID(codeP))) {
+        FtrPtrFree(PALM_TLS_LIB_CREATOR, feature);
+        return NULL;
+    }
+    return codeP;
+}
+
+/* Commit to one storage backend per engine. Release partial feature
+ * allocations before opening the fallback database. */
+static Boolean AllocateCodeFeatures(PalmTlsLoadedEngine *engineP,
+                                    const UInt32 *sizes, UInt16 count)
+{
+    for (UInt16 i = 0; i < count; i++) {
+        if (i == PALM_TLS_WRITABLE_SEGMENT) continue;
+        engineP->segments[i] = NewCodeFeature(i, sizes[i]);
+        if (!engineP->segments[i]) {
+            while (i > 0) {
+                --i;
+                if (engineP->segments[i]) {
+                    FtrPtrFree(PALM_TLS_LIB_CREATOR, PALM_TLS_CODE_FEATURE_FIRST + i);
+                    engineP->segments[i] = NULL;
+                }
+            }
+            return false;
+        }
+    }
+    return true;
+}
+
+/* An interrupted older loader can leave its work database in storage even
+ * when the new engine fits entirely in features. Only reclaim our own DB. */
+static void RemoveOrphanedWorkDatabase(void)
+{
+    LocalID id = DmFindDatabase(0, PALM_TLS_WORK_DB_NAME);
+    UInt32 type, creator;
+    if (id && DmDatabaseInfo(0, id, NULL, NULL, NULL, NULL, NULL, NULL,
+            NULL, NULL, NULL, &type, &creator) == errNone &&
+        type == 'data' && creator == PALM_TLS_LIB_CREATOR)
+        DmDeleteDatabase(0, id);
+}
+
+static Boolean OpenWorkDatabase(PalmTlsLoadedEngine *engineP,
+                                PalmTlsEngineResult *resultP)
+{
+    resultP->platformError = DmCreateDatabase(0, PALM_TLS_WORK_DB_NAME,
+        PALM_TLS_LIB_CREATOR, 'data', true);
+    if (resultP->platformError != errNone) {
+        resultP->status = palmTlsStatusNoMemory;
+        return false;
+    }
+    engineP->workDbID = DmFindDatabase(0, PALM_TLS_WORK_DB_NAME);
+    engineP->workDbP = DmOpenDBNoOverlay(0, engineP->workDbID, dmModeReadWrite | dmModeLeaveOpen);
+    if (engineP->workDbP == 0) {
+        resultP->status = palmTlsStatusNoMemory;
+        resultP->platformError = DmGetLastErr();
+        return false;
+    }
+
+    return true;
+}
+
 static Boolean LoadEngine(PalmTlsLibraryState *stateP, UInt16 protocol,
                           UInt32 options, PalmTlsEngineResult *resultP)
 {
     MemHandle resourceHandles[PALM_TLS_SEGMENT_COUNT];
+    UInt32 segmentSizes[PALM_TLS_SEGMENT_COUNT];
     UInt16 segmentCount = protocol == palmTlsProtocolTls13 ?
         PALM_TLS_SEGMENT_COUNT : PALM_TLS_LEGACY_SEGMENT_COUNT;
     MemHandle relocH = 0;
@@ -280,7 +355,9 @@ static Boolean LoadEngine(PalmTlsLibraryState *stateP, UInt16 protocol,
         resultP->status = palmTlsStatusResourceMissing;
         goto cleanup;
     }
-    libraryDbP = DmOpenDatabase(0, libraryDbID, dmModeReadOnly);
+    /* Only the library's own executable resources belong in this engine.
+     * The native bridge may retain this open reference until shutdown. */
+    libraryDbP = DmOpenDBNoOverlay(0, libraryDbID, dmModeReadOnly | dmModeLeaveOpen);
     if (libraryDbP == 0) {
         resultP->status = palmTlsStatusResourceMissing;
         goto cleanup;
@@ -294,21 +371,7 @@ static Boolean LoadEngine(PalmTlsLibraryState *stateP, UInt16 protocol,
         segmentCount = PALM_TLS_SEGMENT_COUNT;
     }
 
-    engineP->workDbID = DmFindDatabase(0, PALM_TLS_WORK_DB_NAME);
-    if (engineP->workDbID != 0) DmDeleteDatabase(0, engineP->workDbID);
-    resultP->platformError = DmCreateDatabase(0, PALM_TLS_WORK_DB_NAME,
-        PALM_TLS_LIB_CREATOR, 'data', true);
-    if (resultP->platformError != errNone) {
-        resultP->status = palmTlsStatusNoMemory;
-        goto cleanup;
-    }
-    engineP->workDbID = DmFindDatabase(0, PALM_TLS_WORK_DB_NAME);
-    engineP->workDbP = DmOpenDatabase(0, engineP->workDbID, dmModeReadWrite | dmModeLeaveOpen);
-    if (engineP->workDbP == 0) {
-        resultP->status = palmTlsStatusNoMemory;
-        resultP->platformError = DmGetLastErr();
-        goto cleanup;
-    }
+    RemoveOrphanedWorkDatabase();
 
     if (profile) {
         now = TimGetTicks();
@@ -323,11 +386,17 @@ static Boolean LoadEngine(PalmTlsLibraryState *stateP, UInt16 protocol,
             resultP->status = palmTlsStatusResourceMissing;
             goto cleanup;
         }
-        engineP->sizes[index] = MemHandleSize(resourceHandles[index]);
+        segmentSizes[index] = MemHandleSize(resourceHandles[index]);
+    }
+    Boolean features = DmFindResource(libraryDbP, 'armc', 1, 0) != dmMaxRecordIndex &&
+        AllocateCodeFeatures(engineP, segmentSizes, segmentCount);
+    if (!features && !OpenWorkDatabase(engineP, resultP)) goto cleanup;
+    for (index = 0; index < segmentCount; index++) {
+        if (engineP->segments[index]) continue;
         engineP->segmentHandles[index] = index != PALM_TLS_WRITABLE_SEGMENT
             ? DmNewResource(engineP->workDbP, PALM_TLS_WORK_TYPE, index,
-                engineP->sizes[index])
-            : MemHandleNew(engineP->sizes[index]);
+                segmentSizes[index])
+            : MemHandleNew(segmentSizes[index]);
         if (engineP->segmentHandles[index] == 0) {
             resultP->status = palmTlsStatusNoMemory;
             resultP->platformError = DmGetLastErr();
@@ -362,7 +431,7 @@ static Boolean LoadEngine(PalmTlsLibraryState *stateP, UInt16 protocol,
     }
     relocationsP = (const UInt8 *)MemHandleLock(relocH);
     if (relocationsP == 0 || !ApplyRelocations(relocationsP,
-            MemHandleSize(relocH), engineP->segments, engineP->sizes,
+            MemHandleSize(relocH), engineP->segments, segmentSizes,
             resourceHandles, resultP)) {
         if (resultP->status == palmTlsStatusOk)
             resultP->status = palmTlsStatusRelocationFailed;
@@ -380,6 +449,7 @@ static Boolean LoadEngine(PalmTlsLibraryState *stateP, UInt16 protocol,
         PalmTlsEngineParams initParams;
         MemSet(&initParams, sizeof(initParams), 0);
         initParams.command = palmTlsEngineInitialize;
+        initParams.libraryDbRefP = &libraryDbP;
         if (profile) initParams.options |= PALM_TLS_ENGINE_PROFILE_STARTUP;
         initParams.controlP = &engineP->controls[0];
         if (stateP->armStatus == palmTlsArmSelfTestFailed)

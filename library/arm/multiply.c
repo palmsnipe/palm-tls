@@ -3065,6 +3065,42 @@ static u32 P256Field(const volatile u8 *leftP, const volatile u8 *rightP,
 
 #include "ed25519_field.inc"
 
+/* Stop before padding or an irregular line break. wolfSSL resumes at that
+ * exact quartet and retains its normal padding, whitespace and error rules. */
+static u32 Base64Digit(u8 c)
+{
+    if ((u32)(c - 'A') < 26U) return c - 'A';
+    if ((u32)(c - 'a') < 26U) return c - 'a' + 26U;
+    if ((u32)(c - '0') < 10U) return c - '0' + 52U;
+    if (c == '+') return 62;
+    if (c == '/') return 63;
+    return 255;
+}
+
+#ifndef PALM_ARMLET_HOST_TEST
+static
+#endif
+u32 PalmTlsBase64Prefix(const u8 *input, u32 length, u8 *out, u32 capacity,
+                        u32 *written)
+{
+    u32 used = 0, size = 0;
+    while (length - used >= 4 && capacity - size >= 3) {
+        u32 start = used;
+        if (input[start] == '\n') start++;
+        else if (input[start] == '\r' && input[start + 1] == '\n') start += 2;
+        if (length - start < 4) break;
+        u32 a = Base64Digit(input[start]), b = Base64Digit(input[start + 1]);
+        u32 c = Base64Digit(input[start + 2]), d = Base64Digit(input[start + 3]);
+        if ((a | b | c | d) > 63) break;
+        out[size++] = (u8)((a << 2) | (b >> 4));
+        out[size++] = (u8)((b << 4) | (c >> 2));
+        out[size++] = (u8)((c << 6) | d);
+        used = start + 4;
+    }
+    *written = size;
+    return used;
+}
+
 ARMLET_ENTRY_ATTRIBUTES
 u32 PalmTlsArmletEntry(const void *emulStateP, void *userDataP,
                        void *call68KFuncP)
@@ -3109,6 +3145,14 @@ u32 PalmTlsArmletEntry(const void *emulStateP, void *userDataP,
     if (requestP[3] == PALM_TLS_ARMLET_COMMAND_P256_FIELD)
         return P256Field(leftP, rightP, outputP, requestP[1], requestP[2]);
 #ifndef PALM_ARMLET_HOST_TEST
+    if (requestP[3] == PALM_TLS_ARMLET_COMMAND_BASE64_PREFIX) {
+        u32 written;
+        u32 used = PalmTlsBase64Prefix((const u8 *)ReadBigEndian32(leftP),
+            ReadBigEndian32(leftP + 4), (u8 *)ReadBigEndian32(leftP + 8),
+            ReadBigEndian32(leftP + 12), &written);
+        WriteBigEndian32(outputP, written);
+        return used;
+    }
     if (requestP[3] == PALM_TLS_ARMLET_COMMAND_RSA_MULTIPLY ||
         requestP[3] == PALM_TLS_ARMLET_COMMAND_RSA_REDUCE) {
         const volatile u8 *a = (const volatile u8 *)ReadBigEndian32(leftP + PALM_TLS_ARMLET_RSA_INPUT_A);

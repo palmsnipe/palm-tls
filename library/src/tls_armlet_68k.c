@@ -2,8 +2,9 @@
 
 #include "palm_tls.h"
 
-void PalmTlsArmletInitialize(void)
+void PalmTlsArmletInitialize(DmOpenRef *libraryDbRefP)
 {
+    (void)libraryDbRefP;
 }
 
 void PalmTlsArmletShutdown(void)

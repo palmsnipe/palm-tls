@@ -5,7 +5,7 @@
 #include <wolfssl/wolfcrypt/ecc.h>
 #include <wolfssl/wolfcrypt/aes.h>
 
-void PalmTlsArmletInitialize(void);
+void PalmTlsArmletInitialize(DmOpenRef *libraryDbRefP);
 void PalmTlsArmletShutdown(void);
 UInt16 PalmTlsArmletGetStatus(void);
 void PalmTlsArmletDisable(void);

@@ -1,0 +1,42 @@
+--- a/library/src/tls_loader.c
++++ b/library/src/tls_loader.c
+@@ -267,6 +267,7 @@
+     if (FtrPtrNew(PALM_TLS_LIB_CREATOR, feature, size, &codeP) != errNone)
+         return NULL;
+     if (MemHeapDynamic(MemPtrHeapID(codeP))) {
++        SampleHeap(codeP);
+         FtrPtrFree(PALM_TLS_LIB_CREATOR, feature);
+         return NULL;
+     }
+@@ -276,11 +277,12 @@
+ /* Commit to one storage backend per engine. Release partial feature
+  * allocations before opening the fallback database. */
+ static Boolean AllocateCodeFeatures(PalmTlsLoadedEngine *engineP,
+-                                    const UInt32 *sizes, UInt16 count)
++                                    const UInt32 *sizes, UInt16 count, MemPtr heapPtr)
+ {
+     for (UInt16 i = 0; i < count; i++) {
+         if (i == PALM_TLS_WRITABLE_SEGMENT) continue;
+         engineP->segments[i] = NewCodeFeature(i, sizes[i]);
++        SampleHeap(heapPtr);
+         if (!engineP->segments[i]) {
+             while (i > 0) {
+                 --i;
+@@ -399,7 +401,7 @@
+         segmentSizes[index] = MemHandleSize(resourceHandles[index]);
+     }
+     Boolean features = DmFindResource(libraryDbP, 'armc', 1, 0) != dmMaxRecordIndex &&
+-        AllocateCodeFeatures(engineP, segmentSizes, segmentCount);
++        AllocateCodeFeatures(engineP, segmentSizes, segmentCount, stateP);
+     if (!features && !OpenWorkDatabase(engineP, resultP)) goto cleanup;
+     for (index = 0; index < segmentCount; index++) {
+         if (engineP->segments[index]) continue;
+@@ -426,7 +428,7 @@
+             resultP->status = palmTlsStatusNoMemory;
+             goto cleanup;
+         }
+-        if (index == PALM_TLS_WRITABLE_SEGMENT) SampleHeap(engineP->segments[index]);
++        SampleHeap(stateP);
+     }
+ 
+     if (profile) {

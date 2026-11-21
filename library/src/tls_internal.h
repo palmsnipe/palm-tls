@@ -79,7 +79,10 @@ typedef struct PalmTlsEngineParams {
     const Char *hostnameP;
     const UInt8 *trustedPeerP;
     UInt32 trustedPeerLength;
-    const void *requestP;
+    union {
+        const void *requestP;
+        DmOpenRef *libraryDbRefP; /* Only for palmTlsEngineInitialize. */
+    };
     UInt32 requestLength;
     void *responseP;
     UInt32 responseCapacity;
@@ -118,7 +121,6 @@ typedef struct PalmTlsEngineResult {
 typedef struct PalmTlsLoadedEngine {
     MemHandle segmentHandles[PALM_TLS_SEGMENT_COUNT];
     UInt8 *segments[PALM_TLS_SEGMENT_COUNT];
-    UInt32 sizes[PALM_TLS_SEGMENT_COUNT];
     DmOpenRef workDbP;
     LocalID workDbID;
     UInt16 protocol;

@@ -38,7 +38,8 @@ These comparisons cover cold, warm and resumed connections on cp-uarm at
 [XScale cold trust setup profile](baselines/2026-11-20-arm-xscale-trust) ·
 [XScale cold engine loading](baselines/2026-11-20-arm-xscale-loader) ·
 [Storage-backed engine relocation](baselines/2026-11-20-arm-xscale-relocation) ·
-[Cold P-256 signature verification against v0.1.12](baselines/2026-11-20-arm-xscale-cold-verify)
+[Cold P-256 signature verification against v0.1.12](baselines/2026-11-20-arm-xscale-cold-verify) ·
+[Cold trust setup and engine loading against a8e249d](baselines/2026-11-21-arm-xscale-startup)
 
 ## DragonBall TLS 1.3 handshakes
 

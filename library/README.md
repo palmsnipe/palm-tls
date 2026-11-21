@@ -106,8 +106,11 @@ file.
 
 The full PRC contains three compact protocol-specific engines behind the same
 API and loads only the selected engine. Compact profiles omit unused engines
-entirely. Each engine has three code-only segments that execute from a
-temporary resource database and one code/data segment in dynamic RAM.
+entirely. Each engine has three code-only segments in storage and one
+code/data segment in dynamic RAM. The ARM library requests temporary
+storage-heap feature pointers for code. If a segment cannot use a feature,
+the loader releases the partial allocation and keeps all code segments in a
+temporary resource database. The 68K library uses the resource database.
 TLS 1.3 uses an extra read-only segment for Ed25519 and 68K X25519. This keeps
 every resource below Palm's 65 KB safety limit while leaving enough dynamic
 heap for a TLS 1.3 handshake. The relocated resources remain resident until the library closes,

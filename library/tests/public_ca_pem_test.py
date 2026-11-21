@@ -31,12 +31,17 @@ typedef uint32_t word32;
 #define ALIGN64 __attribute__((aligned(64)))
 #define WOLFSSL_MSG(x) ((void)0)
 #define WC_NO_ERR_TRACE(x) (x)
+#define PALM_WOLFSSL_PUBLIC_CA_PEM
+#define PALM_WOLFSSL_PARSED_CA_CACHE
+extern word32 PalmTlsBase64Prefix(const byte *, word32, byte *, word32, word32 *);
+#define PalmTlsArmletBase64Prefix PalmTlsBase64Prefix
 enum { BAD=255, PAD='=', BASE64_MIN=0x2b };
 ''' + defines + '\n' + body)
     library = build / 'decode.so'
     subprocess.run(shlex.split(os.environ.get('CC','cc')) + [
         '-std=c17','-O2','-Wall','-Wextra','-Werror','-shared','-fPIC',
-        str(unit),'-o',str(library)],check=True)
+        '-DPALM_ARMLET_HOST_TEST','-I'+str(root/'library/build/generated'),
+        str(unit),str(root/'library/arm/multiply.c'),'-o',str(library)],check=True)
     lib = ctypes.CDLL(str(library))
     decoders = [lib.Base64_Decode, lib.Base64_Decode_nonCT]
     for decoder in decoders:
@@ -57,6 +62,7 @@ enum { BAD=255, PAD='=', BASE64_MIN=0x2b };
     rng=random.Random(0x50454d)
     alphabet=b'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/= \r\n\t\0!'
     vectors += [bytes(rng.choice(alphabet) for _ in range(rng.randrange(160))) for _ in range(4000)]
+    vectors += [b'QUJD'*32 + tail for tail in vectors[:1040]]
     for size in (1,2,3,16,32,65,256,1024,4096):
         encoded=base64.b64encode(bytes(rng.randrange(256) for _ in range(size)))
         vectors += [encoded, b'\r\n'.join(encoded[i:i+64] for i in range(0,len(encoded),64))]

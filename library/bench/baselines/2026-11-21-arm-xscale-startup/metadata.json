@@ -1,0 +1,109 @@
+{
+  "boards": {
+    "pxa255": {
+      "device": "Tungsten E2",
+      "session_sha256": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181"
+    },
+    "pxa270": {
+      "device": "Palm TX",
+      "session_sha256": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374"
+    }
+  },
+  "mips": 100,
+  "timer_hz": 100,
+  "group": "p256",
+  "cipher": "TLS_CHACHA20_POLY1305_SHA256",
+  "emulator_sha256": "f720b17f1abefbf0d65494b6463da33976cfbf244937ab6eb3ccfe4288990fce",
+  "trust.pem_sha256": "8cbf846c6f56a1c84bfe1bdfa6ed449e1102a608a4722a5ea7bfd2005ce8381a",
+  "server.der_sha256": "89938ee3285702303239ea68297a822f3798a0fc1346bc9aabc6718adfc0a7b4",
+  "anchor_count": 8,
+  "wolfssl_commit": "3c5eead44904df64e6a5a1f4ebdce377d35a849a",
+  "baseline_commit": "a8e249d479d00158951c51de93b069ffe746cf9d",
+  "toolchain": {
+    "m68k": "m68k-none-elf-gcc (GCC) 16.1.0",
+    "m68k_sha256": "f484f99fc41e1d750381b2e024ffc9e478d4fef233095a21a003db8aa0bf3071",
+    "arm": "Apple clang version 21.0.0 (clang-2100.4.1.1)"
+  },
+  "builds": {
+    "base": {
+      "library_bytes": 711447,
+      "library_sha256": "6765c471bf944a5f506b462d6f142bb4fcb6a80a509bbd7e2778eda0a179eb11",
+      "trace_library_sha256": "8231a3f83d7923f6b5114277c77f044b14baed4c40bb8797983c976e4321a555",
+      "tls13_segments": [
+        63052,
+        62473,
+        54252,
+        60904,
+        62568
+      ],
+      "tls13_writable_bytes": 60904,
+      "tls13_max_scratch_bytes": 63052,
+      "native_bytes": 63420,
+      "native_sha256": "7cf9f9471491a0c18bcbfd361c3aabaf641e37046b24b3f23a834c04eb68fde2"
+    },
+    "startup": {
+      "library_bytes": 712719,
+      "library_sha256": "333ec402763f27b20f83d56eca41ea0c88b1f5011305763ae8c6c1e2a95412af",
+      "trace_library_sha256": "8486c7562a2df269e56687c4c77853192a09ec303f4e62792a1854ea648f1cc1",
+      "tls13_segments": [
+        63046,
+        62601,
+        54422,
+        60904,
+        62568
+      ],
+      "tls13_writable_bytes": 60904,
+      "tls13_max_scratch_bytes": 63046,
+      "native_bytes": 64108,
+      "native_sha256": "9fac88b952b72587c0e1cd76aa51f60a826ef216e1bfea56a6fe7b2c7c6cb833"
+    }
+  },
+  "apps": {
+    "normal": [
+      [
+        "code",
+        1,
+        "bf145630c7f6520f69221dd15d978c61aed8219a9cd61b639673f379985e582b"
+      ]
+    ],
+    "profile": [
+      [
+        "code",
+        1,
+        "be49f4df024cd921cf86feb202eae919e4c00d18bb737c6c428dd298b7427966"
+      ]
+    ],
+    "heap": [
+      [
+        "code",
+        1,
+        "db8629f78f7e1ee4d6511530f27a91643534aee10b471051b999eaff98d44c22"
+      ]
+    ],
+    "alloc": [
+      [
+        "code",
+        1,
+        "413784d4db3d0a733d52cc2d09d938d25854457eb819e40665931764c4ba0238"
+      ]
+    ]
+  },
+  "regressions": {
+    "expired_future_then_valid_pxa255": true,
+    "expired_future_then_valid_pxa270": true,
+    "tx_third_feature_failure": {
+      "library_sha256": "b80344817f692a0096a008793e212ef4d422c89bf04eb7dd3556c7a31c5ef204",
+      "full": 10,
+      "resumed": 5,
+      "cold_feature_mask_hex": "0000",
+      "storage_database_present": true,
+      "purged": true
+    },
+    "m515": {
+      "session_sha256": "5f208009b2a26a044961a876b7461155916446ada671670d8eac0d996c175bb6",
+      "emulator_sha256": "6894c538666df16dfce41b26704a6eb274fad1d621163a961fb8f17d68a7027e",
+      "library_sha256": "70e67b50b00e567919114afd5149ca80cd27d6612c3a34793987c1c58b6cc7fd",
+      "dragonball_overclock": 16
+    }
+  }
+}

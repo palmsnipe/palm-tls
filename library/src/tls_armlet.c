@@ -325,6 +325,29 @@ static void PutRequest32(UInt8 *bytesP, UInt32 value)
     bytesP[3] = (UInt8)value;
 }
 
+#if defined(PALM_WOLFSSL_WIDE_CERTS) && !defined(PALM_WOLFSSL_BROWSER)
+UInt32 PalmTlsArmletBase64Prefix(const UInt8 *input, UInt32 length,
+                                UInt8 *output, UInt32 capacity, UInt32 *written)
+{
+    PalmTlsArmletMultiplyRequest *requestP = gRequestP;
+    *written = 0;
+    if (length < 64 || !gArmletEnabled) return 0;
+    requestP->version = PALM_TLS_ARMLET_VERSION;
+    requestP->command = PALM_TLS_ARMLET_COMMAND_BASE64_PREFIX;
+    PutRequest32(requestP->left, (UInt32)input);
+    PutRequest32(requestP->left + 4, length);
+    PutRequest32(requestP->left + 8, (UInt32)output);
+    PutRequest32(requestP->left + 12, capacity);
+    UInt32 used = PceNativeCall(gArmletEntryP, requestP);
+    if (used > length) return 0;
+    UInt32 size;
+    MemMove(&size, requestP->output, sizeof(size));
+    if (size > capacity || size > used) return 0;
+    *written = size;
+    return used;
+}
+#endif
+
 /* Fills the request for one record. state is wolfSSL's ChaCha X[16], whose
  * 32-bit words are already big-endian in 68K memory. */
 static UInt32 CallChaChaPoly(const UInt32 *stateP, UInt8 *outputP,
@@ -421,9 +444,8 @@ static Boolean IsArmProcessor(void)
         PalmTlsArmletSupportsProcessor(processor);
 }
 
-void PalmTlsArmletInitialize(void)
+void PalmTlsArmletInitialize(DmOpenRef *libraryDbRefP)
 {
-    LocalID databaseId;
     UInt16 resourceIndex;
     if (gArmletChecked) return;
     gArmletChecked = true;
@@ -438,16 +460,12 @@ void PalmTlsArmletInitialize(void)
     gEd25519FieldEnabled = false;
     gRawP256PointP = 0;
     gArmletStatus = palmTlsArmUnavailable;
-    if (!IsArmProcessor()) return;
-    databaseId = DmFindDatabase(0, PALM_TLS_LIB_NAME);
-    if (databaseId == 0) return;
-    gArmletDatabaseP = DmOpenDatabase(0, databaseId, dmModeReadOnly | dmModeLeaveOpen);
-    if (gArmletDatabaseP == 0) return;
-    resourceIndex = DmFindResource(gArmletDatabaseP, PALM_TLS_ARMLET_TYPE,
+    if (!IsArmProcessor() || !libraryDbRefP || !*libraryDbRefP) return;
+    resourceIndex = DmFindResource(*libraryDbRefP, PALM_TLS_ARMLET_TYPE,
         PALM_TLS_ARMLET_ID, 0);
-    if (resourceIndex == dmMaxRecordIndex) goto unavailable;
-    gArmletHandle = DmGetResourceIndex(gArmletDatabaseP, resourceIndex);
-    if (gArmletHandle == 0) goto unavailable;
+    if (resourceIndex == dmMaxRecordIndex) return;
+    gArmletHandle = DmGetResourceIndex(*libraryDbRefP, resourceIndex);
+    if (gArmletHandle == 0) return;
     gArmletEntryP = (NativeFuncType *)MemHandleLock(gArmletHandle);
     if (gArmletEntryP != 0) {
         gRequestP = (PalmTlsArmletMultiplyRequest *)WolfPalmMalloc(
@@ -468,6 +486,8 @@ void PalmTlsArmletInitialize(void)
             gEd25519FieldEnabled = gEd25519FieldEnabled && RunEd25519FieldKnownAnswer();
             gArmletStatus = gArmletEnabled ? palmTlsArmSelfTestPassed
                                            : palmTlsArmSelfTestFailed;
+            gArmletDatabaseP = *libraryDbRefP;
+            *libraryDbRefP = NULL;
             return;
         }
         gArmletEntryP = 0;
@@ -475,10 +495,6 @@ void PalmTlsArmletInitialize(void)
     }
     DmReleaseResource(gArmletHandle);
     gArmletHandle = 0;
-
-unavailable:
-    DmCloseDatabase(gArmletDatabaseP);
-    gArmletDatabaseP = 0;
 }
 
 void PalmTlsArmletShutdown(void)

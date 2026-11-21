@@ -45,6 +45,10 @@
 /* HMAC with a key no longer than one SHA-256 block. Request bytes 1 and 2
  * are the key (left) and message (right) lengths in bytes. */
 #define PALM_TLS_ARMLET_COMMAND_HMAC_SHA256 15
+/* Public Base64 prefix. left contains input address, length, output address
+ * and capacity (four big-endian words). Return the input bytes consumed and
+ * write the output byte count to the first word of output. */
+#define PALM_TLS_ARMLET_COMMAND_BASE64_PREFIX 16
 #define PALM_TLS_ARMLET_HMAC_KEY_MAX 64
 #define PALM_TLS_ARMLET_HMAC_MESSAGE_MAX 119
 /* Public RSA-4096 arithmetic. The left operand stores big-endian 32-bit

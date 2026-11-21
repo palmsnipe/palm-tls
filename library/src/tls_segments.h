@@ -17,6 +17,8 @@
 #define PALM_TLS11_RELOC_ID 3
 #define PALM_TLS_BROWSER_RELOC_ID 4
 #define PALM_TLS_WORK_DB_NAME "Palm TLS Work"
+/* PTLS feature numbers 0x4300..0x4304 are reserved for engine code. */
+#define PALM_TLS_CODE_FEATURE_FIRST 0x4300
 #define PALM_TLS_WORK_TYPE 'TlsW'
 
 #define PALM_TLS2_LINK_BASE 0x11000000UL
