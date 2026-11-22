@@ -76,6 +76,36 @@ def check_reduction(cpu):
     return len(values)
 
 
+def check_batch_normalization(cpu):
+    points, products = 0x101002, 0x102002
+    radix = 1 << 256
+    rng = random.Random(6864)
+    cases = 0
+    # These are the three batch sizes used by the split verifier and ECDH.
+    for count in (3, 4, 14):
+        for first_z in (1, 2, 1 << 224, P - 2, P - 1, 0, None):
+            original, expected = bytearray(), bytearray()
+            for i in range(count):
+                x, y = rng.randrange(P), rng.randrange(P)
+                z = rng.randrange(1, P) if first_z is None else (first_z if i == 0 else 1)
+                original.extend(b''.join(encode(c * radix % P) for c in (x, y, z)))
+                if z:
+                    inv = pow(z, -1, P)
+                    expected.extend(b''.join(encode(c * radix % P) for c in
+                                             (x * inv**2, y * inv**3, 1)))
+            cpu.cpu.mem_write(points - 2, b'OK' + bytes(original) + b'OK')
+            cpu.cpu.mem_write(products - 2, b'OK' + bytes(count * LIMBS.size) + b'OK')
+            # The 68K ABI passes unsigned in a 16-bit stack slot.
+            packed = struct.pack('>IHI', points, count, products)
+            status, _ = cpu.invoke('NormalizePublicPoints', packed, False)
+            assert (status == 0) == (first_z != 0)
+            want = expected if first_z != 0 else original
+            assert cpu.cpu.mem_read(points - 2, len(original) + 4) == b'OK' + want + b'OK'
+            assert cpu.cpu.mem_read(products - 2, 2) == cpu.cpu.mem_read(products + count * LIMBS.size, 2) == b'OK'
+            cases += count
+    return cases
+
+
 def verify(cpu):
     half = 1 << 128
     edges = (0, 1, 2, (1 << 16) - 1, half - 1, half, half + 1,
@@ -102,6 +132,8 @@ def verify(cpu):
     for a in edges:
         check(cpu, 'square', a, alias='left')
         count += 1
+    if 'NormalizePublicPoints' in cpu.symbols:
+        count += check_batch_normalization(cpu)
     return count + check_reduction(cpu)
 
 

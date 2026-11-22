@@ -81,12 +81,15 @@ function combTable(tableIndex) {
 
 // Public width-7 wNAF digits select G, 3G, ... 63G. Unlike the private-scalar
 // comb table above, this small affine table can be indexed directly.
-const oddTable = [];
-const twiceGenerator = add(generator, generator);
-let oddPoint = generator;
-for (let index = 0; index < 32; index++) {
-    oddTable.push(` {{{${limbs(mod(oddPoint.x * montgomeryR))}}},{{${limbs(mod(oddPoint.y * montgomeryR))}}}}`);
-    oddPoint = add(oddPoint, twiceGenerator);
+function oddGeneratorTable() {
+    const rows = [];
+    const twiceGenerator = add(generator, generator);
+    let oddPoint = generator;
+    for (let index = 0; index < 32; index++) {
+        rows.push(` {{{${limbs(mod(oddPoint.x * montgomeryR))}}},{{${limbs(mod(oddPoint.y * montgomeryR))}}}}`);
+        oddPoint = add(oddPoint, twiceGenerator);
+    }
+    return rows.join(",\n");
 }
 
 // Raw coordinates for recognizing the generator at the scalar-multiply ABI.
@@ -119,10 +122,12 @@ const source = [
         combTable(0),
     ]),
     "};",
-    "/* Public double-scalar width-7 wNAF table in Montgomery form. */",
-    "static const Affine256 kGeneratorOdd[32] = {",
-    oddTable.join(",\n"),
-    "};",
+    ...(format === "arm" ? [
+        "/* Public double-scalar width-7 wNAF table in Montgomery form. */",
+        "static const Affine256 kGeneratorOdd[32] = {",
+        oddGeneratorTable(),
+        "};",
+    ] : []),
     ""
 ].join("\n");
 fs.writeFileSync(outputPath, source);

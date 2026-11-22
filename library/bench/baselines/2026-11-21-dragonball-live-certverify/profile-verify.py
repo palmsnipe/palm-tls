@@ -24,12 +24,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('elf', type=Path)
     parser.add_argument('nm', type=Path)
+    parser.add_argument('--warm', action='store_true',
+                        help='verify a different signature with this peer before tracing')
     args = parser.parse_args()
     peer = multiply(scalar('PalmTLS public test point'), G)
     u1 = scalar('PalmTLS verifier u1')
     u2 = scalar('PalmTLS verifier u2')
     r = add(multiply(u1, G), multiply(u2, peer))[0] % N
     verifier = Verifier(args.elf, args.nm)
+    if args.warm:
+        first_u1 = scalar('PalmTLS verification warm-up u1')
+        first_u2 = scalar('PalmTLS verification warm-up u2')
+        first_r = add(multiply(first_u1, G), multiply(first_u2, peer))[0] % N
+        verifier.verify(first_u1, peer, first_u2, first_r, True)
+        verifier.cpu.ctl_flush_tb()
     counts = Counter()
 
     def count(cpu, pc, size, data):

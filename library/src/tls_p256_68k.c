@@ -255,23 +255,32 @@ static void FeSubtractPublic(Fe256 *out, const Fe256 *left, const Fe256 *right)
         PalmAddWords16(out->v, out->v, kPrime.v);
 }
 
-/* Scale by 3/2 for public point doubling. When x is odd, (x+p)/2 is
- * its modular half. Rotate the carry from x+p into the top limb. */
-static void FeThreeHalvesPublic(Fe256 *out, const Fe256 *x)
+/* Shift a public value right by one, bringing in the low bit of high. */
+static void FeShiftRight(Fe256 *value, u16 high)
 {
-    Fe256 half;
-    u16 carry = 0;
-    if (x->v[0] & 1U)
-        carry = PalmAddWords16(half.v, x->v, kPrime.v);
-    else
-        half = *x;
-    u16 *end = half.v + FIELD_LIMBS;
+    u16 *end = value->v + FIELD_LIMBS;
     __asm__ volatile(
-        "lsr.w #1,%[carry]\n\t"
+        "lsr.w #1,%[high]\n\t"
         ".rept 16\n\t"
         "roxr.w -(%[end])\n\t"
         ".endr"
-        : [end] "+a"(end), [carry] "+d"(carry) : : "cc", "memory");
+        : [end] "+a"(end), [high] "+d"(high) : : "cc", "memory");
+}
+
+static void FeHalfPublic(Fe256 *out, const Fe256 *x)
+{
+    u16 carry = 0;
+    if (x->v[0] & 1U)
+        carry = PalmAddWords16(out->v, x->v, kPrime.v);
+    else if (out != x)
+        *out = *x;
+    FeShiftRight(out, carry);
+}
+
+static void FeThreeHalvesPublic(Fe256 *out, const Fe256 *x)
+{
+    Fe256 half;
+    FeHalfPublic(&half, x);
     FeAddPublic(out, x, &half);
 }
 
@@ -618,6 +627,17 @@ static void ClearSecret(void *memory, unsigned size)
         bytes[i] = 0;
 }
 
+static u16 GeneratorCombDigit(const mp_int *scalar, unsigned window)
+{
+    u16 digit = 0;
+    for (unsigned tooth = 0; tooth < P256_COMB_WIDTH; ++tooth) {
+        unsigned bit = window + tooth * P256_COMB_WINDOWS;
+        if (bit < 256)
+            digit |= ((scalar->dp[bit / 16] >> (bit % 16)) & 1U) << tooth;
+    }
+    return digit;
+}
+
 /* wolfSSL supplies a scalar in [1,n-1] and a random nonzero field element.
  * The caller may supply pub->z as the blinding input. */
 void PalmTlsP256MakePublic(const mp_int *scalar, const mp_int *randomizer,
@@ -634,12 +654,7 @@ void PalmTlsP256MakePublic(const mp_int *scalar, const mp_int *randomizer,
     PrepareScale(&work.scale, randomizer);
 
     for (int window = P256_COMB_WINDOWS - 1; window >= 0; --window) {
-        u16 digit = 0;
-        for (unsigned tooth = 0; tooth < P256_COMB_WIDTH; ++tooth) {
-            unsigned bit = (unsigned)window + tooth * P256_COMB_WINDOWS;
-            if (bit < 256)
-                digit |= ((scalar->dp[bit / 16] >> (bit % 16)) & 1U) << tooth;
-        }
+        u16 digit = GeneratorCombDigit(scalar, (unsigned)window);
         PointDouble(&work.point);
         SelectGenerator(&work.selected, digit);
         PointAddDigit(&work.point, &work.selected, IsZero(digit) ^ 1U, &work.scale);
@@ -693,33 +708,53 @@ static int LoadPeer(Affine256 *affine, const ecc_point *peer)
     return FeIsZero(&term) ? MP_OKAY : IS_POINT_E;
 }
 
-/* All inputs here are public. Batch normalization uses one ordinary
- * inversion via wolfSSL. Signed verification digits only use odd multiples
- * (even table indexes), while key agreement uses every multiple. */
-static int BuildPeerTable(Point256 *table, const Affine256 *peer,
-    mp_int *inverse, mp_int *modulus, unsigned stride)
+/* Binary extended GCD for a nonzero public Montgomery coordinate t=xR.
+ * Maintain a*t = u*R^2 and b*t = v*R^2 modulo p. The common odd gcd is
+ * 1, so its coefficient is R^2/t = (1/x)R, already in Montgomery form. */
+static int FeInversePublic(Fe256 *out, const Fe256 *t)
 {
-    Fe256 products[WINDOW_POINTS - 1];
-    Fe256 reciprocal;
-    unsigned count = (WINDOW_POINTS - 1) / stride;
-    table[0] = (Point256){peer->x, peer->y, kMontgomeryOne};
-    for (unsigned i = 1; i < WINDOW_POINTS; i += 2) {
-        table[i] = table[i / 2];
-        PointDoublePublic(&table[i]);
-        PointMixedSumPublic(&table[i + 1], &table[i], peer);
+    if (FeIsZero(t))
+        return MP_VAL;
+    Fe256 u = *t, v = kPrime, a = kMontgomerySquare, b = kZero;
+    for (;;) {
+        while (!(u.v[0] & 1U)) {
+            FeShiftRight(&u, 0);
+            FeHalfPublic(&a, &a);
+        }
+        while (!(v.v[0] & 1U)) {
+            FeShiftRight(&v, 0);
+            FeHalfPublic(&b, &b);
+        }
+        unsigned i = FIELD_LIMBS;
+        while (i && u.v[i - 1] == v.v[i - 1])
+            --i;
+        if (!i) {
+            *out = a;
+            return MP_OKAY;
+        }
+        if (u.v[i - 1] > v.v[i - 1]) {
+            PalmSubtractWords16(u.v, u.v, v.v);
+            FeSubtractPublic(&a, &a, &b);
+        }
+        else {
+            PalmSubtractWords16(v.v, v.v, u.v);
+            FeSubtractPublic(&b, &b, &a);
+        }
     }
-    products[0] = table[stride].z;
-    for (unsigned i = 1; i < count; ++i)
-        FeMultiplyPublic(&products[i], &products[i - 1], &table[(i + 1) * stride].z);
+}
 
-    FeMultiplyPublic(&reciprocal, &products[count - 1], &kOne);
-    StoreCoordinate(inverse, &reciprocal);
-    int err = mp_invmod(inverse, modulus, inverse);
+/* Normalize count finite public points using one inverse. */
+static int NormalizePublicPoints(Point256 *data, unsigned count, Fe256 *products)
+{
+    Fe256 reciprocal;
+    products[0] = data[0].z;
+    for (unsigned i = 1; i < count; ++i)
+        FeMultiplyPublic(&products[i], &products[i - 1], &data[i].z);
+    int err = FeInversePublic(&reciprocal, &products[count - 1]);
     if (err != MP_OKAY)
         return err;
-    LoadPublicMontgomery(&reciprocal, inverse);
     for (unsigned i = count; i > 0; --i) {
-        Point256 *entry = &table[i * stride];
+        Point256 *entry = &data[i - 1];
         Fe256 zInverse = reciprocal;
         Fe256 power;
         if (i > 1) {
@@ -730,8 +765,21 @@ static int BuildPeerTable(Point256 *table, const Affine256 *peer,
         FeMultiplyPublic(&entry->x, &entry->x, &power);
         FeMultiplyPublic(&power, &power, &zInverse);
         FeMultiplyPublic(&entry->y, &entry->y, &power);
+        entry->z = kMontgomeryOne;
     }
     return MP_OKAY;
+}
+
+static int BuildPeerTable(Point256 *table, const Affine256 *peer)
+{
+    Fe256 products[WINDOW_POINTS - 1];
+    table[0] = (Point256){peer->x, peer->y, kMontgomeryOne};
+    for (unsigned i = 1; i < WINDOW_POINTS; i += 2) {
+        table[i] = table[i / 2];
+        PointDoublePublic(&table[i]);
+        PointMixedSumPublic(&table[i + 1], &table[i], peer);
+    }
+    return NormalizePublicPoints(table + 1, WINDOW_POINTS - 1, products);
 }
 
 static void SelectPeer(Affine256 *selected, const volatile Point256 *table,
@@ -753,6 +801,7 @@ static void SelectPeer(Affine256 *selected, const volatile Point256 *table,
 int PalmTlsP256Agree(const mp_int *scalar, const ecc_point *peer,
     const mp_int *order, mp_int *modulus, ecc_point *scratch, byte *out)
 {
+    (void)modulus; /* The native field uses the fixed P-256 prime. */
     Point256 table[WINDOW_POINTS];
     struct {
         Affine256 selected;
@@ -771,7 +820,7 @@ int PalmTlsP256Agree(const mp_int *scalar, const ecc_point *peer,
         return err;
 
     PalmTlsEcdheProfileEnter(palmTlsEcdheMultiply);
-    err = BuildPeerTable(table, &work.selected, scratch->x, modulus, 1);
+    err = BuildPeerTable(table, &work.selected);
     if (err != MP_OKAY) {
         PalmTlsEcdheProfileLeave();
         return err;
@@ -807,27 +856,62 @@ int PalmTlsP256Agree(const mp_int *scalar, const ecc_point *peer,
     return err;
 }
 
-enum { SCALAR_BITS = FIELD_LIMBS * 16, GENERATOR_WINDOW = 7, PEER_WINDOW = 5 };
+enum { VERIFY_PARTS = 4, PART_LIMBS = FIELD_LIMBS / VERIFY_PARTS, PART_BITS = PART_LIMBS * 16 };
+typedef struct {
+    Affine256 base[VERIFY_PARTS];
+    Affine256 triple[VERIFY_PARTS];
+} VerifyTable;
 
-/* Signed odd digits for a public scalar, with one extra position for carry. */
-static void RecodePublicScalar(const mp_int *scalar, signed char *digits,
-    unsigned width)
+/* One public table per loaded synchronous 68K engine. Its first affine
+ * entry identifies the exact validated key. The initial all-zero entry is
+ * not a curve point. Publish a replacement only after a valid signature. */
+static VerifyTable gVerifyTable;
+
+/* Split Q into bases Q, [2^64]Q, [2^128]Q and [2^192]Q. Keep the running
+ * doublings projective, then normalize all the shifted bases together.
+ * Width-3 signed digits use just the base and its triple. */
+static int BuildVerifyTable(VerifyTable *out, const Affine256 *peer)
+{
+    Point256 points[VERIFY_PARTS];
+    Fe256 products[VERIFY_PARTS];
+    points[0] = (Point256){peer->x, peer->y, kMontgomeryOne};
+    for (unsigned i = 1; i < VERIFY_PARTS; ++i) {
+        points[i] = points[i - 1];
+        for (unsigned bit = 0; bit < PART_BITS; ++bit)
+            PointDoublePublic(&points[i]);
+    }
+    int err = NormalizePublicPoints(points + 1, VERIFY_PARTS - 1, products);
+    if (err != MP_OKAY)
+        return err;
+    for (unsigned i = 0; i < VERIFY_PARTS; ++i) {
+        out->base[i] = (Affine256){points[i].x, points[i].y};
+        PointDoublePublic(&points[i]);
+        PointMixedSumPublic(&points[i], &points[i], &out->base[i]);
+    }
+    err = NormalizePublicPoints(points, VERIFY_PARTS, products);
+    if (err == MP_OKAY) {
+        for (unsigned i = 0; i < VERIFY_PARTS; ++i)
+            out->triple[i] = (Affine256){points[i].x, points[i].y};
+    }
+    return err;
+}
+
+/* Recode exactly one 64-bit part. Its top carry has its own digit and
+ * must not consume a bit from the next part. */
+static void RecodePublicPart(const u16 *words, signed char digits[PART_BITS + 1])
 {
     unsigned carry = 0;
-    unsigned bit = 0;
-    const unsigned radix = 1U << width;
-    memset(digits, 0, SCALAR_BITS + 1);
-    while (bit <= SCALAR_BITS) {
-        unsigned limb = bit / 16;
-        unsigned shift = bit % 16;
-        u32 chunk = limb < FIELD_LIMBS ? scalar->dp[limb] : 0;
-        if (limb + 1 < FIELD_LIMBS && shift + width > 16)
-            chunk |= (u32)scalar->dp[limb + 1] << 16;
-        unsigned word = ((chunk >> shift) & (radix - 1)) + carry;
-        if ((word & 1U) != 0) {
-            carry = word >= radix / 2;
-            digits[bit] = (signed char)((int)word - (int)(radix * carry));
-            bit += width;
+    memset(digits, 0, PART_BITS + 1);
+    for (unsigned bit = 0; bit <= PART_BITS;) {
+        unsigned limb = bit / 16, shift = bit % 16;
+        u32 chunk = limb < PART_LIMBS ? words[limb] : 0;
+        if (limb + 1 < PART_LIMBS && shift > 13)
+            chunk |= (u32)words[limb + 1] << 16;
+        unsigned word = ((chunk >> shift) & 7U) + carry;
+        if (word & 1U) {
+            carry = word >= 4;
+            digits[bit] = (signed char)((int)word - (int)(8U * carry));
+            bit += 3;
         }
         else {
             ++bit;
@@ -845,11 +929,6 @@ static void AddPublicDigit(Point256 *point, Affine256 digitPoint, int digit)
     else {
         PointMixedSumPublic(point, point, &digitPoint);
     }
-}
-
-static int Magnitude(int digit)
-{
-    return digit < 0 ? -digit : digit;
 }
 
 /* X/Z^2 mod n equals r when X matches one of r*Z^2 or (r+n)*Z^2
@@ -886,8 +965,10 @@ static int MatchPublicSignature(const Point256 *point, mp_int *r,
 int PalmTlsP256Verify(const mp_int *u1, const ecc_point *peer, const mp_int *u2,
     mp_int *r, mp_int *order, mp_int *modulus, mp_int *scratch, int *verified)
 {
-    signed char generatorDigits[SCALAR_BITS + 1], peerDigits[SCALAR_BITS + 1];
-    Point256 table[WINDOW_POINTS], point = {0};
+    (void)modulus; /* wolfSSL calls this path only for the named P-256 curve. */
+    signed char digits[VERIFY_PARTS][PART_BITS + 1];
+    VerifyTable table;
+    Point256 point = {0};
     Affine256 affine;
     *verified = 0;
     PalmTlsSignatureProfileEnter(palmTlsSignaturePeerValidation);
@@ -896,37 +977,48 @@ int PalmTlsP256Verify(const mp_int *u1, const ecc_point *peer, const mp_int *u2,
     if (err != MP_OKAY)
         return err;
     PalmTlsSignatureProfileEnter(palmTlsSignaturePeerTable);
-    err = BuildPeerTable(table, &affine, scratch, modulus, 2);
+    bool cached = memcmp(&affine, &gVerifyTable.base[0], sizeof(affine)) == 0;
+    if (cached)
+        table = gVerifyTable;
+    else
+        err = BuildVerifyTable(&table, &affine);
     PalmTlsSignatureProfileLeave();
     if (err != MP_OKAY)
         return err;
 
     PalmTlsSignatureProfileEnter(palmTlsSignatureRecode);
-    RecodePublicScalar(u1, generatorDigits, GENERATOR_WINDOW);
-    RecodePublicScalar(u2, peerDigits, PEER_WINDOW);
+    for (unsigned i = 0; i < VERIFY_PARTS; ++i)
+        RecodePublicPart(u2->dp + i * PART_LIMBS, digits[i]);
     PalmTlsSignatureProfileLeave();
-    for (int bit = SCALAR_BITS; bit >= 0; --bit) {
+    for (int bit = PART_BITS; bit >= 0; --bit) {
         if (!FeIsZero(&point.z)) {
             PalmTlsSignatureProfileEnter(palmTlsSignatureDouble);
             PointDoublePublic(&point);
             PalmTlsSignatureProfileLeave();
         }
-        int digit = generatorDigits[bit];
-        if (digit != 0) {
-            PalmTlsSignatureProfileEnter(palmTlsSignatureAdd);
-            AddPublicDigit(&point, kGeneratorOdd[Magnitude(digit) / 2], digit);
-            PalmTlsSignatureProfileLeave();
+        if ((unsigned)bit < P256_COMB_WINDOWS) {
+            u16 digit = GeneratorCombDigit(u1, (unsigned)bit);
+            if (digit) {
+                PalmTlsSignatureProfileEnter(palmTlsSignatureAdd);
+                AddPublicDigit(&point, kGeneratorComb[digit - 1], 1);
+                PalmTlsSignatureProfileLeave();
+            }
         }
-        digit = peerDigits[bit];
-        if (digit != 0) {
-            const Point256 *entry = &table[Magnitude(digit) - 1];
-            PalmTlsSignatureProfileEnter(palmTlsSignatureAdd);
-            AddPublicDigit(&point, (Affine256){entry->x, entry->y}, digit);
-            PalmTlsSignatureProfileLeave();
+        for (unsigned i = 0; i < VERIFY_PARTS; ++i) {
+            int digit = digits[i][bit];
+            if (digit) {
+                const Affine256 *entry = digit == 1 || digit == -1
+                    ? &table.base[i] : &table.triple[i];
+                PalmTlsSignatureProfileEnter(palmTlsSignatureAdd);
+                AddPublicDigit(&point, *entry, digit);
+                PalmTlsSignatureProfileLeave();
+            }
         }
     }
     PalmTlsSignatureProfileEnter(palmTlsSignatureCompare);
     err = MatchPublicSignature(&point, r, order, scratch, verified);
     PalmTlsSignatureProfileLeave();
+    if (!cached && err == MP_OKAY && *verified)
+        gVerifyTable = table;
     return err;
 }

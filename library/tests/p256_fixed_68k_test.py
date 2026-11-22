@@ -57,7 +57,8 @@ class M68k:
     def invoke(self, name, args, trace):
         cpu = self.cpu
         cpu.reg_write(regs.UC_M68K_REG_A7, self.STACK)
-        cpu.mem_write(self.STACK, struct.pack(f'>{len(args) + 1}I', self.STOP, *args))
+        frame = args if isinstance(args, bytes) else struct.pack(f'>{len(args)}I', *args)
+        cpu.mem_write(self.STACK, struct.pack('>I', self.STOP) + frame)
 
         hooks = []
         instructions = 0

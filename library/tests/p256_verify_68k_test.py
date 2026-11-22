@@ -6,6 +6,7 @@ from pathlib import Path
 
 from crypto_oracle_test import G, N, P, add, multiply
 from p256_fixed_68k_test import INTEGER
+from p256_field_68k_test import encode
 from p256_variable_68k_test import Agreement, B, INFINITY_ERROR, POINT_ERROR
 
 
@@ -28,6 +29,32 @@ class Verifier(Agreement):
         assert not self.allocations
 
 
+def check_table_reuse(verifier):
+    address = verifier.symbols.get('gVerifyTable')
+    radix = 1 << 256
+
+    def expected_table(peer):
+        bases = [peer]
+        for _ in range(3):
+            bases.append(multiply(1 << 64, bases[-1]))
+        points = bases + [multiply(3, point) for point in bases]
+        return b''.join(encode(coord * radix % P) for point in points for coord in point)
+
+    # Identical X and opposite Y must select different public tables.
+    a, b = G, (G[0], P - G[1])
+    tables = [expected_table(key) for key in (a, b)]
+    for peer, valid, cached in ((a, True, 0), (a, False, 0), (b, False, 0),
+                                (b, True, 1), (a, True, 0)):
+        left, right = 13, (1 << 192) + 11
+        x = add(multiply(left, G), multiply(right, peer))[0] % N
+        verifier.verify(left, peer, right, x if valid else x % (N - 1) + 1, valid)
+        if address is not None:
+            assert verifier.cpu.mem_read(address, len(tables[cached])) == tables[cached]
+    verifier.verify(1, (a[0], 0), 1, 1, False, POINT_ERROR)
+    if address is not None:
+        assert verifier.cpu.mem_read(address, len(tables[0])) == tables[0]
+
+
 def test_vectors(verifier):
     rng = random.Random(68067)
     minus_g = (G[0], P - G[1])
@@ -36,7 +63,12 @@ def test_vectors(verifier):
                (129, minus_g, 128),           # Cancellation, then recovery.
                (0, G, 1), (1, G, 0), (0, G, 0),
                (N - 1, multiply(5, G), N - 1)]
-    # Force each signed odd generator digit and each signed peer digit.
+    # Exercise each generator comb tooth and carry across each 64-bit peer part.
+    for bit in (0, 42, 43, 63, 64, 85, 86, 127, 128, 129, 172, 191, 192, 215, 255):
+        vectors.append((1 << bit, G, 1 << bit))
+    for part in range(4):
+        for word in (3, 5, 7, (1 << 63) + 3, (1 << 64) - 1):
+            vectors.append((1, G, word << (64 * part)))
     for digit in range(1, 64, 2):
         vectors.extend([(digit, G, 0), (128 - digit, G, 0)])
     peer = multiply(7, G)
@@ -74,6 +106,7 @@ def test_vectors(verifier):
         raise AssertionError('no valid r+n test point')
     verifier.verify(1, (1, 1), 1, 1, False, POINT_ERROR)
     verifier.verify(1, (0, 0), 1, 1, False, INFINITY_ERROR)
+    check_table_reuse(verifier)
     print(f'{len(vectors)} linked double-scalar vectors and projective comparison edge cases passed')
 
 
