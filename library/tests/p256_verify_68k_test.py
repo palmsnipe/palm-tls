@@ -53,6 +53,15 @@ def check_table_reuse(verifier):
     verifier.verify(1, (a[0], 0), 1, 1, False, POINT_ERROR)
     if address is not None:
         assert verifier.cpu.mem_read(address, len(tables[0])) == tables[0]
+        # Check all seven normalized entries, including triples of shifted
+        # bases, even when a particular verification does not select them.
+        rng = random.Random(68193)
+        for _ in range(4):
+            peer = multiply(rng.randrange(1, N), G)
+            r = add(G, peer)[0] % N
+            verifier.verify(1, peer, 1, r, True)
+            want = expected_table(peer)
+            assert verifier.cpu.mem_read(address, len(want)) == want
 
 
 def test_vectors(verifier):

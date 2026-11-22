@@ -1,0 +1,17 @@
+speed,build,case,median_total_ms,min_total_ms,max_total_ms,median_load_ms,median_handshake_ms,median_peer_table_ms,median_live_ms,median_issuer_ms,median_agreement_ms
+1x,pre-regression,cache_full_cold,8610,8590,8640,210,8400,380,2300,2340,2020
+1x,pre-regression,cache_full_warm,5840,5810,5850,0,5840,190,2310,20,2030
+1x,baseline,cache_full_cold,9050,9000,9060,210,8840,2350,2510,2580,2020
+1x,baseline,cache_full_warm,4850,4780,4910,0,4850,0,1310,10,2020
+1x,table-only,cache_full_cold,8960,8950,9000,210,8750,2260,2460,2540,2020
+1x,table-only,cache_full_warm,4860,4830,4900,0,4860,0,1330,20,2020
+1x,optimized,cache_full_cold,8490,8470,8510,210,8280,2020,2210,2300,2020
+1x,optimized,cache_full_warm,4750,4700,4770,0,4750,0,1210,10,2030
+16x,pre-regression,cache_full_cold,540,530,540,20,520,20,140,150,130
+16x,pre-regression,cache_full_warm,360,360,360,0,360,10,140,0,130
+16x,baseline,cache_full_cold,560,560,570,10,550,150,160,160,120
+16x,baseline,cache_full_warm,300,300,310,0,300,0,80,0,130
+16x,table-only,cache_full_cold,560,560,560,10,550,140,150,160,130
+16x,table-only,cache_full_warm,300,300,310,0,300,0,90,0,120
+16x,optimized,cache_full_cold,530,530,530,10,520,120,140,140,130
+16x,optimized,cache_full_warm,300,290,300,0,300,0,80,0,130

@@ -4,7 +4,8 @@
 
 /* The assembler expands the eight-word Comba columns. A word product
  * uses .Lword and .Lcolumn to choose its operands and advances .Lword
- * after adding the product to the 48-bit accumulator. */
+ * after adding the product to the 48-bit accumulator. Write low words
+ * first by predecrement so the result is in native big-endian order. */
 #define PALM_COMBA_8_COLUMNS \
     ".set .Lcolumn%=,0\n\t" \
     ".rept 15\n\t" \
@@ -18,7 +19,7 @@
     "add.l %[term],%[low]\n\taddx.w %[zero],%[high]\n\t" \
     ".set .Lword%=,.Lword%= + 1\n\t"
 #define PALM_COMBA_8_STORE_COLUMN \
-    "move.w %[low],(%[out])+\n\t" \
+    "move.w %[low],-(%[out])\n\t" \
     "move.w %[high],%[low]\n\tswap %[low]\n\t"
 
 #define PALM_COMBA_8_MULTIPLY(WORD_PRODUCT) \
@@ -29,7 +30,7 @@
     PALM_COMBA_8_STORE_COLUMN \
     ".set .Lcolumn%=,.Lcolumn%= + 1\n\t" \
     ".endr\n\t" \
-    "move.w %[low],(%[out])"
+    "move.w %[low],-(%[out])"
 
 /* Sum the off-diagonal terms, double the sum, then add the carry and
  * the diagonal. Keeping the carry separate avoids doubling it. */
@@ -50,6 +51,6 @@
     "move.l %[low],%[carry]\n\t" \
     ".set .Lcolumn%=,.Lcolumn%= + 1\n\t" \
     ".endr\n\t" \
-    "move.w %[carry],(%[out])"
+    "move.w %[carry],-(%[out])"
 
 #endif

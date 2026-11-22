@@ -229,6 +229,38 @@ static void FeSquare(Fe256 *out, const Fe256 *value)
     FeMontgomeryReduce(out, product);
 }
 
+/* Modulo 2^256 the prime is -1 + 2^96 + 2^192 - 2^224.
+ * Each signed unit usually changes just one public limb. Propagate a
+ * carry or borrow only through the remaining words of this field element. */
+#define ADJUST_UNIT(op, offset, following) \
+    op "q.w #1," #offset "(%[base])\n\t" \
+    "bcc.s 2f\n\t" \
+    "lea " #offset "+2(%[base]),%[next]\n\t" \
+    "moveq #" #following "-1,%[count]\n\t" \
+    "1: " op "q.w #1,(%[next])+\n\t" \
+    "dbcc %[count],1b\n\t" \
+    "2:\n\t"
+
+#define ADJUST_PRIME(low, middle) \
+    ADJUST_UNIT(low, 0, 15) ADJUST_UNIT(middle, 12, 9) \
+    ADJUST_UNIT(middle, 24, 3) ADJUST_UNIT(low, 28, 1)
+
+static inline void AdjustPrimePublic(Fe256 *value, bool add)
+{
+    u16 *next, count;
+    if (add) {
+        __asm__ volatile(ADJUST_PRIME("sub", "add")
+            : [next] "=&a"(next), [count] "=&d"(count) : [base] "a"(value->v) : "cc", "memory");
+    }
+    else {
+        __asm__ volatile(ADJUST_PRIME("add", "sub")
+            : [next] "=&a"(next), [count] "=&d"(count) : [base] "a"(value->v) : "cc", "memory");
+    }
+}
+
+#undef ADJUST_PRIME
+#undef ADJUST_UNIT
+
 /* Canonicalize a public value below 2p. A nonzero high indicates a carry. */
 static void FeReducePublic(Fe256 *value, u16 high)
 {
@@ -240,7 +272,7 @@ static void FeReducePublic(Fe256 *value, u16 high)
                 break;
         }
     }
-    PalmSubtractWords16(value->v, value->v, kPrime.v);
+    AdjustPrimePublic(value, false);
 }
 
 static void FeAddPublic(Fe256 *out, const Fe256 *left, const Fe256 *right)
@@ -252,7 +284,7 @@ static void FeAddPublic(Fe256 *out, const Fe256 *left, const Fe256 *right)
 static void FeSubtractPublic(Fe256 *out, const Fe256 *left, const Fe256 *right)
 {
     if (PalmSubtractWords16(out->v, left->v, right->v))
-        PalmAddWords16(out->v, out->v, kPrime.v);
+        AdjustPrimePublic(out, true);
 }
 
 /* Shift a public value right by one, bringing in the low bit of high. */
@@ -288,47 +320,38 @@ static void FeThreeHalvesPublic(Fe256 *out, const Fe256 *x)
  * In radix B=2^32, p=B^8-B^7+B^6+B^3-1. Adding m*p for m=row[0]
  * cancels that digit. Each round adds m at digits 3 and 6, subtracts m
  * at digit 7, and adds m at digit 8. Only public operands reach here. */
-static void FeMontgomeryReducePublic(Fe256 *out, u16 *product)
+static void ReducePublicProduct(Fe256 *out, u16 *product)
 {
-    u16 *row = product;
+    u16 *row = product + 2 * FIELD_LIMBS;
     u16 *dest = out->v;
     u16 count = 7, pending = 0;
     u16 high = product[2 * FIELD_LIMBS];
     u32 m, word;
     __asm__ volatile(
-        /* Pack adjacent little-endian limbs into native big-endian longs. */
-        ".rept 16\n\t"
-        "move.l (%[row]),%[word]\n\t"
-        "swap %[word]\n\t"
-        "move.l %[word],(%[row])+\n\t"
-        ".endr\n\t"
-        "lea -64(%[row]),%[row]\n\t"
-        "1: move.l (%[row]),%[m]\n\t"
-        "add.l %[m],12(%[row])\n\t"
+        "1: move.l -4(%[row]),%[m]\n\t"
+        "add.l %[m],-16(%[row])\n\t"
         "bcc.s 2f\n\t"
-        "addq.l #1,16(%[row])\n\t"
+        "addq.l #1,-20(%[row])\n\t"
         "bcc.s 2f\n\t"
-        "addq.l #1,20(%[row])\n\t"
-        "2: move.l 24(%[row]),%[word]\n\t"
+        "addq.l #1,-24(%[row])\n\t"
+        "2: move.l -28(%[row]),%[word]\n\t"
         "addx.l %[m],%[word]\n\t"
-        "move.l %[word],24(%[row])\n\t"
+        "move.l %[word],-28(%[row])\n\t"
         /* A carry out of digit 6 implies m != 0, so m-carry fits. */
         "move.l %[m],%[word]\n\t"
         "subx.l %[zero],%[word]\n\t"
-        "sub.l %[word],28(%[row])\n\t"
+        "sub.l %[word],-32(%[row])\n\t"
         "subx.l %[zero],%[m]\n\t"
         /* Carry beyond digit 8 is first needed at digit 8 of the next row. */
         "lsr.w #1,%[pending]\n\t"
-        "move.l 32(%[row]),%[word]\n\t"
+        "move.l -36(%[row]),%[word]\n\t"
         "addx.l %[m],%[word]\n\t"
-        "move.l %[word],32(%[row])\n\t"
+        "move.l %[word],-36(%[row])\n\t"
         "addx.w %[pending],%[pending]\n\t"
-        "addq.l #4,%[row]\n\t"
+        "subq.l #4,%[row]\n\t"
         "dbra %[count],1b\n\t"
-        ".rept 8\n\t"
-        "move.l (%[row])+,%[word]\n\t"
-        "swap %[word]\n\t"
-        "move.l %[word],(%[dest])+\n\t"
+        ".rept 16\n\t"
+        "move.w -(%[row]),(%[dest])+\n\t"
         ".endr"
         : [row] "+&a"(row), [dest] "+&a"(dest), [pending] "+&d"(pending),
           [count] "+&d"(count), [m] "=&d"(m), [word] "=&d"(word)
@@ -339,28 +362,43 @@ static void FeMontgomeryReducePublic(Fe256 *out, u16 *product)
 enum { HALF_LIMBS = FIELD_LIMBS / 2, HALF_PRODUCT_LIMBS = 2 * HALF_LIMBS };
 _Static_assert(HALF_LIMBS == 8, "public Comba kernels use eight-word halves");
 
+/* The upper three right limbs account for 21 of the 36 square terms.
+ * Keep them in data registers across all columns. */
 #define HALF_ADD_PRODUCT \
     "move.w (2*.Lword%=)(%[left]),%[term]\n\t" \
-    "mulu.w (2*(.Lcolumn%= - .Lword%=))(%[right]),%[term]\n\t" \
+    ".set .Lrhs%=,.Lcolumn%= - .Lword%=\n\t" \
+    ".if .Lrhs%= == 7\n\t" \
+    "mulu.w %[r7],%[term]\n\t" \
+    ".elseif .Lrhs%= == 6\n\t" \
+    "mulu.w %[r6],%[term]\n\t" \
+    ".elseif .Lrhs%= == 5\n\t" \
+    "mulu.w %[r5],%[term]\n\t" \
+    ".else\n\t" \
+    "mulu.w (2*.Lrhs%=)(%[right]),%[term]\n\t" \
+    ".endif\n\t" \
     PALM_COMBA_8_ACCUMULATE
 
 static void MultiplyHalf(u16 *out, const u16 *left, const u16 *right)
 {
     u32 low = 0, term;
     u16 high;
+    out += HALF_PRODUCT_LIMBS;
     __asm__ volatile(PALM_COMBA_8_MULTIPLY(HALF_ADD_PRODUCT)
         : [out] "+&a"(out), [low] "+&d"(low), [high] "=&d"(high), [term] "=&d"(term)
-        : [left] "a"(left), [right] "a"(right), [zero] "d"((u16)0) : "cc", "memory");
+        : [left] "a"(left), [right] "a"(right), [zero] "d"((u16)0),
+          [r5] "d"(right[5]), [r6] "d"(right[6]), [r7] "d"(right[7]) : "cc", "memory");
 }
 
 static void SquareHalf(u16 *out, const u16 *value)
 {
     u32 low, carry = 0, term;
     u16 high;
+    out += HALF_PRODUCT_LIMBS;
     __asm__ volatile(PALM_COMBA_8_SQUARE(HALF_ADD_PRODUCT)
         : [out] "+&a"(out), [carry] "+&d"(carry), [low] "=&d"(low),
           [high] "=&d"(high), [term] "=&d"(term)
-        : [left] "a"(value), [right] "a"(value), [zero] "d"((u16)0) : "cc", "memory");
+        : [left] "a"(value), [right] "a"(value), [zero] "d"((u16)0),
+          [r5] "d"(value[5]), [r6] "d"(value[6]), [r7] "d"(value[7]) : "cc", "memory");
 }
 
 #undef HALF_ADD_PRODUCT
@@ -397,26 +435,56 @@ static bool HalfDifference(u16 *out, const Fe256 *value)
     return word != 0;
 }
 
-/* Reassemble the exact 512-bit product. With B = 2^128, the coefficient of
- * B is lowProduct + highProduct - (aLow - aHigh)*(bLow - bHigh).
- * Its magnitude can occupy 257 bits, so keep the extra carry word. */
+/* Exact Karatsuba products are big-endian, so the 68000 can carry through
+ * eight native longs with the memory-to-memory form of ADDX. */
+#define PRODUCT_CHAIN(op) \
+    "add.w %[carry],%[carry]\n\t" \
+    ".rept 8\n\t" \
+    op "x.l -(%[src]),-(%[dest])\n\t" \
+    ".endr\n\t" \
+    "subx.w %[carry],%[carry]"
+
+static inline u16 AddProduct256(u16 *destEnd, const u16 *srcEnd)
+{
+    u16 carry = 0;
+    __asm__ volatile(PRODUCT_CHAIN("add")
+        : [src] "+&a"(srcEnd), [dest] "+&a"(destEnd), [carry] "+d"(carry) : : "cc", "memory");
+    return carry & 1U;
+}
+
+static inline u16 SubtractProduct256(u16 *destEnd, const u16 *srcEnd)
+{
+    u16 carry = 0;
+    __asm__ volatile(PRODUCT_CHAIN("sub")
+        : [src] "+&a"(srcEnd), [dest] "+&a"(destEnd), [carry] "+d"(carry) : : "cc", "memory");
+    return carry & 1U;
+}
+
+#undef PRODUCT_CHAIN
+
+/* With B=2^128, the coefficient of B is low + high +/- difference.
+ * For the minus sign, accumulate its negative in place. The two borrows
+ * restore the high words when subtracting that residue from the product. */
 static void CombineHalfProducts(u16 *product, u16 *middle, bool subtract)
 {
-    /* The first subtraction can borrow. Its mask represents -1 in the
-     * high word. Adding the high product gives the unsigned cross term. */
+    u16 *lowEnd = product + 2 * FIELD_LIMBS;
+    u16 *highEnd = product + FIELD_LIMBS;
+    u16 *middleEnd = middle + FIELD_LIMBS;
     u16 high;
-    if (subtract)
-        high = PalmSubtractWords16(middle, product, middle);
-    else
-        high = PalmAddWords16(middle, product, middle) & 1U;
-    high += PalmAddWords16(middle, middle, product + HALF_PRODUCT_LIMBS) & 1U;
-
+    if (subtract) {
+        high = SubtractProduct256(middleEnd, lowEnd);
+        high += SubtractProduct256(middleEnd, highEnd);
+        high -= SubtractProduct256(lowEnd - HALF_LIMBS, middleEnd);
+    }
+    else {
+        high = AddProduct256(middleEnd, lowEnd);
+        high += AddProduct256(middleEnd, highEnd);
+        high += AddProduct256(lowEnd - HALF_LIMBS, middleEnd);
+    }
     u16 *dest = product + HALF_LIMBS;
-    high += PalmAddWords16(dest, dest, middle) & 1U;
-    dest += HALF_PRODUCT_LIMBS;
     while (high) {
-        u32 word = (u32)*dest + high;
-        *dest++ = (u16)word;
+        u32 word = (u32)*--dest + high;
+        *dest = (u16)word;
         high = (u16)(word >> 16);
     }
 }
@@ -427,12 +495,12 @@ static void FeMultiplyPublic(Fe256 *out, const Fe256 *left, const Fe256 *right)
     u16 leftDiff[HALF_LIMBS], rightDiff[HALF_LIMBS];
     bool leftNegative = HalfDifference(leftDiff, left);
     bool rightNegative = HalfDifference(rightDiff, right);
-    MultiplyHalf(product, left->v, right->v);
-    MultiplyHalf(product + HALF_PRODUCT_LIMBS, left->v + HALF_LIMBS, right->v + HALF_LIMBS);
+    MultiplyHalf(product + FIELD_LIMBS, left->v, right->v);
+    MultiplyHalf(product, left->v + HALF_LIMBS, right->v + HALF_LIMBS);
     MultiplyHalf(middle, leftDiff, rightDiff);
     product[2 * FIELD_LIMBS] = 0;
     CombineHalfProducts(product, middle, leftNegative == rightNegative);
-    FeMontgomeryReducePublic(out, product);
+    ReducePublicProduct(out, product);
 }
 
 static void FeSquarePublic(Fe256 *out, const Fe256 *value)
@@ -440,12 +508,12 @@ static void FeSquarePublic(Fe256 *out, const Fe256 *value)
     u16 product[2 * FIELD_LIMBS + 1], middle[HALF_PRODUCT_LIMBS];
     u16 difference[HALF_LIMBS];
     HalfDifference(difference, value);
-    SquareHalf(product, value->v);
-    SquareHalf(product + HALF_PRODUCT_LIMBS, value->v + HALF_LIMBS);
+    SquareHalf(product + FIELD_LIMBS, value->v);
+    SquareHalf(product, value->v + HALF_LIMBS);
     SquareHalf(middle, difference);
     product[2 * FIELD_LIMBS] = 0;
     CombineHalfProducts(product, middle, true);
-    FeMontgomeryReducePublic(out, product);
+    ReducePublicProduct(out, product);
 }
 
 #include "p256_inverse.inc"
@@ -456,7 +524,7 @@ typedef void (*FieldSquare)(Fe256 *, const Fe256 *);
 
 /* Double in Jacobian coordinates for a=-3. The output can alias the input. */
 static inline __attribute__((always_inline)) void PointDoubleWith(Point256 *point,
-    FieldBinary multiply, FieldSquare square, bool publicInputs)
+    FieldBinary multiply, FieldSquare square, bool publicInputs, Affine256 *sameZ)
 {
     Fe256 delta, gamma, beta, alpha, temporary;
     FieldBinary add = publicInputs ? FeAddPublic : FeAdd;
@@ -490,17 +558,22 @@ static inline __attribute__((always_inline)) void PointDoubleWith(Point256 *poin
         for (unsigned i = 0; i < 3; ++i)
             add(&temporary, &temporary, &temporary);
     }
+    if (sameZ) {
+        /* With Z'=YZ, these are the original point's X and Y at Z'. */
+        sameZ->x = beta;
+        sameZ->y = temporary;
+    }
     subtract(&point->y, &point->y, &temporary);
 }
 
 static void PointDouble(Point256 *point)
 {
-    PointDoubleWith(point, FeMultiply, FeSquare, false);
+    PointDoubleWith(point, FeMultiply, FeSquare, false, NULL);
 }
 
 static void PointDoublePublic(Point256 *point)
 {
-    PointDoubleWith(point, FeMultiplyPublic, FeSquarePublic, true);
+    PointDoubleWith(point, FeMultiplyPublic, FeSquarePublic, true, NULL);
 }
 
 static void SelectMixed(Fe256 *out, const volatile Fe256 *sum,
@@ -743,6 +816,23 @@ static int FeInversePublic(Fe256 *out, const Fe256 *t)
     }
 }
 
+/* Walk the prefix products backward. On entry reciprocal is the inverse
+ * of the product through this Z, on exit it is the inverse through the
+ * preceding Z. The first entry has no preceding product. */
+static void NormalizePublicXY(Fe256 *x, Fe256 *y, const Fe256 *z, Fe256 *reciprocal,
+    const Fe256 *preceding)
+{
+    Fe256 inverse = *reciprocal, power;
+    if (preceding) {
+        FeMultiplyPublic(&inverse, reciprocal, preceding);
+        FeMultiplyPublic(reciprocal, reciprocal, z);
+    }
+    FeSquarePublic(&power, &inverse);
+    FeMultiplyPublic(x, x, &power);
+    FeMultiplyPublic(&power, &power, &inverse);
+    FeMultiplyPublic(y, y, &power);
+}
+
 /* Normalize count finite public points using one inverse. */
 static int NormalizePublicPoints(Point256 *data, unsigned count, Fe256 *products)
 {
@@ -753,19 +843,10 @@ static int NormalizePublicPoints(Point256 *data, unsigned count, Fe256 *products
     int err = FeInversePublic(&reciprocal, &products[count - 1]);
     if (err != MP_OKAY)
         return err;
-    for (unsigned i = count; i > 0; --i) {
-        Point256 *entry = &data[i - 1];
-        Fe256 zInverse = reciprocal;
-        Fe256 power;
-        if (i > 1) {
-            FeMultiplyPublic(&zInverse, &reciprocal, &products[i - 2]);
-            FeMultiplyPublic(&reciprocal, &reciprocal, &entry->z);
-        }
-        FeSquarePublic(&power, &zInverse);
-        FeMultiplyPublic(&entry->x, &entry->x, &power);
-        FeMultiplyPublic(&power, &power, &zInverse);
-        FeMultiplyPublic(&entry->y, &entry->y, &power);
-        entry->z = kMontgomeryOne;
+    for (unsigned i = count; i-- > 0;) {
+        NormalizePublicXY(&data[i].x, &data[i].y, &data[i].z, &reciprocal,
+            i ? &products[i - 1] : NULL);
+        data[i].z = kMontgomeryOne;
     }
     return MP_OKAY;
 }
@@ -858,8 +939,8 @@ int PalmTlsP256Agree(const mp_int *scalar, const ecc_point *peer,
 
 enum { VERIFY_PARTS = 4, PART_LIMBS = FIELD_LIMBS / VERIFY_PARTS, PART_BITS = PART_LIMBS * 16 };
 typedef struct {
-    Affine256 base[VERIFY_PARTS];
-    Affine256 triple[VERIFY_PARTS];
+    /* The four shifted bases, followed by their triples. */
+    Affine256 points[2 * VERIFY_PARTS];
 } VerifyTable;
 
 /* One public table per loaded synchronous 68K engine. Its first affine
@@ -867,33 +948,62 @@ typedef struct {
  * not a curve point. Publish a replacement only after a valid signature. */
 static VerifyTable gVerifyTable;
 
-/* Split Q into bases Q, [2^64]Q, [2^128]Q and [2^192]Q. Keep the running
- * doublings projective, then normalize all the shifted bases together.
- * Width-3 signed digits use just the base and its triple. */
-static int BuildVerifyTable(VerifyTable *out, const Affine256 *peer)
+/* The first doubling in each 64-bit run gives 2P and the coordinates of
+ * P at the same Jacobian Z. Add those two points to obtain 3P without
+ * normalizing P. A finite P-256 point has prime order, so P and 2P
+ * cannot be equal or opposite. */
+static void DoubleAndTriplePublic(Point256 *point, Affine256 *triple, Fe256 *tripleZ)
 {
-    Point256 points[VERIFY_PARTS];
-    Fe256 products[VERIFY_PARTS];
-    points[0] = (Point256){peer->x, peer->y, kMontgomeryOne};
-    for (unsigned i = 1; i < VERIFY_PARTS; ++i) {
-        points[i] = points[i - 1];
-        for (unsigned bit = 0; bit < PART_BITS; ++bit)
-            PointDoublePublic(&points[i]);
+    Affine256 original;
+    PointDoubleWith(point, FeMultiplyPublic, FeSquarePublic, true, &original);
+    Fe256 h, r, h2, v, w;
+    FeSubtractPublic(&h, &point->x, &original.x);
+    FeSubtractPublic(&r, &point->y, &original.y);
+    FeSquarePublic(&h2, &h);
+    FeMultiplyPublic(&v, &original.x, &h2);
+    FeMultiplyPublic(&w, &point->x, &h2);
+    FeSquarePublic(&triple->x, &r);
+    FeSubtractPublic(&triple->x, &triple->x, &v);
+    FeSubtractPublic(&triple->x, &triple->x, &w);
+    FeSubtractPublic(&w, &w, &v);        /* h^3 */
+    FeMultiplyPublic(&w, &w, &original.y);
+    FeSubtractPublic(&v, &v, &triple->x);
+    FeMultiplyPublic(&triple->y, &r, &v);
+    FeSubtractPublic(&triple->y, &triple->y, &w);
+    FeMultiplyPublic(tripleZ, &point->z, &h);
+}
+
+/* The input base is already affine. Batch the three shifted bases and
+ * the four triples together so the complete table needs one inversion. */
+static int BuildVerifyTable(VerifyTable *out)
+{
+    enum { COUNT = 2 * VERIFY_PARTS - 1 };
+    Fe256 z[COUNT], products[COUNT], reciprocal;
+    Point256 point = {out->points[0].x, out->points[0].y, kMontgomeryOne};
+    /* Store X and Y directly in their final slots. z[i] and products[i]
+     * correspond to points[i+1], since the first base is already affine. */
+    for (unsigned i = 0; i < VERIFY_PARTS; ++i) {
+        DoubleAndTriplePublic(&point, &out->points[VERIFY_PARTS + i],
+            &z[VERIFY_PARTS + i - 1]);
+        if (i + 1 < VERIFY_PARTS) {
+            for (unsigned bit = 1; bit < PART_BITS; ++bit)
+                PointDoublePublic(&point);
+            out->points[i + 1] = (Affine256){point.x, point.y};
+            z[i] = point.z;
+        }
     }
-    int err = NormalizePublicPoints(points + 1, VERIFY_PARTS - 1, products);
+    products[0] = z[0];
+    for (unsigned i = 1; i < COUNT; ++i)
+        FeMultiplyPublic(&products[i], &products[i - 1], &z[i]);
+    int err = FeInversePublic(&reciprocal, &products[COUNT - 1]);
     if (err != MP_OKAY)
         return err;
-    for (unsigned i = 0; i < VERIFY_PARTS; ++i) {
-        out->base[i] = (Affine256){points[i].x, points[i].y};
-        PointDoublePublic(&points[i]);
-        PointMixedSumPublic(&points[i], &points[i], &out->base[i]);
+    for (unsigned i = COUNT; i-- > 0;) {
+        Affine256 *entry = &out->points[i + 1];
+        NormalizePublicXY(&entry->x, &entry->y, &z[i], &reciprocal,
+            i ? &products[i - 1] : NULL);
     }
-    err = NormalizePublicPoints(points, VERIFY_PARTS, products);
-    if (err == MP_OKAY) {
-        for (unsigned i = 0; i < VERIFY_PARTS; ++i)
-            out->triple[i] = (Affine256){points[i].x, points[i].y};
-    }
-    return err;
+    return MP_OKAY;
 }
 
 /* Recode exactly one 64-bit part. Its top carry has its own digit and
@@ -966,30 +1076,28 @@ int PalmTlsP256Verify(const mp_int *u1, const ecc_point *peer, const mp_int *u2,
     mp_int *r, mp_int *order, mp_int *modulus, mp_int *scratch, int *verified)
 {
     (void)modulus; /* wolfSSL calls this path only for the named P-256 curve. */
-    signed char digits[VERIFY_PARTS][PART_BITS + 1];
-    VerifyTable table;
-    Point256 point = {0};
-    Affine256 affine;
+    VerifyTable pending;
     *verified = 0;
     PalmTlsSignatureProfileEnter(palmTlsSignaturePeerValidation);
-    int err = LoadPeer(&affine, peer);
+    int err = LoadPeer(&pending.points[0], peer);
     PalmTlsSignatureProfileLeave();
     if (err != MP_OKAY)
         return err;
     PalmTlsSignatureProfileEnter(palmTlsSignaturePeerTable);
-    bool cached = memcmp(&affine, &gVerifyTable.base[0], sizeof(affine)) == 0;
-    if (cached)
-        table = gVerifyTable;
-    else
-        err = BuildVerifyTable(&table, &affine);
+    bool cached = memcmp(&pending.points[0], &gVerifyTable.points[0], sizeof(Affine256)) == 0;
+    const VerifyTable *table = cached ? &gVerifyTable : &pending;
+    if (!cached)
+        err = BuildVerifyTable(&pending);
     PalmTlsSignatureProfileLeave();
     if (err != MP_OKAY)
         return err;
 
+    signed char digits[VERIFY_PARTS][PART_BITS + 1];
     PalmTlsSignatureProfileEnter(palmTlsSignatureRecode);
     for (unsigned i = 0; i < VERIFY_PARTS; ++i)
         RecodePublicPart(u2->dp + i * PART_LIMBS, digits[i]);
     PalmTlsSignatureProfileLeave();
+    Point256 point = {0};
     for (int bit = PART_BITS; bit >= 0; --bit) {
         if (!FeIsZero(&point.z)) {
             PalmTlsSignatureProfileEnter(palmTlsSignatureDouble);
@@ -1008,7 +1116,7 @@ int PalmTlsP256Verify(const mp_int *u1, const ecc_point *peer, const mp_int *u2,
             int digit = digits[i][bit];
             if (digit) {
                 const Affine256 *entry = digit == 1 || digit == -1
-                    ? &table.base[i] : &table.triple[i];
+                    ? &table->points[i] : &table->points[VERIFY_PARTS + i];
                 PalmTlsSignatureProfileEnter(palmTlsSignatureAdd);
                 AddPublicDigit(&point, *entry, digit);
                 PalmTlsSignatureProfileLeave();
@@ -1019,6 +1127,6 @@ int PalmTlsP256Verify(const mp_int *u1, const ecc_point *peer, const mp_int *u2,
     err = MatchPublicSignature(&point, r, order, scratch, verified);
     PalmTlsSignatureProfileLeave();
     if (!cached && err == MP_OKAY && *verified)
-        gVerifyTable = table;
+        gVerifyTable = pending;
     return err;
 }

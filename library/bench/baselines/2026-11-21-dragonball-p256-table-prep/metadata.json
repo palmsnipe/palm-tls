@@ -1,0 +1,57 @@
+{
+  "platform": "Palm OS 4.1 m515, CloudpilotEmu DragonBall, stock and 16x",
+  "toolchain": "m68k-none-elf-gcc 16.1.0 -m68000 -mshort -Os",
+  "tick_ms": 10,
+  "samples_per_case": 5,
+  "emulator_sha256": "6894c538666df16dfce41b26704a6eb274fad1d621163a961fb8f17d68a7027e",
+  "session_sha256": "5f208009b2a26a044961a876b7461155916446ada671670d8eac0d996c175bb6",
+  "benchmark_prc_sha256": "40911aa2fe001458f9134db955e81b1db9e4b089fa511a6323407bb9b1bdd61a",
+  "wolfssl": {
+    "version": "5.9.4",
+    "commit": "3c5eead44904df64e6a5a1f4ebdce377d35a849a",
+    "fast_hex": 1,
+    "fingerprint": "a753282046e7748c5ac2181a24c245a7919b85b752fcfe4302690c69160c5198"
+  },
+  "fixture": {
+    "trust_anchor_count": 8,
+    "trust_bytes": 4560,
+    "trust_sha256": "956bd2d265a0c780fbe255835dbf6c437b6bed2e6aeb5c6dee799c58fa0673aa",
+    "leaf_sha256": "aea233816457e554350bbd55c4e553891e0a0a553b3fd52ac8458c40b4fe8d8b",
+    "port": 23443,
+    "openssl": "OpenSSL 3.5.9 29 Sep 2026",
+    "tls13_group": "x25519"
+  },
+  "baseline_commit": "ea6a0c67148920edfbd52dd41e2dc2b41b2cf46e",
+  "pre_regression_commit": "80d8a0a6d9b54054dd3dd24cba69a1dea5e67dc9",
+  "builds": {
+    "pre-regression": {
+      "library_sha256": "44650d9013323ea7fa79d3604d259ec77df869fc76cff46b38609acd697c06ed",
+      "library_bytes": 641833,
+      "tls13_elf_sha256": "770d290ba55a84197ad88f4a5a79b2bd2f34b49e90fedf9241da6b120778c28a",
+      "p256_source_sha256": "945e688bd7f51fd697fe5c5c03c5f41484a64591ff857e9cfe6cea8287999f3e",
+      "tls13_writable_segment_bytes": 58736
+    },
+    "baseline": {
+      "library_sha256": "ab6f9a1d8fc7225a843e5368d4a497285d051210ab66d8cb0f508a67c143d1c7",
+      "library_bytes": 640361,
+      "tls13_elf_sha256": "6618591fb96cddc580350be12b4051a1313f240c5f77565c9f64815c770eca24",
+      "p256_source_sha256": "609129e829f75d2285f1059c596e586871c374ed6c4208eb48b6cb0e9bc39c86",
+      "tls13_writable_segment_bytes": 59248
+    },
+    "table-only": {
+      "library_sha256": "da7c602e91fa76fc384d38fd0b76c3a2f8f79959beb0445a2abefa8d2e6b5dd6",
+      "library_bytes": 641241,
+      "tls13_elf_sha256": "5253e8e08ac75e90f7c080ec871384f97a69653d49545d4c3e16a2ea3c97ae15",
+      "p256_source_sha256": "1bd4ae471df6a94624eb50352944df0ad45ada615f0442ac47db9429a1539df7",
+      "tls13_writable_segment_bytes": 59248
+    },
+    "optimized": {
+      "library_sha256": "7bca68e338486274cb74584db33207b5ada9dcfc828860de6fe2c4f2e180916c",
+      "library_bytes": 641513,
+      "tls13_elf_sha256": "0aae63c93a0efe9ce0282662fd87db8c4d6f3aee7946cd699895896eb2cc5b5f",
+      "p256_source_sha256": "82075cf2f7ac3c18ff51762b6061c0acd96c54ac5a8765af39223de9bd91b34e",
+      "comba_header_sha256": "308a54e15a3b08287a91d1c8abc0f1f1a503e4db5c4116a0e4b3cb16c1bdafad",
+      "tls13_writable_segment_bytes": 59248
+    }
+  }
+}

@@ -13,7 +13,8 @@ from p256_fixed_68k_test import M68k
 LIMBS = struct.Struct('>16H')
 MONTGOMERY_INVERSE = pow(1 << 256, -1, P)
 OPERATIONS = {'multiply': 'FeMultiplyPublic', 'square': 'FeSquarePublic',
-              'add': 'FeAdd', 'subtract': 'FeSubtract'}
+              'add': 'FeAdd', 'subtract': 'FeSubtract',
+              'public_add': 'FeAddPublic', 'public_subtract': 'FeSubtractPublic'}
 
 
 def encode(value):
@@ -35,9 +36,9 @@ def check(cpu, operation, a, b=None, alias=None, trace=False):
     args = (output, left) if b is None else (output, left, right)
     _, (instructions, _, _) = cpu.invoke(OPERATIONS[operation], args, trace)
     data = emulator.mem_read(output - 2, LIMBS.size + 4)
-    if operation == 'add':
+    if operation in ('add', 'public_add'):
         expected = (a + b) % P
-    elif operation == 'subtract':
+    elif operation in ('subtract', 'public_subtract'):
         expected = (a - b) % P
     else:
         expected = (a * (a if b is None else b) * MONTGOMERY_INVERSE) % P
@@ -65,11 +66,17 @@ def check_reduction(cpu):
         values.extend((mask, radix - 1 - mask, (P - 1) * radix + mask))
     rng = random.Random(68032)
     values.extend(rng.randrange(P * radix) for _ in range(256))
+    native_order = 'ReducePublicProduct' in cpu.symbols
+    reducer = 'ReducePublicProduct' if native_order else 'FeMontgomeryReducePublic'
     for value in values:
-        wide = encode(value) + encode(value >> 256) + struct.pack('>H', value >> 512)
+        if native_order:
+            wide = (value % (1 << 512)).to_bytes(64, 'big')
+        else:
+            wide = encode(value) + encode(value >> 256)
+        wide += struct.pack('>H', value >> 512)
         cpu.cpu.mem_write(product - 2, b'OK' + wide + b'OK')
         cpu.cpu.mem_write(out - 2, b'OK' + b'\xa5' * LIMBS.size + b'OK')
-        cpu.invoke('FeMontgomeryReducePublic', (out, product), False)
+        cpu.invoke(reducer, (out, product), False)
         expected = encode(value * MONTGOMERY_INVERSE % P)
         assert cpu.cpu.mem_read(out - 2, LIMBS.size + 4) == b'OK' + expected + b'OK', hex(value)
         assert cpu.cpu.mem_read(product - 2, 2) == cpu.cpu.mem_read(product + len(wide), 2) == b'OK'
@@ -81,7 +88,6 @@ def check_batch_normalization(cpu):
     radix = 1 << 256
     rng = random.Random(6864)
     cases = 0
-    # These are the three batch sizes used by the split verifier and ECDH.
     for count in (3, 4, 14):
         for first_z in (1, 2, 1 << 224, P - 2, P - 1, 0, None):
             original, expected = bytearray(), bytearray()
@@ -106,6 +112,22 @@ def check_batch_normalization(cpu):
     return cases
 
 
+def check_public_inverse(cpu):
+    src, out = 0x101002, 0x102002
+    radix = 1 << 256
+    rng = random.Random(68192)
+    values = [0, 1, 2, 1 << 224, P - 2, P - 1,
+              *(rng.randrange(1, P) for _ in range(32))]
+    for value in values:
+        cpu.cpu.mem_write(src, encode(value * radix % P))
+        cpu.cpu.mem_write(out - 2, b'OK' + bytes(32) + b'OK')
+        status, _ = cpu.invoke('FeInversePublic', (out, src), False)
+        assert (status == 0) == bool(value)
+        want = encode(pow(value, -1, P) * radix % P) if value else bytes(32)
+        assert cpu.cpu.mem_read(out - 2, 36) == b'OK' + want + b'OK'
+    return len(values)
+
+
 def verify(cpu):
     half = 1 << 128
     edges = (0, 1, 2, (1 << 16) - 1, half - 1, half, half + 1,
@@ -122,6 +144,19 @@ def verify(cpu):
             check(cpu, 'add', a, b, alias)
             check(cpu, 'subtract', a, b, alias)
             count += 2
+            for op in ('public_add', 'public_subtract'):
+                if OPERATIONS[op] in cpu.symbols:
+                    check(cpu, op, a, b, alias)
+                    count += 1
+    # Carry and borrow through consecutive zero or FFFF limbs, including
+    # across each nonzero coefficient of the sparse prime and the top word.
+    for bit in range(16, 256, 16):
+        unit = 1 << bit
+        for a, b in ((P - unit, unit), (0, unit), (unit - 1, P - 1)):
+            for op in ('public_add', 'public_subtract'):
+                if OPERATIONS[op] in cpu.symbols:
+                    check(cpu, op, a, b)
+                    count += 1
     for a in squares:
         check(cpu, 'square', a)
         count += 1
@@ -134,6 +169,8 @@ def verify(cpu):
         count += 1
     if 'NormalizePublicPoints' in cpu.symbols:
         count += check_batch_normalization(cpu)
+    if 'FeInversePublic' in cpu.symbols:
+        count += check_public_inverse(cpu)
     return count + check_reduction(cpu)
 
 
@@ -152,6 +189,8 @@ def main():
         print('variant,operation,median_instructions,min_instructions,max_instructions')
         for name, cpu in (('baseline', baseline), ('candidate', candidate)):
             for operation in OPERATIONS:
+                if OPERATIONS[operation] not in cpu.symbols:
+                    continue
                 counts = [check(cpu, operation, a, None if operation == 'square' else b,
                                 trace=True) for a, b in pairs]
                 print(f'{name},{operation},{statistics.median(counts):g},{min(counts)},{max(counts)}')

@@ -1,0 +1,4 @@
+symbol,exclusive_instructions,percent
+memcmp,534,97.45
+PalmTlsP256Verify,8,1.46
+PalmTlsSignatureProfileEnter,6,1.09

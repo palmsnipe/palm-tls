@@ -9,7 +9,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from unicorn import UC_HOOK_CODE
+from unicorn import UC_HOOK_CODE, m68k_const
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'tests'))
 from crypto_oracle_test import G, N, add, multiply
@@ -26,6 +26,8 @@ def main():
     parser.add_argument('nm', type=Path)
     parser.add_argument('--warm', action='store_true',
                         help='verify a different signature with this peer before tracing')
+    parser.add_argument('--peer-table', action='store_true',
+                        help='count only the public peer-table preparation or lookup')
     args = parser.parse_args()
     peer = multiply(scalar('PalmTLS public test point'), G)
     u1 = scalar('PalmTLS verifier u1')
@@ -39,12 +41,27 @@ def main():
         verifier.verify(first_u1, peer, first_u2, first_r, True)
         verifier.cpu.ctl_flush_tb()
     counts = Counter()
+    recording = not args.peer_table
+    if args.peer_table:
+        enter = verifier.symbols['PalmTlsSignatureProfileEnter']
+        leave = verifier.symbols['PalmTlsSignatureProfileLeave']
 
     def count(cpu, pc, size, data):
-        counts[pc] += 1
+        nonlocal recording
+        if args.peer_table and pc == enter:
+            sp = cpu.reg_read(m68k_const.UC_M68K_REG_A7)
+            # The -mshort ABI passes the 16-bit phase just past the return PC.
+            phase = int.from_bytes(cpu.mem_read(sp + 4, 2), 'big')
+            recording = phase == 2  # palmTlsSignaturePeerTable
+        elif args.peer_table and pc == leave:
+            recording = False
+        if recording:
+            counts[pc] += 1
 
     verifier.cpu.hook_add(UC_HOOK_CODE, count)
     verifier.verify(u1, peer, u2, r, True)
+    if not counts:
+        raise RuntimeError('no verifier instructions recorded')
 
     labels = {}
     symbols = subprocess.check_output([str(args.nm), '-n', str(args.elf)], text=True)
