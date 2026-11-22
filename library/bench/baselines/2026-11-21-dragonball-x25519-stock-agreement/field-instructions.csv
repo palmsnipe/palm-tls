@@ -1,0 +1,11 @@
+variant,operation,median_instructions,min_instructions,max_instructions
+baseline,multiply,2130,2130,2130
+baseline,square,1986,1986,1986
+baseline,peer_multiply,2686,2686,2686
+baseline,add,138,138,138
+baseline,subtract,133,133,133
+candidate,multiply,1849,1849,1849
+candidate,square,1816,1816,1816
+candidate,peer_multiply,1489,1489,1489
+candidate,add,138,138,138
+candidate,subtract,133,133,133

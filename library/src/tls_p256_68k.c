@@ -362,47 +362,6 @@ static void ReducePublicProduct(Fe256 *out, u16 *product)
 enum { HALF_LIMBS = FIELD_LIMBS / 2, HALF_PRODUCT_LIMBS = 2 * HALF_LIMBS };
 _Static_assert(HALF_LIMBS == 8, "public Comba kernels use eight-word halves");
 
-/* The upper three right limbs account for 21 of the 36 square terms.
- * Keep them in data registers across all columns. */
-#define HALF_ADD_PRODUCT \
-    "move.w (2*.Lword%=)(%[left]),%[term]\n\t" \
-    ".set .Lrhs%=,.Lcolumn%= - .Lword%=\n\t" \
-    ".if .Lrhs%= == 7\n\t" \
-    "mulu.w %[r7],%[term]\n\t" \
-    ".elseif .Lrhs%= == 6\n\t" \
-    "mulu.w %[r6],%[term]\n\t" \
-    ".elseif .Lrhs%= == 5\n\t" \
-    "mulu.w %[r5],%[term]\n\t" \
-    ".else\n\t" \
-    "mulu.w (2*.Lrhs%=)(%[right]),%[term]\n\t" \
-    ".endif\n\t" \
-    PALM_COMBA_8_ACCUMULATE
-
-static void MultiplyHalf(u16 *out, const u16 *left, const u16 *right)
-{
-    u32 low = 0, term;
-    u16 high;
-    out += HALF_PRODUCT_LIMBS;
-    __asm__ volatile(PALM_COMBA_8_MULTIPLY(HALF_ADD_PRODUCT)
-        : [out] "+&a"(out), [low] "+&d"(low), [high] "=&d"(high), [term] "=&d"(term)
-        : [left] "a"(left), [right] "a"(right), [zero] "d"((u16)0),
-          [r5] "d"(right[5]), [r6] "d"(right[6]), [r7] "d"(right[7]) : "cc", "memory");
-}
-
-static void SquareHalf(u16 *out, const u16 *value)
-{
-    u32 low, carry = 0, term;
-    u16 high;
-    out += HALF_PRODUCT_LIMBS;
-    __asm__ volatile(PALM_COMBA_8_SQUARE(HALF_ADD_PRODUCT)
-        : [out] "+&a"(out), [carry] "+&d"(carry), [low] "=&d"(low),
-          [high] "=&d"(high), [term] "=&d"(term)
-        : [left] "a"(value), [right] "a"(value), [zero] "d"((u16)0),
-          [r5] "d"(value[5]), [r6] "d"(value[6]), [r7] "d"(value[7]) : "cc", "memory");
-}
-
-#undef HALF_ADD_PRODUCT
-
 /* Return the sign of low - high and write its magnitude. The caller
  * only supplies public coordinates or verification intermediates. */
 static bool HalfDifference(u16 *out, const Fe256 *value)
@@ -495,9 +454,9 @@ static void FeMultiplyPublic(Fe256 *out, const Fe256 *left, const Fe256 *right)
     u16 leftDiff[HALF_LIMBS], rightDiff[HALF_LIMBS];
     bool leftNegative = HalfDifference(leftDiff, left);
     bool rightNegative = HalfDifference(rightDiff, right);
-    MultiplyHalf(product + FIELD_LIMBS, left->v, right->v);
-    MultiplyHalf(product, left->v + HALF_LIMBS, right->v + HALF_LIMBS);
-    MultiplyHalf(middle, leftDiff, rightDiff);
+    PalmCombaMultiplyPublic8(product + FIELD_LIMBS, left->v, right->v);
+    PalmCombaMultiplyPublic8(product, left->v + HALF_LIMBS, right->v + HALF_LIMBS);
+    PalmCombaMultiplyPublic8(middle, leftDiff, rightDiff);
     product[2 * FIELD_LIMBS] = 0;
     CombineHalfProducts(product, middle, leftNegative == rightNegative);
     ReducePublicProduct(out, product);
@@ -508,9 +467,9 @@ static void FeSquarePublic(Fe256 *out, const Fe256 *value)
     u16 product[2 * FIELD_LIMBS + 1], middle[HALF_PRODUCT_LIMBS];
     u16 difference[HALF_LIMBS];
     HalfDifference(difference, value);
-    SquareHalf(product + FIELD_LIMBS, value->v);
-    SquareHalf(product, value->v + HALF_LIMBS);
-    SquareHalf(middle, difference);
+    PalmCombaSquarePublic8(product + FIELD_LIMBS, value->v);
+    PalmCombaSquarePublic8(product, value->v + HALF_LIMBS);
+    PalmCombaSquarePublic8(middle, difference);
     product[2 * FIELD_LIMBS] = 0;
     CombineHalfProducts(product, middle, true);
     ReducePublicProduct(out, product);

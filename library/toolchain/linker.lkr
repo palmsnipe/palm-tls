@@ -42,6 +42,7 @@ SECTIONS
         *libwolfssl-armlet.a:src_libwolfssl_la-ecc.o(.text.wc_ecc_verify_hash_ex)
         *libwolfssl-browser-armlet.a:src_libwolfssl_la-ecc.o(.text.wc_ecc_point_is_at_infinity)
         *libwolfssl*.a:src_libwolfssl_la-ecc.o(.text.PalmP256Public* .text.PalmPublic*)
+        *palm_comba_68k.o(.text .text.*)
         *tls_p256_68k.o(.text .text.* .rodata .rodata.*)
         *tls_engine_*.o(.text .text.* .rodata .rodata.*)
         *tls_armlet*.o(.text .text.* .rodata .rodata.*)

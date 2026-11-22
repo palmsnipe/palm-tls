@@ -3,6 +3,7 @@
 #include <string.h>
 
 #ifdef __m68k__
+#include "palm_comba_68k.h"
 #include "palm_word_chain_68k.h"
 #endif
 
@@ -36,42 +37,6 @@ static inline __attribute__((always_inline)) u16 WordMask(u16 bit)
     __asm__("" : "+d"(mask));
 #endif
     return mask;
-}
-
-/* Accumulate a sixteen-word row. Each limb sum fits in 32 bits:
- * (2^16-1)^2 + 2*(2^16-1) = 2^32-1. The public factor is the MULU
- * source because its bit count affects 68000 multiply time. Keep a single
- * copy of the unrolled row for both peer multiplication and reduction. */
-static __attribute__((noinline)) u16 MultiplyAddPublicWord(u16 *out, const u16 *value,
-    const u16 *addend, u16 factor)
-{
-    u32 carry = 0;
-#ifdef __m68k__
-    u32 term;
-    /* ADD.W leaves the low-word overflow in X. MOVE and SWAP preserve
-     * it until ADDX incorporates it into the next carry. */
-    __asm__ volatile(
-        ".rept 16\n\t"
-        "move.w (%[value])+,%[term]\n\t"
-        "mulu.w %[factor],%[term]\n\t"
-        "add.l %[term],%[carry]\n\t"
-        "add.w (%[addend])+,%[carry]\n\t"
-        "move.w %[carry],(%[out])+\n\t"
-        "move.w %[zero],%[carry]\n\t"
-        "swap %[carry]\n\t"
-        "addx.w %[zero],%[carry]\n\t"
-        ".endr"
-        : [out] "+&a"(out), [value] "+&a"(value), [addend] "+&a"(addend),
-          [carry] "+&d"(carry), [term] "=&d"(term)
-        : [factor] "d"(factor), [zero] "d"((u16)0) : "cc", "memory");
-#else
-    for (unsigned i = 0; i < LIMBS; i++) {
-        u32 word = (u32)value[i] * factor + addend[i] + carry;
-        out[i] = (u16)word;
-        carry = word >> 16;
-    }
-#endif
-    return (u16)carry;
 }
 
 /* Internal elements occupy 256 bits, with 2^256 = 38 (mod p). */
@@ -175,7 +140,34 @@ static void FieldSubtract(Field *out, const Field *left, const Field *right)
 
 static void ReduceProduct(Field *out, const u16 product[2 * LIMBS])
 {
-    u16 carry = MultiplyAddPublicWord(out->limb, product + LIMBS, product, 38);
+    u32 carry = 0;
+#ifdef __m68k__
+    /* The native kernels write exact products most significant word first.
+     * Fold 38*high + low into the usual least-significant-first field. */
+    const u16 *low = product + 2 * LIMBS, *high = product + LIMBS;
+    u16 *dest = out->limb;
+    u32 term;
+    __asm__ volatile(
+        ".rept 16\n\t"
+        "move.w -(%[high]),%[term]\n\t"
+        "mulu.w %[factor],%[term]\n\t"
+        "add.l %[term],%[carry]\n\t"
+        "add.w -(%[low]),%[carry]\n\t"
+        "move.w %[carry],(%[dest])+\n\t"
+        "move.w %[zero],%[carry]\n\t"
+        "swap %[carry]\n\t"
+        "addx.w %[zero],%[carry]\n\t"
+        ".endr"
+        : [dest] "+&a"(dest), [high] "+&a"(high), [low] "+&a"(low),
+          [carry] "+&d"(carry), [term] "=&d"(term)
+        : [factor] "d"((u16)38), [zero] "d"((u16)0) : "cc", "memory");
+#else
+    for (unsigned i = 0; i < LIMBS; ++i) {
+        carry += (u32)product[i + LIMBS] * 38 + product[i];
+        out->limb[i] = (u16)carry;
+        carry >>= 16;
+    }
+#endif
     FoldCarry(out, carry);
 }
 
@@ -188,7 +180,7 @@ static void ReduceProduct(Field *out, const u16 product[2 * LIMBS])
 static void MultiplyHalf(u16 *out, const u16 *left, const u16 *right)
 {
     u16 correction[12];
-    u16 *dest = out, *next = correction;
+    u16 *dest = out + LIMBS, *next = correction + 12;
     u32 lower = 0, upper = 0, term, paired;
     u16 lowerHigh, upperHigh, source;
 
@@ -218,28 +210,26 @@ static void MultiplyHalf(u16 *out, const u16 *left, const u16 *right)
         ".endif\n\t"
         ".set .Li%=,.Li%=+1\n\t"
         ".endr\n\t"
-        "move.w %[lower],(%[dest])+\n\t"
+        "move.w %[lower],-(%[dest])\n\t"
         "move.w %[lowerHigh],%[lower]\n\t"
         "swap %[lower]\n\t"
-        "move.w %[upper],(%[next])+\n\t"
+        "move.w %[upper],-(%[next])\n\t"
         "move.w %[upperHigh],%[upper]\n\t"
         "swap %[upper]\n\t"
         ".set .Lcol%=,.Lcol%=+1\n\t"
         ".endr\n\t"
-        "move.w %[lower],(%[dest])+\n\t"
-        "move.w %[upper],(%[next])+\n\t"
-        "move.l 8(%[left]),(%[dest])+\n\t"
-        "move.l 12(%[left]),(%[dest])+\n\t"
-        "lea -24(%[dest]),%[dest]\n\t"
-        "lea -24(%[next]),%[next]\n\t"
-        "move.w (%[dest]),%[term]\n\t"
-        "sub.w (%[next])+,%[term]\n\t"
-        "move.w %[term],(%[dest])+\n\t"
-        ".rept 11\n\t"
-        "move.w (%[dest]),%[term]\n\t"
-        "move.w (%[next])+,%[paired]\n\t"
-        "subx.w %[paired],%[term]\n\t"
-        "move.w %[term],(%[dest])+\n\t"
+        "move.w %[lower],-(%[dest])\n\t"
+        "move.w %[upper],-(%[next])\n\t"
+        "move.w 8(%[left]),-(%[dest])\n\t"
+        "move.w 10(%[left]),-(%[dest])\n\t"
+        "move.w 12(%[left]),-(%[dest])\n\t"
+        "move.w 14(%[left]),-(%[dest])\n\t"
+        "lea 24(%[dest]),%[dest]\n\t"
+        "lea 24(%[next]),%[next]\n\t"
+        "moveq #0,%[lowerHigh]\n\t"
+        "add.w %[lowerHigh],%[lowerHigh]\n\t"
+        ".rept 6\n\t"
+        "subx.l -(%[next]),-(%[dest])\n\t"
         ".endr"
         : [lower] "+&d"(lower), [upper] "+&d"(upper), [dest] "+&a"(dest),
           [next] "+&a"(next), [lowerHigh] "=&d"(lowerHigh), [upperHigh] "=&d"(upperHigh),
@@ -270,12 +260,13 @@ static void SquareHalf(u16 *out, const u16 *value)
             "not.w %[factor]\n\t"
             "mulu.w %[factor],%[second]\n\t"
             "sub.l %[second],%[adjusted]\n\t"
-            "move.l %[first],(%[edge])+\n\t"
-            "move.l %[adjusted],(%[edge])+"
+            "move.l %[first],-(%[edge])\n\t"
+            "move.l %[adjusted],-(%[edge])"
             : [factor] "+&d"(factor), [first] "+&d"(first), [second] "+&d"(second),
               [adjusted] "+d"(adjusted), [edge] "+a"(edge) : : "cc", "memory");
     }
 
+    out += LIMBS;
     u32 carry = 0, even, odd, term, paired, source;
     u16 evenHigh, oddHigh;
     __asm__ volatile(
@@ -294,7 +285,7 @@ static void SquareHalf(u16 *out, const u16 *value)
         "addx.w %[evenHigh],%[evenHigh]\n\t"
         ".endif\n\t"
         ".if .Lk%= - .Li%= == 7\n\t"
-        "move.l (%[out]),%[term]\n\t"
+        "move.l -4(%[out]),%[term]\n\t"
         ".else\n\t"
         "move.w (2*.Li%=)(%[x]),%[source]\n\t"
         "move.w (2*(.Lk%= - .Li%=))(%[x]),%[term]\n\t"
@@ -319,12 +310,12 @@ static void SquareHalf(u16 *out, const u16 *value)
         /* Write the even column first so its carry enters the odd column. */
         "add.l %[carry],%[even]\n\t"
         "addx.w %[zero],%[evenHigh]\n\t"
-        "move.w %[even],(%[out])+\n\t"
+        "move.w %[even],-(%[out])\n\t"
         "move.w %[evenHigh],%[even]\n\t"
         "swap %[even]\n\t"
         "add.l %[even],%[odd]\n\t"
         "addx.w %[zero],%[oddHigh]\n\t"
-        "move.w %[odd],(%[out])+\n\t"
+        "move.w %[odd],-(%[out])\n\t"
         "move.w %[oddHigh],%[odd]\n\t"
         "swap %[odd]\n\t"
         "movea.l %[odd],%[carry]\n\t"
@@ -335,6 +326,7 @@ static void SquareHalf(u16 *out, const u16 *value)
           [paired] "=&d"(paired), [source] "=&d"(source)
         : [x] "a"(value), [correction] "a"(correction), [zero] "d"((u16)0) : "cc", "memory");
 }
+
 #else
 static void MultiplyHalf(u16 *out, const u16 *left, const u16 *right)
 {
@@ -415,40 +407,47 @@ static void CombineHalfProducts(u16 product[2 * LIMBS], u16 middle[LIMBS + 1], u
 {
     u16 mask = WordMask(subtract);
 #ifdef __m68k__
-    const u16 *low = product, *high = product + LIMBS;
-    u16 *next = middle;
-    u32 carry = subtract, word = 0;
-    /* Add the complemented magnitude plus one for subtraction. Its
-     * implicit 2^256 is removed from the high limb after the loop. */
+    const u16 *low = product + 2 * LIMBS, *high = product + LIMBS;
+    u16 *mid = middle + LIMBS, *dest = product + LIMBS + HALF_LIMBS;
+    u32 sign = (u32)(int32_t)(int16_t)mask, word, rhs;
+    u16 carry = subtract, top = 0;
+    /* Start with low + (difference XOR sign) + subtract. Save each
+     * overflow before starting the next 256-bit addition. */
     __asm__ volatile(
-        ".rept 16\n\t"
-        "move.w (%[next]),%[word]\n\t"
-        "eor.w %[mask],%[word]\n\t"
-        "add.l %[word],%[carry]\n\t"
-        "move.w (%[low])+,%[word]\n\t"
-        "add.l %[word],%[carry]\n\t"
-        "move.w (%[high])+,%[word]\n\t"
-        "add.l %[word],%[carry]\n\t"
-        "move.w %[carry],(%[next])+\n\t"
-        "clr.w %[carry]\n\t"
-        "swap %[carry]\n\t"
-        ".endr"
-        : [next] "+&a"(next), [low] "+&a"(low), [high] "+&a"(high),
-          [word] "+&d"(word), [carry] "+&d"(carry)
-        : [mask] "d"(mask) : "cc", "memory");
-    u16 *dest = product + HALF_LIMBS;
-    u16 overflow = PalmAddWords16(dest, dest, middle) & 1U;
-    u16 top = (u16)carry - subtract + overflow;
-    dest += LIMBS;
-    __asm__ volatile(
-        "add.w %[top],(%[dest])+\n\t"
-        ".rept 7\n\t"
-        "move.w (%[dest]),%[word]\n\t"
+        "lsr.w #1,%[carry]\n\t"
+        ".rept 8\n\t"
+        "move.l -(%[mid]),%[word]\n\t"
+        "eor.l %[sign],%[word]\n\t"
+        "move.l -(%[low]),%[rhs]\n\t"
+        "addx.l %[rhs],%[word]\n\t"
+        "move.l %[word],(%[mid])\n\t"
+        ".endr\n\t"
+        "addx.w %[zero],%[top]\n\t"
+        "lea 32(%[mid]),%[mid]\n\t"
+        "add.w %[zero],%[carry]\n\t"
+        ".rept 8\n\t"
+        "addx.l -(%[high]),-(%[mid])\n\t"
+        ".endr\n\t"
+        "addx.w %[zero],%[top]\n\t"
+        "lea 32(%[mid]),%[mid]\n\t"
+        "add.w %[zero],%[carry]\n\t"
+        ".rept 8\n\t"
+        "addx.l -(%[mid]),-(%[dest])\n\t"
+        ".endr\n\t"
+        "addx.w %[zero],%[top]\n\t"
+        "sub.w %[subtract],%[top]\n\t"
+        "add.w %[top],-(%[dest])\n\t"
+        ".rept 3\n\t"
+        "move.l -(%[dest]),%[word]\n\t"
+        "addx.l %[zero],%[word]\n\t"
+        "move.l %[word],(%[dest])\n\t"
+        ".endr\n\t"
+        "move.w -(%[dest]),%[word]\n\t"
         "addx.w %[zero],%[word]\n\t"
-        "move.w %[word],(%[dest])+\n\t"
-        ".endr"
-        : [dest] "+&a"(dest), [word] "=&d"(word)
-        : [top] "d"(top), [zero] "d"((u16)0) : "cc", "memory");
+        "move.w %[word],(%[dest])"
+        : [low] "+&a"(low), [high] "+&a"(high), [mid] "+&a"(mid), [dest] "+&a"(dest),
+          [carry] "+&d"(carry), [top] "+&d"(top), [word] "=&d"(word), [rhs] "=&d"(rhs)
+        : [sign] "d"(sign), [subtract] "d"(subtract), [zero] "d"((u32)0) : "cc", "memory");
 #else
     int32_t carry = 0;
     for (unsigned i = 0; i < LIMBS; i++) {
@@ -474,36 +473,51 @@ static void CombineHalfProducts(u16 product[2 * LIMBS], u16 middle[LIMBS + 1], u
 #endif
 }
 
-static void FieldMultiply(Field *out, const Field *left, const Field *right)
+/* The host fallback forms little-endian word products. Native Comba
+ * kernels write big-endian products for 32-bit ADDX/SUBX carry chains. */
+#ifdef __m68k__
+enum { LOW_PRODUCT = LIMBS, HIGH_PRODUCT = 0 };
+static void MultiplyPeerHalf(u16 *out, const u16 *left, const u16 *peer)
+{
+    PalmCombaMultiplyPublic8(out, left, peer);
+}
+#else
+enum { LOW_PRODUCT = 0, HIGH_PRODUCT = LIMBS };
+#define MultiplyPeerHalf MultiplyHalf
+#endif
+
+typedef void (*HalfMultiply)(u16 *, const u16 *, const u16 *);
+
+static inline __attribute__((always_inline)) void FieldMultiplyWith(Field *out,
+    const Field *left, const Field *right, HalfMultiply multiply)
 {
     u16 product[2 * LIMBS], middle[LIMBS + 1];
     u16 leftDiff[HALF_LIMBS], rightDiff[HALF_LIMBS];
     u16 leftBorrow = HalfDifference(leftDiff, left);
     u16 rightBorrow = HalfDifference(rightDiff, right);
-    MultiplyHalf(product, left->limb, right->limb);
-    MultiplyHalf(product + LIMBS, left->limb + HALF_LIMBS, right->limb + HALF_LIMBS);
-    MultiplyHalf(middle, leftDiff, rightDiff);
+    multiply(product + LOW_PRODUCT, left->limb, right->limb);
+    multiply(product + HIGH_PRODUCT, left->limb + HALF_LIMBS, right->limb + HALF_LIMBS);
+    multiply(middle, leftDiff, rightDiff);
     CombineHalfProducts(product, middle, (u16)(1U ^ leftBorrow ^ rightBorrow));
     ReduceProduct(out, product);
 }
 
-/* The peer coordinate supplies the public multiplier word in the ladder. */
-static void FieldMultiplyByPublic(Field *out, const Field *left, const Field *right)
+static void FieldMultiply(Field *out, const Field *left, const Field *right)
 {
-    u16 product[2 * LIMBS] = {0};
-    for (unsigned i = 0; i < LIMBS; i++) {
-        u16 *row = product + i;
-        row[LIMBS] = MultiplyAddPublicWord(row, left->limb, row, right->limb[i]);
-    }
-    ReduceProduct(out, product);
+    FieldMultiplyWith(out, left, right, MultiplyHalf);
+}
+
+static void FieldMultiplyByPublic(Field *out, const Field *left, const Field *peer)
+{
+    FieldMultiplyWith(out, left, peer, MultiplyPeerHalf);
 }
 
 static void FieldSquare(Field *out, const Field *value)
 {
     u16 product[2 * LIMBS], middle[LIMBS + 1], difference[HALF_LIMBS];
     HalfDifference(difference, value);
-    SquareHalf(product, value->limb);
-    SquareHalf(product + LIMBS, value->limb + HALF_LIMBS);
+    SquareHalf(product + LOW_PRODUCT, value->limb);
+    SquareHalf(product + HIGH_PRODUCT, value->limb + HALF_LIMBS);
     SquareHalf(middle, difference);
     CombineHalfProducts(product, middle, 1);
     ReduceProduct(out, product);
@@ -699,6 +713,24 @@ static void FieldMultiplyA24(Field *out, const Field *input)
 static void SwapPoints(MontgomeryPoint *left, MontgomeryPoint *right, u16 bit)
 {
     u16 mask = WordMask(bit);
+#ifdef __m68k__
+    /* A Montgomery point occupies sixteen aligned longs. The XOR exchange
+     * is independent of word order and visits both complete points. */
+    _Static_assert(sizeof(MontgomeryPoint) == 16 * sizeof(u32), "68K point swap");
+    u32 word, delta, fullMask = (u32)(int32_t)(int16_t)mask;
+    __asm__ volatile(
+        ".rept 16\n\t"
+        "move.l (%[left]),%[word]\n\t"
+        "move.l (%[right]),%[delta]\n\t"
+        "eor.l %[word],%[delta]\n\t"
+        "and.l %[mask],%[delta]\n\t"
+        "eor.l %[delta],%[word]\n\t"
+        "move.l %[word],(%[left])+\n\t"
+        "eor.l %[delta],(%[right])+\n\t"
+        ".endr"
+        : [left] "+&a"(left), [right] "+&a"(right), [word] "=&d"(word), [delta] "=&d"(delta)
+        : [mask] "d"(fullMask) : "cc", "memory");
+#else
     for (unsigned i = 0; i < LIMBS; i++) {
         u16 x = (left->x.limb[i] ^ right->x.limb[i]) & mask;
         u16 z = (left->z.limb[i] ^ right->z.limb[i]) & mask;
@@ -707,6 +739,20 @@ static void SwapPoints(MontgomeryPoint *left, MontgomeryPoint *right, u16 bit)
         left->z.limb[i] ^= z;
         right->z.limb[i] ^= z;
     }
+#endif
+}
+
+/* Double (X:Z) from its sum X+Z and difference X-Z. Both fields are scratch. */
+static void DoubleFromSumDifference(MontgomeryPoint *left, Field *a, Field *b)
+{
+    Field d;
+    FieldSquare(a, a);                            /* AA */
+    FieldSquare(b, b);                            /* BB */
+    FieldMultiply(&left->x, a, b);
+    FieldSubtract(b, a, b);                      /* E */
+    FieldMultiplyA24(&d, b);
+    FieldAdd(&d, a, &d);
+    FieldMultiply(&left->z, b, &d);
 }
 
 /* RFC 7748 §5 differential addition and doubling. The peer coordinate
@@ -725,13 +771,7 @@ static void LadderStep(MontgomeryPoint *left, MontgomeryPoint *right, const Fiel
     FieldSquare(&right->x, &right->x);
     FieldSquare(&right->z, &right->z);
     FieldMultiplyByPublic(&right->z, &right->z, peer);
-    FieldSquare(&a, &a);                            /* AA */
-    FieldSquare(&b, &b);                            /* BB */
-    FieldMultiply(&left->x, &a, &b);
-    FieldSubtract(&b, &a, &b);                      /* E */
-    FieldMultiplyA24(&d, &b);
-    FieldAdd(&d, &a, &d);
-    FieldMultiply(&left->z, &b, &d);
+    DoubleFromSumDifference(left, &a, &b);
 }
 
 /* As in the portable ladder, store k XOR (2*k) XOR mask. The transitions
@@ -775,12 +815,21 @@ bool PalmTlsX25519Agree(uint8_t output[32], const uint8_t scalar[32],
     work.left.x = work.right.z;
     FieldMultiplyByPublic(&work.right.x, &work.right.z, &work.peer);
     SwapPoints(&work.left, &work.right, ScalarBit(swapMask, 255));
-    for (unsigned bit = 255; bit != 0; bit--) {
+    for (unsigned bit = 255; bit > 3; bit--) {
         SwapPoints(&work.left, &work.right, ScalarBit(work.scalar, bit));
         LadderStep(&work.left, &work.right, &work.peer);
         SwapPoints(&work.left, &work.right, ScalarBit(swapMask, bit - 1));
     }
-    SwapPoints(&work.left, &work.right, ScalarBit(work.scalar, 0));
+    /* Clamping clears bits 2..0. Undo the last masked transition into
+     * bit 2 in the usual way, then only the three doublings can reach
+     * the result. The companion point is no longer needed. */
+    SwapPoints(&work.left, &work.right, ScalarBit(work.scalar, 3));
+    for (unsigned i = 0; i < 3; ++i) {
+        Field sum, difference;
+        FieldAdd(&sum, &work.left.x, &work.left.z);
+        FieldSubtract(&difference, &work.left.x, &work.left.z);
+        DoubleFromSumDifference(&work.left, &sum, &difference);
+    }
 #ifdef PALM_WOLFSSL_68K_X25519
     PalmTlsEcdheProfileLeave();
     PalmTlsEcdheProfileEnter(palmTlsEcdheMap);

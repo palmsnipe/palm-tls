@@ -1,0 +1,54 @@
+{
+  "toolchain": "m68k-none-elf-gcc 16.1.0 -m68000 -mshort -Os",
+  "emulator_sha256": "6894c538666df16dfce41b26704a6eb274fad1d621163a961fb8f17d68a7027e",
+  "session_sha256": "5f208009b2a26a044961a876b7461155916446ada671670d8eac0d996c175bb6",
+  "benchmark_prc_sha256": "40911aa2fe001458f9134db955e81b1db9e4b089fa511a6323407bb9b1bdd61a",
+  "fixture": {
+    "trust_anchor_count": 8,
+    "trust_bytes": 4560,
+    "trust_sha256": "956bd2d265a0c780fbe255835dbf6c437b6bed2e6aeb5c6dee799c58fa0673aa",
+    "leaf_sha256": "aea233816457e554350bbd55c4e553891e0a0a553b3fd52ac8458c40b4fe8d8b",
+    "port": 23443,
+    "openssl": "OpenSSL 3.5.9 29 Sep 2026",
+    "tls13_group": "x25519"
+  },
+  "wolfssl": {
+    "version": "5.9.4",
+    "commit": "3c5eead44904df64e6a5a1f4ebdce377d35a849a",
+    "fast_hex": 1,
+    "fingerprint": "a753282046e7748c5ac2181a24c245a7919b85b752fcfe4302690c69160c5198"
+  },
+  "tick_ms": 10,
+  "platform": "Palm OS 4.1 m515, CloudpilotEmu DragonBall, stock (1x)",
+  "baseline_commit": "93f7f9e05f8d92fd4aede629199df811d82df50e",
+  "cold_warm_pairs_per_run": 5,
+  "run_order": [
+    "baseline",
+    "field-only",
+    "optimized",
+    "optimized-repeat",
+    "baseline-repeat"
+  ],
+  "builds": {
+    "baseline": {
+      "tls13_elf_sha256": "0aae63c93a0efe9ce0282662fd87db8c4d6f3aee7946cd699895896eb2cc5b5f",
+      "library_sha256": "59cb85b5ba1fdc44e85eb8e7557367d6570096687b92dfd8dadc4878ad8dcc42",
+      "library_bytes": 641513,
+      "x25519_source_sha256": "d8cccd0f1ff03883d7e92e70456794704ddd1f054cb0d183e6bec9c12ceb4169"
+    },
+    "field-only": {
+      "tls13_elf_sha256": "4acd94828b61bd59e08e1d722a1e9f8c5ca7bc5fd9a291e7ca07b4ce35151353",
+      "library_sha256": "ad8e098d26df891872e0ea537bb49e5b79365fc805e1a8743f5ed7287d08ab33",
+      "library_bytes": 641169,
+      "x25519_source_sha256": "100ec70f932f82c54f4d8a6246fa8ead5c0ffddff421e7ac04ab0d4925b96a9c",
+      "comba_source_sha256": "dfc14764cdd3d4f3f7f2fa803bc68fe846b80a9d918346ecc70f3a0afd499414"
+    },
+    "optimized": {
+      "tls13_elf_sha256": "266336a790da121a63a937f6e8b534c6da1068483df4e8414eee42d93e6ef5ac",
+      "library_sha256": "e366d55c850486d27ff014401a14c6cd50ad4542e2c028feedf438bf2d80336b",
+      "library_bytes": 641417,
+      "x25519_source_sha256": "f91cdb7b76ad5ec90c082417af0328e91c1fe94ed08685c9ae01b9638954797a",
+      "comba_source_sha256": "dfc14764cdd3d4f3f7f2fa803bc68fe846b80a9d918346ecc70f3a0afd499414"
+    }
+  }
+}

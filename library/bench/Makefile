@@ -107,13 +107,13 @@ DEPS_PREFIX := $(if $(PALM_TLS_DEPS_PREFIX),$(PALM_TLS_DEPS_PREFIX),$(REPO)/.pal
 WOLFSSL_SRC ?= $(REPO)/.palm-tls/src/wolfssl
 KX_FLAGS := $(filter-out -mpcrel -fpic,$(CFLAGS)) -DWOLFSSL_USER_SETTINGS \
     -DWOLFSSL_NO_TLS12 -DHAVE_CURVE25519 -I$(REPO)/wolfssl -I$(DEPS_PREFIX)/include
-P256_68K := $(ROOT)/build/palm/tls_p256_68k.o
+KX_FIELD_OBJECTS := $(ROOT)/build/palm/tls_p256_68k.o $(ROOT)/build/palm/palm_comba_68k.o
 KX_ARCHIVE := $(DEPS_PREFIX)/lib/libwolfssl-tls13.a
 KX_OBJECTS := $(BUILD)/key-exchange.o $(BUILD)/x25519-portable.o $(BUILD)/x25519-68k.o \
-    $(P256_68K) $(BUILD)/startup.o
+    $(KX_FIELD_OBJECTS) $(BUILD)/startup.o
 
 .PHONY: key-exchange
-$(P256_68K): FORCE
+$(KX_FIELD_OBJECTS): FORCE
 	$(MAKE) -C $(ROOT) $@
 $(BUILD)/key_exchange_vectors.inc: generate-key-exchange-vectors.mjs | $(BUILD)
 	node $< $@
@@ -122,7 +122,7 @@ $(BUILD)/key-exchange.o: key-exchange.c $(BUILD)/key_exchange_vectors.inc $(ROOT
 	$(CC) $(KX_FLAGS) -c $< -o $@
 $(BUILD)/x25519_comb.inc: $(ROOT)/tools/generate-x25519-comb.mjs | $(BUILD)
 	node $< $@
-$(BUILD)/x25519-68k.o: $(ROOT)/src/tls_x25519_68k.c $(ROOT)/src/tls_x25519_68k.h $(ROOT)/src/palm_word_chain_68k.h $(BUILD)/x25519_comb.inc Makefile
+$(BUILD)/x25519-68k.o: $(ROOT)/src/tls_x25519_68k.c $(ROOT)/src/tls_x25519_68k.h $(ROOT)/src/palm_comba_68k.h $(ROOT)/src/palm_word_chain_68k.h $(BUILD)/x25519_comb.inc Makefile
 	$(CC) $(filter-out -mpcrel -fpic,$(CFLAGS)) -c $< -o $@
 $(BUILD)/x25519-portable.o: $(WOLFSSL_SRC)/wolfcrypt/src/fe_operations.c \
         $(REPO)/wolfssl/user_settings.h $(KX_ARCHIVE) Makefile | $(BUILD)

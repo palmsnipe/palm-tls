@@ -3,6 +3,7 @@
 import argparse
 import itertools
 import random
+import runpy
 import statistics
 import struct
 from pathlib import Path
@@ -58,7 +59,7 @@ def check_balanced_multipliers(machine):
     # Instruction/address traces alone cannot see operand-dependent MULU timing.
     # Read each actual source register until field reduction starts its public row.
     data_regs = [getattr(m68k_const, f'UC_M68K_REG_D{i}') for i in range(8)]
-    end = machine.symbols['MultiplyAddPublicWord']
+    end = machine.symbols['ReduceProduct']
     rng = random.Random(68008)
     # All 36 terms of each half square contribute to complementary pairs.
     for operation, expected_count in (('multiply', 3 * 64), ('square', 3 * 36)):
@@ -87,6 +88,68 @@ def check_balanced_multipliers(machine):
         assert reducing and len(sources) == expected_count, (operation, len(sources))
         assert all((a ^ b) == 0xffff for a, b in zip(sources[::2], sources[1::2]))
         print(f'# {operation}: {len(sources) // 2} complementary MULU source pairs')
+
+
+def check_peer_multiplier_sources(machine):
+    # MULU time on a 68000 depends on the source word. Check that the
+    # three public Comba calls use only the peer and its half difference.
+    kernel = machine.symbols.get('PalmCombaMultiplyPublic8')
+    if kernel is None:
+        return
+    # The Comba columns visit i+j in increasing order, then increasing i.
+    def sources(half):
+        words = [(half >> (16 * i)) & 0xffff for i in range(8)]
+        return [words[col - i] for col in range(15)
+                for i in range(max(0, col - 7), min(7, col) + 1)]
+
+    peer = random.Random(68256).randrange(LIMIT)
+    low, high = peer % (1 << 128), peer >> 128
+    expected = sources(low) + sources(high) + sources(abs(low - high))
+    data = [getattr(m68k_const, f'UC_M68K_REG_D{i}') for i in range(8)]
+    addr = [getattr(m68k_const, f'UC_M68K_REG_A{i}') for i in range(8)]
+    observed = []
+
+    def record(cpu, pc, size, _):
+        opcode = int.from_bytes(cpu.mem_read(pc, 2), 'big')
+        if opcode & 0xf1c0 != 0xc0c0:
+            return
+        mode, reg = (opcode >> 3) & 7, opcode & 7
+        if mode == 0:
+            observed.append(cpu.reg_read(data[reg]) & 0xffff)
+        else:
+            assert mode in (2, 5)
+            offset = int.from_bytes(cpu.mem_read(pc + 2, 2), 'big', signed=True) if mode == 5 else 0
+            observed.append(int.from_bytes(cpu.mem_read(cpu.reg_read(addr[reg]) + offset, 2), 'big'))
+
+    # Restrict the hook to the public kernel. The reduction also has MULUs.
+    end = min(a for a in machine.symbols.values() if a > kernel)
+    machine.cpu.ctl_flush_tb()
+    hook = machine.cpu.hook_add(UC_HOOK_CODE, record, begin=kernel, end=end - 1)
+    try:
+        for secret in (0, LIMIT - 1, peer ^ (LIMIT - 1)):
+            observed.clear()
+            check(machine, 'peer_multiply', secret, peer)
+            assert observed == expected
+    finally:
+        machine.cpu.hook_del(hook)
+        machine.cpu.ctl_flush_tb()
+    print('# All 192 peer-product MULU sources matched the public coefficients')
+
+
+def check_clamped_tail(machine):
+    vectors = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'bench/check-x25519-68k.py'))
+    out, scalar, peer, scale, mask = (0x101002 + i * 256 for i in range(5))
+    for private, public, expected in vectors['AGREEMENT_VECTORS']:
+        machine.cpu.mem_write(peer, public)
+        for mask_byte in (0, 8, 0xff):
+            # Flip the ignored scalar bits and vary the bit-3 swap mask
+            # independently of bit 3 of the scalar.
+            machine.cpu.mem_write(scalar, bytes([private[0] ^ 7]) + private[1:])
+            machine.cpu.mem_write(scale, (mask_byte + 1).to_bytes(32, 'little'))
+            machine.cpu.mem_write(mask, bytes([mask_byte]) * 32)
+            status, _ = machine.invoke('PalmTlsX25519Agree', (out, scalar, peer, scale, mask), False)
+            assert status & 0xff and machine.cpu.mem_read(out, 32) == expected
+    print('# RFC 7748 agreements passed with three masks at the clamped tail')
 
 
 def verify(machine):
@@ -142,6 +205,8 @@ def main():
     candidate = M68k(args.elf, args.nm)
     print(f'# {verify(candidate)} linked field cases passed')
     check_balanced_multipliers(candidate)
+    check_peer_multiplier_sources(candidate)
+    check_clamped_tail(candidate)
     if args.baseline:
         baseline = M68k(args.baseline, args.nm)
         rng = random.Random(68255)
