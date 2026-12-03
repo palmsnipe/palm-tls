@@ -105,6 +105,7 @@ SECTIONS
 
     .tls5 : {
         *tls_armlet_browser.o(.sha512_armlet)
+        *tls_armlet_browser.o(.aes_gcm_self_test)
         *libwolfssl*.a:*(.text .text.* .rodata .rodata.*)
         *libgcc.a:*(.text .text.* .rodata .rodata.*)
         *libc.a:*(.text .text.* .rodata .rodata.*)

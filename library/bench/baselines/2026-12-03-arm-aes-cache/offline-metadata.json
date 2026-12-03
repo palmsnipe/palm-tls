@@ -1,0 +1,111 @@
+{
+  "mips": 100,
+  "measurement": "offline AES-128-GCM, zero key and nonce, zero record input, 13 bytes of zero AAD, separate output",
+  "baseline_commit": "7f8df49e43324bd5f6d62b04667f449940c6c33e",
+  "clang": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+  "session_sha256": {
+    "e2": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+    "tx": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374"
+  },
+  "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+  "local_arm_build_config": "clang --target=armv4t-none-eabi -mcpu=arm7tdmi -march=armv4t -marm -Os",
+  "builds": {
+    "baseline": {
+      "arm_image_sha256": "9a9e536e028f790735820eccf794a0418c2905fbdafa29201dbfe2d7da263955",
+      "arm_image_bytes": 59532,
+      "prc_sha256": "9347d8f92343ace09eb3aeb2e292233be484000acd6409a22fc24076057b41da",
+      "library_sha256": "1f4defa5649f4f798290cb40a746b53dcbdde68c1d16136ec81cbf8967540691",
+      "multiply_c_sha256": "166ba5ecda755cb350e3a222a1df3f3450449fc6871b2dd2a57a2b60f6095701",
+      "abi_header_sha256": "cfc955306b5661ad411138b70b6edab6870ba59383b829a6c9bc3723239ad558",
+      "bench_c_sha256": "34f37c90c4a1f58b45a8804c132a2b16979dbb18809e6344cdc6af5076ce9710",
+      "bench_h_sha256": "584588caab25f75f270505b9bfb899c5acf5b4e5039c719c48ae97fc1432f740",
+      "generate-vectors_mjs_sha256": "291c50ad2864a7745463e1484707f03e696a27eaeaef4b9ca03caba1eb6895ed",
+      "command": "command 17: raw key copy, AES key expansion and GHASH table setup, record processing and tag generation/authentication on every timed call"
+    },
+    "candidate": {
+      "arm_image_sha256": "8b7188665fb8204fa06fe434b22f03dded9148df4cb374f9ba77c442edf0195d",
+      "arm_image_bytes": 60244,
+      "prc_sha256": "46374fdc1b12f71c93c187c4c48435f8e9c195bc0fa6f6cedac392a423c1f4f1",
+      "library_sha256": "7adb8be0bee3e8950b2e4fdad9da9fe0bd06af0ce67181efdcdd019b17da5950",
+      "multiply_c_sha256": "8eb53c541cbb0043aa3c6d39a56b83c60e5e18b41df39a32f422b5182a5a7bf8",
+      "abi_header_sha256": "e3c9b8ad036cc09379b67e5c47296daf8a22c96b3ffa664dc4f549356f47689c",
+      "bench_c_sha256": "69c2b9423b52b1f1336320baafeb1fed455954e40ae96ccef0243d8bbaa3323c",
+      "bench_h_sha256": "3c6d11eb31bd210a85227d2c5b3f22f7dd59dba9420b1cc635e5a2d410163dc1",
+      "generate-vectors_mjs_sha256": "291c50ad2864a7745463e1484707f03e696a27eaeaef4b9ca03caba1eb6895ed",
+      "command": "command 18: gcm_encrypt/decrypt reuse an initialized traffic key; gcm_first rows copy the raw key and prepare the allocated cache on each timed call; all rows generate or authenticate the tag"
+    }
+  },
+  "independent_sessions_per_board_and_build": 2,
+  "timer_hz": 100,
+  "pooling": "Median of the ten per-sample elapsed/iterations estimates. Per-run columns each summarize five samples.",
+  "candidate_run_selection": "The final candidate sessions ran sequentially after other scheduled emulators exited. A preliminary series during overlap with an orphaned or TLS fixture emulator was excluded before the isolated reruns.",
+  "first_record_comparison": "First-record rows compare against the same-direction 16-byte command 17 row, which expands the raw key on every call. Cache storage is allocated before timing.",
+  "record_address_mod4": {
+    "baseline": {
+      "e2": {
+        "1": 0,
+        "2": 0
+      },
+      "tx": {
+        "1": 0,
+        "2": 0
+      }
+    },
+    "candidate": {
+      "e2": {
+        "1": 0,
+        "2": 0
+      },
+      "tx": {
+        "1": 0,
+        "2": 0
+      }
+    }
+  },
+  "control_medians_us_per_op": {
+    "e2": {
+      "baseline": {
+        "1": {
+          "sha256_8_blocks": 205.078125,
+          "chacha_encrypt_16384": 3750.0
+        },
+        "2": {
+          "sha256_8_blocks": 205.078125,
+          "chacha_encrypt_16384": 3750.0
+        }
+      },
+      "candidate": {
+        "1": {
+          "sha256_8_blocks": 205.078125,
+          "chacha_encrypt_16384": 3750.0
+        },
+        "2": {
+          "sha256_8_blocks": 205.078125,
+          "chacha_encrypt_16384": 3750.0
+        }
+      }
+    },
+    "tx": {
+      "baseline": {
+        "1": {
+          "sha256_8_blocks": 205.078125,
+          "chacha_encrypt_16384": 3750.0
+        },
+        "2": {
+          "sha256_8_blocks": 205.078125,
+          "chacha_encrypt_16384": 3750.0
+        }
+      },
+      "candidate": {
+        "1": {
+          "sha256_8_blocks": 214.84375,
+          "chacha_encrypt_16384": 3750.0
+        },
+        "2": {
+          "sha256_8_blocks": 205.078125,
+          "chacha_encrypt_16384": 3750.0
+        }
+      }
+    }
+  }
+}

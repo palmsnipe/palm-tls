@@ -286,13 +286,19 @@ def aes_whole_invoke(backend, data, skew, memory):
         result = backend.invoke(data, skew)
         memory[:] = backend.machine.mem_read(base, len(memory))
         return result
-    # Host pointer fields are byte offsets into this temporary backing buffer.
-    storage = (ctypes.c_ubyte * len(memory)).from_buffer(memory)
+    # Host pointers are offsets into one arena. Placing the request there too
+    # lets the host oracle exercise the same rejected overlaps as the ARM image.
+    request_at = ((len(memory) + 3) & ~3) + skew
+    arena = memory + bytes(request_at - len(memory)) + data
+    storage = (ctypes.c_ubyte * len(arena)).from_buffer(arena)
     host_base = ctypes.c_void_p.in_dll(backend.library, 'PalmTlsArmletHostMemory')
     previous = host_base.value
     try:
         host_base.value = ctypes.addressof(storage)
-        return backend.invoke(data, skew)
+        result = backend.entry(None, host_base.value + request_at, None)
+        memory[:] = arena[:len(memory)]
+        data[:] = arena[request_at:]
+        return result
     finally:
         host_base.value = previous
 
@@ -379,6 +385,154 @@ def aes_whole(backend, rng):
     for i, invalid in enumerate(invalid_fields):
         for layout in ('disjoint', 'in-place'):
             check(valid, True, 16, (i % 4, 0, 1, 2), layout, invalid=invalid)
+    return count
+
+
+AES_CACHE_SIZE = 756
+
+
+def aes_cache_attach(data, memory, base, cache, prepare, origin=None, slot=0):
+    """Place one or more caller-owned key contexts after the guarded I/O buffers."""
+    if origin is None:
+        origin = (len(memory) + 15) & ~3
+    assert origin >= len(memory) and (origin + slot) % 4 == 0
+    memory.extend(b'\xa5' * (origin - len(memory)))
+    memory.extend(cache)
+    memory.extend(b'\xa5' * 16)
+    data[3] = 18
+    data[LEFT + 1] = prepare
+    if not prepare:
+        # A hit must not depend on any raw key left in the shared request.
+        data[LEFT + 4:LEFT + 36] = b'\x5a' * 32
+    data[LEFT + 84:LEFT + 88] = (base + origin + slot).to_bytes(4, 'big')
+    return origin
+
+
+def aes_cached(backend, rng):
+    def make(n):
+        return bytes(rng.getrandbits(8) for _ in range(n)).hex()
+
+    # Use unrelated keys of each supported size and a fresh nonce per record.
+    specs = [(0, 0), (31, 13), (513, 516), (16, 0), (65536, 13), (17, 65536), (0, 13)]
+    keys = [make(n) for n in (16, 16, 32, 32)]
+    inputs = [dict(key=key, nonce=make(12), aad=make(aad), plaintext=make(size))
+              for key in keys for size, aad in specs]
+    cases = json.loads(subprocess.check_output(['node', str(Path(__file__).with_name('aes_oracle.mjs'))],
+                                              input=json.dumps(inputs).encode()))
+    cases = [cases[i:i + len(specs)] for i in range(0, len(cases), len(specs))]
+    base = backend.DATA + 0x2000 if isinstance(backend, Arm) else 0
+    origin = 0x21000
+    stride = AES_CACHE_SIZE + 12
+    pool = bytearray(b'\xcd' * (2 * stride))
+    count = 0
+
+    def check(key, nonce, slot, prepare, decrypt=False, tamper=False, invalid=None, overlap_field=None):
+        nonlocal count
+        vector = cases[key][nonce]
+        skew = count % 4
+        layout = ('disjoint', 'in-place', 'overlap-left', 'overlap-right')[count % 4]
+        tag_size = (16, 12, 8, 1)[(count // 2) % 4]
+        data, memory, dst = aes_whole_request(vector, base, decrypt, tag_size,
+                                               (skew + 1) % 4, (skew + 2) % 4, skew, layout)
+        index = slot * stride
+        aes_cache_attach(data, memory, base, pool, prepare, origin, index)
+        start = origin + index
+        end = start + AES_CACHE_SIZE
+        status = SUCCESS
+        if tamper:
+            data[LEFT + 68 + tag_size - 1] ^= 1
+            status = 257
+        if overlap_field == 'request':
+            address = backend.DATA if isinstance(backend, Arm) else (len(memory) + 3) & ~3
+            invalid = (LEFT + 84, address + 4, 4)
+        elif overlap_field is not None:
+            address = int.from_bytes(data[LEFT + overlap_field:LEFT + overlap_field + 4], 'big')
+            invalid = (LEFT + 84, (address + 3) & ~3, 4)
+        if invalid is not None:
+            if invalid:
+                offset, value, size = invalid
+                data[offset:offset + size] = value.to_bytes(size, 'big')
+            status = ERROR
+        before = memory.copy()
+        expected_tag = data[LEFT + 68:LEFT + 84]
+        if status == SUCCESS:
+            output = bytes.fromhex(vector['plaintext' if decrypt else 'ciphertext'])
+            before[dst:dst + len(output)] = output
+            if not decrypt:
+                expected_tag[:tag_size] = bytes.fromhex(vector['tag'])[:tag_size]
+        context = (key, nonce, slot, prepare, decrypt, tamper, invalid)
+        # On the ARM models follow actual store addresses as well as comparing
+        # saved bytes. A hit must also work on read-only key material.
+        writes = []
+        hook = None
+        if isinstance(backend, Arm) and nonce < 2:
+            import unicorn
+            def write(machine, kind, address, size, value, user_data):
+                writes.append((address, size))
+            hook = backend.machine.hook_add(unicorn.UC_HOOK_MEM_WRITE, write, begin=base + origin,
+                                            end=base + origin + len(pool) - 1)
+            backend.machine.ctl_remove_cache(backend.CODE, backend.CODE + 0x10000)
+        try:
+            actual = aes_whole_invoke(backend, data, skew, memory)
+        finally:
+            if hook is not None:
+                backend.machine.hook_del(hook)
+        assert actual == status, ('cached GCM status', context, actual)
+        if hook is not None:
+            assert bool(writes) == (prepare and status != ERROR), ('unexpected cache writes', context)
+            assert all(base + start <= addr and addr + size <= base + end for addr, size in writes), context
+        assert data[LEFT + 4:LEFT + 36] == bytes(32), ('cached GCM key wipe', context)
+        assert data[LEFT + 68:LEFT + 84] == expected_tag, ('cached GCM tag', context)
+        if status != ERROR:
+            scratch = RIGHT + (-(RIGHT + skew) & 3)
+            assert data[scratch:scratch + 64] == bytes(64), ('cached GCM scratch wipe', context)
+        if prepare and status != ERROR:
+            # Only a valid preparation may alter the designated context. The
+            # other key and the guard between slots must remain byte-identical.
+            assert memory[:start] == before[:start] and memory[end:] == before[end:], context
+            pool[index:index + AES_CACHE_SIZE] = memory[start:end]
+        else:
+            assert memory == before, ('cached GCM changed context or external data', context)
+        count += 1
+
+    # Two contexts of equal size, then two new keys. Interleave hits, a failed
+    # open, valid opens, empty records and the maximum record/AAD sizes.
+    for first in (0, 2):
+        for slot in range(2):
+            check(first + slot, 0, slot, True)
+        for nonce in range(1, len(specs)):
+            for slot in (1, 0):
+                check(first + slot, nonce, slot, False)
+                check(first + slot, nonce, slot, False, decrypt=True, tamper=True)
+                check(first + slot, nonce, slot, False, decrypt=True)
+
+    # Reuse an AES-256 slot for AES-128. Its entire representation must match a
+    # fresh AES-128 preparation, including unused final schedule words.
+    pool[stride:] = b'\xeb' * stride
+    check(1, 1, 0, True, decrypt=True, tamper=True)
+    check(1, 2, 0, False, decrypt=True)  # The failed first open prepared the key.
+    check(1, 3, 1, True)
+    assert pool[:AES_CACHE_SIZE] == pool[stride:stride + AES_CACHE_SIZE], 'stale cached schedule bytes'
+    assert pool[176:240] == bytes(64), 'unused AES-128 round keys were not cleared'
+    check(0, 1, 0, True)  # Different key of the same size replaces the first.
+    check(0, 2, 0, False, decrypt=True)
+    check(1, 2, 1, False, decrypt=True)
+
+    # Reject an unprepared/wrong-sized context without modifying it or the record.
+    check(2, 1, 1, False, invalid=())  # An AES-128 slot cannot serve AES-256.
+    pool[stride + 752:stride + 756] = bytes(4)
+    check(1, 1, 1, False, invalid=())  # Cleared marker on a nominal AES-128 hit.
+    check(1, 1, 1, True)
+    for prepare in (False, True):
+        fields = [(LEFT + 1, 2, 1), (1, 24, 1), (2, 0, 1), (LEFT, 2, 1),
+                  (LEFT + 48, 0, 4), (LEFT + 52, 0, 4), (LEFT + 60, 0, 4),
+                  (LEFT + 56, 65537, 4), (LEFT + 64, 65537, 4),
+                  (LEFT + 84, 0, 4), (LEFT + 84, base + origin + 1, 4),
+                  (LEFT + 84, 0xfffffffc, 4)]
+        for field in fields:
+            check(1, 1, 1, prepare, decrypt=True, invalid=field)
+        for field in (48, 52, 60, 'request'):
+            check(1, 2, 1, prepare, decrypt=True, overlap_field=field)
     return count
 
 
@@ -914,6 +1068,7 @@ def main():
     chacha_records = chacha(backend, rng)
     records = aes(backend, rng)
     whole_records = aes_whole(backend, random.Random(0x47434d))
+    cached_records = aes_cached(backend, random.Random(0x43414348))
     fields = field_arithmetic(backend)
     ed_fields = ed25519_field(backend, rng)
     public_cases = public_arithmetic(backend, random.Random(4096))
@@ -925,7 +1080,8 @@ def main():
     signatures = ecdsa_math(backend, rng)
     if isinstance(backend, Arm): secret_scalar_traces(backend)
     print(f'Crypto oracles passed ({args.cpu if args.arm_image else "host"}): '
-          f'{chacha_records} ChaCha records, {records} streaming and {whole_records} whole AES-GCM cases, {fields} raw-field chains, {inverses} inversions/maps, '
+          f'{chacha_records} ChaCha records, {records} streaming, {whole_records} whole and {cached_records} cached AES-GCM cases, '
+          f'{fields} raw-field chains, {inverses} inversions/maps, '
           f'{multiplies} scalar products, {verifies} double-scalar cases, '
           f'{orders} order preparations, {validations} point validations, '
           f'{signatures} ECDSA valid/tampered cases, {ed_fields} Ed25519 field cases, '

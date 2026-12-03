@@ -18,6 +18,7 @@ PROFILE_CASES = {f'{protocol}_verify_phase_{phase}'
                  for protocol in ('tls12', 'tls13') for phase in VERIFY_PHASES}
 GENERATOR_CASES = {'p256_mul2add_generator', 'p256_mul2add_generator_right'}
 FIELD_CASES = {'p256_field_multiply', 'p256_field_square', 'p256_field_reduce'}
+GCM_FIRST_CASES = {'gcm_first_encrypt_16', 'gcm_first_decrypt_16'}
 
 
 def extract_records(archive, database, creator):
@@ -78,6 +79,11 @@ def load(text):
         raise ValueError('missing generator benchmark case')
     if FIELD_CASES.intersection(grouped) and not FIELD_CASES.issubset(grouped):
         raise ValueError('missing field benchmark case')
+    if GCM_FIRST_CASES.intersection(grouped):
+        if not GCM_FIRST_CASES.issubset(grouped):
+            raise ValueError('missing first-record AES-GCM benchmark case')
+        if any(grouped[name][0]['bytes_per_op'] != 16 for name in GCM_FIRST_CASES):
+            raise ValueError('first-record AES-GCM benchmark must count 16 bytes per call')
     for name in FIELD_CASES.intersection(grouped):
         if any(row['iterations'] % 128 or row['bytes_per_op'] != 0 for row in grouped[name]):
             raise ValueError('field benchmark must count all 128 operations per call')
@@ -98,8 +104,10 @@ def load(text):
 
 
 def summarize(grouped, baseline=None):
-    if baseline is not None and grouped.keys() != baseline.keys():
-        raise ValueError('baseline and candidate must contain the same cases')
+    if baseline is not None:
+        extra = grouped.keys() - baseline.keys()
+        if baseline.keys() - grouped.keys() or extra - GCM_FIRST_CASES:
+            raise ValueError('baseline and candidate contain different benchmark cases')
     print('case,median_us_per_op,min_us_per_op,max_us_per_op,KiB_per_s' +
           (',change_percent' if baseline else ''))
     for name, rows in grouped.items():
@@ -109,6 +117,9 @@ def summarize(grouped, baseline=None):
         throughput = f'{size * 1e6 / median / 1024:.3f}' if size and median else ''
         line = f'{name},{median:.3f},{min(samples):.3f},{max(samples):.3f},{throughput}'
         if baseline is not None:
+            if name not in baseline:
+                print(line + ',')
+                continue
             other = baseline[name]
             if (rows[0]['frequency'], size) != (other[0]['frequency'], other[0]['bytes_per_op']):
                 raise ValueError('cannot compare different clock frequencies or workloads')

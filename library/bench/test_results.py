@@ -22,6 +22,24 @@ def csv_text():
 
 
 class ResultsTests(unittest.TestCase):
+    def test_first_gcm_records_and_historical_comparison(self):
+        baseline = csv_text()
+        def samples(direction):
+            return ''.join(f'gcm_first_{direction}_16,{i},4,20,100,16\n' for i in range(5))
+        candidate = baseline + samples('encrypt') + samples('decrypt')
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            summarize(load(candidate), load(baseline))
+        lines = [line for line in output.getvalue().splitlines() if line.startswith('gcm_first_')]
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(all(line.endswith(',') for line in lines))
+        with self.assertRaises(ValueError):
+            summarize(load(baseline), load(candidate))
+        with self.assertRaises(ValueError):
+            load(baseline + samples('encrypt'))
+        with self.assertRaises(ValueError):
+            load(candidate.replace(',100,16', ',100,0'))
+
     def test_field_workloads(self):
         text = csv_text()
         for name in ('p256_field_multiply', 'p256_field_square', 'p256_field_reduce'):

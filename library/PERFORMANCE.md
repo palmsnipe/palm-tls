@@ -1,5 +1,17 @@
 # PalmTLS performance review
 
+## Reuse of AES-GCM key schedules and GHASH tables
+
+Compared with the single-call baseline `7f8df49`, reusing the traffic key's
+prepared state cut native instructions for a 16-byte seal by 37.5% with
+AES-128 and 39.1% with AES-256 on both XScale models. On live 128-byte TLS
+records, pooled application throughput rose 1.6–2.9% across the Tungsten E2
+and Palm TX emulators, three cipher suites and both directions. For 256 KiB
+streams, eight of twelve medians held steady and four improved by one Palm
+timer tick. Each active AES direction costs 759 bytes of Palm heap. The
+native peak stack reservation is 592 bytes on both builds.
+[Per-board timings, verification and memory costs](bench/baselines/2026-12-03-arm-aes-cache)
+
 ## One ARM call per AES-GCM record
 
 Compared with `5efde41`, a 16 KiB AES-GCM record takes one native call

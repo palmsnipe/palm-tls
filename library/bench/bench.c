@@ -1,14 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "bench.h"
 #ifdef PALMOS
-#define RECORD_BASE(ctx) ((unsigned long)(ctx)->record)
+#define BUFFER_ADDRESS(ctx, member) ((unsigned long)(ctx)->member)
 #define COPY(d,s,n) MemMove((d),(s),(n))
 #define ZERO(d,n) MemSet((d),(n),0)
 #define CMP(a,b,n) MemCmp((a),(b),(n))
 #define FORMAT StrPrintF
 #else
 #include <stddef.h>
-#define RECORD_BASE(ctx) ((unsigned long)offsetof(BenchContext, record))
+#define BUFFER_ADDRESS(ctx, member) ((unsigned long)offsetof(BenchContext, member))
 #include <stdio.h>
 #include <string.h>
 #define COPY(d,s,n) memcpy((d),(s),(n))
@@ -18,7 +18,8 @@
 #endif
 #include "bench_vectors.inc"
 
-enum { multiply, fixed, general, raw, mapping, verify, sha, encrypt, decrypt, field, chacha };
+enum { multiply, fixed, general, raw, mapping, verify, sha, encrypt, decrypt,
+       field, chacha, firstEncrypt, firstDecrypt };
 #ifdef PALMOS
 __attribute__((section(".text.bench_cases")))
 #endif
@@ -45,6 +46,8 @@ const BenchCase BenchCases[] = {
     {"gcm_decrypt_512", decrypt, 512},
     {"gcm_decrypt_4096", decrypt, 4096},
     {"gcm_decrypt_16384", decrypt, 16384},
+    {"gcm_first_encrypt_16", firstEncrypt, 16},
+    {"gcm_first_decrypt_16", firstDecrypt, 16},
     {"chacha_encrypt_16", chacha, 16},
     {"chacha_encrypt_512", chacha, 512},
     {"chacha_encrypt_4096", chacha, 4096},
@@ -97,6 +100,37 @@ static unsigned short RecordVector(unsigned short length)
     return length == 16 ? 0 : length == 512 ? 1 : length == 4096 ? 2 : 3;
 }
 
+static int GcmRecord(BenchContext *context, const BenchCase *test, int initialize)
+{
+    static const unsigned char key[16] = {0}, nonce[12] = {0};
+    unsigned char *r = context->request;
+    unsigned char *left = r + PALM_TLS_ARMLET_LEFT_OFFSET;
+    unsigned long input = BUFFER_ADDRESS(context, record);
+    unsigned long cache = (BUFFER_ADDRESS(context, gcmCache) + 3UL) & ~3UL;
+    int opening = test->kind == decrypt || test->kind == firstDecrypt;
+    r[1] = sizeof(key);
+    r[2] = 16;
+    r[3] = PALM_TLS_ARMLET_COMMAND_AES_GCM_CACHED_RECORD;
+    left[PALM_TLS_ARMLET_GCM_RECORD_DECRYPT] = (unsigned char)opening;
+    left[PALM_TLS_ARMLET_GCM_CACHE_INIT] = (unsigned char)initialize;
+    PutBig32(left + PALM_TLS_ARMLET_GCM_CACHE_ADDRESS, cache);
+    if (initialize)
+        COPY(left + PALM_TLS_ARMLET_GCM_RECORD_KEY, key, sizeof(key));
+    COPY(left + PALM_TLS_ARMLET_GCM_RECORD_NONCE, nonce, sizeof(nonce));
+    PutBig32(left + PALM_TLS_ARMLET_GCM_RECORD_INPUT, input);
+    PutBig32(left + PALM_TLS_ARMLET_GCM_RECORD_OUTPUT, input + BENCH_RECORD_BYTES);
+    PutBig32(left + PALM_TLS_ARMLET_GCM_RECORD_LENGTH, test->size);
+    PutBig32(left + PALM_TLS_ARMLET_GCM_RECORD_AAD, input + 2 * BENCH_RECORD_BYTES);
+    PutBig32(left + PALM_TLS_ARMLET_GCM_RECORD_AAD_LENGTH, 13);
+    if (opening)
+        COPY(left + PALM_TLS_ARMLET_GCM_RECORD_TAG,
+             kGcmVectors[RecordVector(test->size)].decrypt, 16);
+    if (context->invoke(context) != PALM_TLS_ARMLET_SUCCESS) return 0;
+    if (!opening)
+        COPY(context->gcmTag, left + PALM_TLS_ARMLET_GCM_RECORD_TAG, 16);
+    return 1;
+}
+
 int BenchPrepare(BenchContext *context, const BenchCase *test)
 {
     unsigned char *r = context->request;
@@ -137,7 +171,7 @@ int BenchPrepare(BenchContext *context, const BenchCase *test)
             0,1,2,3,4,5,6,7,8,9,10,11
         };
         unsigned short i;
-        unsigned long inAddr = RECORD_BASE(context);
+        unsigned long inAddr = BUFFER_ADDRESS(context, record);
         r[3] = PALM_TLS_ARMLET_COMMAND_CHACHA_POLY;
         left[0] = 0;
         for (i = 0; i < 64; i++) context->chachaState[i] = state[i];
@@ -152,8 +186,17 @@ int BenchPrepare(BenchContext *context, const BenchCase *test)
         ZERO(context->record, sizeof(context->record));
         break;
     }
-    case encrypt: case decrypt:
+    case encrypt: case decrypt: case firstEncrypt: case firstDecrypt:
         ZERO(context->record, sizeof(context->record));
+        ZERO(context->gcmCache, sizeof(context->gcmCache));
+        if (test->kind == encrypt || test->kind == decrypt) {
+            /* Prime once before the timer and check that first record. Clear
+             * its output so the timed cache hits must write their own result. */
+            if (!GcmRecord(context, test, 1) || !BenchVerify(context, test)) return 0;
+            ZERO(context->record + BENCH_RECORD_BYTES, test->size);
+            ZERO(left + PALM_TLS_ARMLET_GCM_RECORD_TAG, 16);
+        }
+        ZERO(context->gcmTag, sizeof(context->gcmTag));
         break;
     case verify:
         r[3] = PALM_TLS_ARMLET_COMMAND_P256_MUL2ADD;
@@ -194,29 +237,12 @@ int BenchOperation(BenchContext *context, const BenchCase *test)
             PutBig32(left + 4 + i * 4, Little32(context->chachaState + i * 4));
         return context->invoke(context) == PALM_TLS_ARMLET_SUCCESS;
     }
-    if (test->kind != encrypt && test->kind != decrypt)
-        return context->invoke(context) == (test->kind == multiply ?
-            (BenchWord)test->size * 2 : PALM_TLS_ARMLET_SUCCESS);
-    static const unsigned char key[16] = {0}, nonce[12] = {0};
-    unsigned long input = RECORD_BASE(context);
-    r[1] = sizeof(key);
-    r[2] = 16;
-    r[3] = PALM_TLS_ARMLET_COMMAND_AES_GCM_RECORD;
-    left[PALM_TLS_ARMLET_GCM_RECORD_DECRYPT] = test->kind == decrypt;
-    COPY(left + PALM_TLS_ARMLET_GCM_RECORD_KEY, key, sizeof(key));
-    COPY(left + PALM_TLS_ARMLET_GCM_RECORD_NONCE, nonce, sizeof(nonce));
-    PutBig32(left + PALM_TLS_ARMLET_GCM_RECORD_INPUT, input);
-    PutBig32(left + PALM_TLS_ARMLET_GCM_RECORD_OUTPUT, input + BENCH_RECORD_BYTES);
-    PutBig32(left + PALM_TLS_ARMLET_GCM_RECORD_LENGTH, test->size);
-    PutBig32(left + PALM_TLS_ARMLET_GCM_RECORD_AAD, input + 2 * BENCH_RECORD_BYTES);
-    PutBig32(left + PALM_TLS_ARMLET_GCM_RECORD_AAD_LENGTH, 13);
-    if (test->kind == decrypt)
-        COPY(left + PALM_TLS_ARMLET_GCM_RECORD_TAG,
-             kGcmVectors[RecordVector(test->size)].decrypt, 16);
-    if (context->invoke(context) != PALM_TLS_ARMLET_SUCCESS) return 0;
-    if (test->kind == encrypt)
-        COPY(context->gcmTag, left + PALM_TLS_ARMLET_GCM_RECORD_TAG, 16);
-    return 1;
+    if (test->kind == encrypt || test->kind == decrypt)
+        return GcmRecord(context, test, 0);
+    if (test->kind == firstEncrypt || test->kind == firstDecrypt)
+        return GcmRecord(context, test, 1);
+    return context->invoke(context) == (test->kind == multiply ?
+        (BenchWord)test->size * 2 : PALM_TLS_ARMLET_SUCCESS);
 }
 
 int BenchVerify(BenchContext *context, const BenchCase *test)
@@ -251,10 +277,11 @@ int BenchVerify(BenchContext *context, const BenchCase *test)
                 PALM_TLS_ARMLET_CHACHA_TAG_OFFSET,
                 kChaChaVectors[vector].tag, 16) == 0;
     }
-    if (test->kind == encrypt || test->kind == decrypt) {
+    if (test->kind == encrypt || test->kind == decrypt ||
+        test->kind == firstEncrypt || test->kind == firstDecrypt) {
         if (CMP(context->record + BENCH_RECORD_BYTES, kGcmKeystream, test->size) != 0)
             return 0;
-        return test->kind == decrypt ||
+        return test->kind == decrypt || test->kind == firstDecrypt ||
             CMP(context->gcmTag, kGcmVectors[RecordVector(test->size)].encrypt, 16) == 0;
     }
     if (test->kind == sha) {
@@ -310,8 +337,8 @@ int BenchRun(BenchContext *context, const BenchCase *test,
 {
     BenchWord count = 1, elapsed, sample;
     BenchWord bytes = test->kind == sha ? (BenchWord)test->size * 64 :
-        test->kind == encrypt || test->kind == decrypt ||
-        test->kind == chacha ? test->size : 0;
+        test->kind == encrypt || test->kind == decrypt || test->kind == firstEncrypt ||
+        test->kind == firstDecrypt || test->kind == chacha ? test->size : 0;
     char row[160];
     if (!Batch(context, test, 1, &elapsed)) return 0;
     for (;;) {

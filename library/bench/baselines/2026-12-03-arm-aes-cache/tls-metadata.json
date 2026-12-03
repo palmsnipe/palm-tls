@@ -1,0 +1,83 @@
+{
+  "benchmark": "CloudpilotEmu cp-uarm local OpenSSL application I/O",
+  "baseline_commit": "7f8df49e43324bd5f6d62b04667f449940c6c33e",
+  "samples_per_board_build_suite": {
+    "small_tls13_open": {
+      "cold_full": 5,
+      "warm_full": 5,
+      "resumed": 5
+    },
+    "application_data_round_trip": 15
+  },
+  "clock_hz": 100,
+  "mips": 100,
+  "boards": {
+    "e2": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+    "tx": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374"
+  },
+  "builds": {
+    "baseline": {
+      "prc_sha256": "1f4defa5649f4f798290cb40a746b53dcbdde68c1d16136ec81cbf8967540691",
+      "armc_sha256": "9a9e536e028f790735820eccf794a0418c2905fbdafa29201dbfe2d7da263955",
+      "armc_bytes": 59532
+    },
+    "candidate": {
+      "prc_sha256": "7adb8be0bee3e8950b2e4fdad9da9fe0bd06af0ce67181efdcdd019b17da5950",
+      "armc_sha256": "8b7188665fb8204fa06fe434b22f03dded9148df4cb374f9ba77c442edf0195d",
+      "armc_bytes": 60244
+    }
+  },
+  "fixture": {
+    "trust_anchor_count": 8,
+    "trust_bytes": 4560,
+    "trust_sha256": "8cbf846c6f56a1c84bfe1bdfa6ed449e1102a608a4722a5ea7bfd2005ce8381a",
+    "leaf_sha256": "89938ee3285702303239ea68297a822f3798a0fc1346bc9aabc6718adfc0a7b4",
+    "openssl": "OpenSSL 3.5.9 29 Sep 2026",
+    "tls13_group": "p256"
+  },
+  "application_data": {
+    "bytes_each_direction": 16401,
+    "input_byte": "(i ^ (i >> 8)) & 255",
+    "response_byte": "input_byte ^ 0xa5",
+    "palm_validates_entire_response": true,
+    "server_validates_entire_request": true,
+    "timed_transfer": "from first TLS write through final TLS read, excludes generating and checking bytes; includes cooperative waits"
+  },
+  "sample_schema": "open_ms excludes TCP and post-open I/O. bulk_roundtrip_ms includes communication in both directions.",
+  "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+  "bulk_test_client_tls13_code_sha256": "c059de33583f2a833787f708c6587dc88ec831f8f7eed11183a1353ef7b4fe4f",
+  "bulk_test_client_tls12_code_sha256": "1f087e9b8d9bc59cac4794c9db0c47a62d5420a3b57f488ab47db023dc4103db",
+  "bulk_test_server_sha256": "3a838e155950d689d675e38f5fa6397acd3cac49e5258fe34588d30046fd6242",
+  "baseline_provenance": {
+    "short_handshakes_regressions_and_16401_byte_round_trip": "Reused prior candidate samples after checking complete library, native image, emulator, board session, client code and server hashes against the previous archive.",
+    "prior_archive": "../2026-12-03-arm-aes-record",
+    "prior_metadata_sha256": "5a992aa538df0f01325072b5d6f749405a9c9ed6075a4a454625f78a5b6d2fe7",
+    "256_KiB_bandwidth": "Fresh matched sessions for both baseline and candidate",
+    "small_record_bandwidth": "Fresh matched sessions for both baseline and candidate"
+  },
+  "bandwidth": {
+    "bytes_each_direction": 262144,
+    "samples_per_board_build_suite": 15,
+    "upload": "16 blocks of 16384 bytes. Palm clock starts before first write and stops after OpenSSL verifies all bytes and sends a one-byte acknowledgement.",
+    "download": "Palm clock starts before sending a one-byte request. OpenSSL waits for the request before sending the stream. Palm checks all sixteen blocks during the timed interval.",
+    "throughput": "KiB/s = 256 * reported Palm ticks per second / elapsed ticks; includes cooperative API waits, NetLib and loopback network. Upload and download timers exclude handshake, allocation, and initial payload generation.",
+    "palm_hash_tls13_client_code": "f7571f7d4fe359b27e781110d3ee59fda3ecf57215301a9b8e100ad5b6115879",
+    "palm_hash_tls12_client_code": "90d8cbb065d5f62063b010189f024fa0b39199818a4593c6449692141e27ffc4",
+    "server_sha256": "bd8d71643e539a8ebfa6159f0affc79281a2484332621c1a0791a7f7c37a5086",
+    "fixture_patch": "../2026-12-03-arm-aes-record/tls-bandwidth-fixture.patch"
+  },
+  "small_records": {
+    "samples_per_board_build_suite": 15,
+    "payload_bytes_per_TLS_record": 128,
+    "records_each_direction_per_connection": 256,
+    "bytes_each_direction": 32768,
+    "protocol_check": "The OpenSSL TLS message callback observed exactly 256 application-data record headers in each direction with encrypted length 145 for TLS 1.3 or 152 for TLS 1.2.",
+    "integrity": "First byte marks the record index. OpenSSL checked every upload byte and Palm checked the transformed reply.",
+    "timing": "Upload includes a server acknowledgement after checking every record. Download starts when the Palm requests the stream. Timed intervals include NetLib, TCP and cooperative waits; exclude handshake.",
+    "client_tls13_code_sha256": "b696b0475cde3bd128da6732f4e7ca19332aa6b6ecff0f428e0cbf5b27d96359",
+    "client_tls12_code_sha256": "1f59588d906b138aad8bccbeffd90cbc13f6b40e3da50536274bcdb21cdcf01e",
+    "server_sha256": "54f5f60966546259665238981c6bf4480ca4d7273153c4087f5a7bad9d3415bd",
+    "fixture_patch": "tls-small-record-fixture.patch"
+  },
+  "run_conditions": "The loopback network workload ran serially at 100 MIPS; portions overlapped independent offline emulator work. Guest timing resolution was 10 milliseconds."
+}

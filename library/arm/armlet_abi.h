@@ -54,6 +54,13 @@
  * addresses and byte counts. The tag field supplies the expected tag on
  * open and receives the tag on seal. Right and output are private scratch. */
 #define PALM_TLS_ARMLET_COMMAND_AES_GCM_RECORD 17
+/* Command 18 uses the same record descriptor. INIT = 1 replaces the
+ * caller-owned, word-aligned key context and processes the first record.
+ * INIT = 0 reuses that context with a fresh nonce and record state. */
+#define PALM_TLS_ARMLET_COMMAND_AES_GCM_CACHED_RECORD 18
+#define PALM_TLS_ARMLET_GCM_CACHE_INIT 1
+#define PALM_TLS_ARMLET_GCM_CACHE_ADDRESS 84
+#define PALM_TLS_ARMLET_GCM_CACHE_BYTES 756
 #define PALM_TLS_ARMLET_GCM_RECORD_DECRYPT 0
 #define PALM_TLS_ARMLET_GCM_RECORD_KEY 4
 #define PALM_TLS_ARMLET_GCM_RECORD_NONCE 36

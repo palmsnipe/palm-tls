@@ -504,10 +504,14 @@ every batch. A failed case stops the suite and cannot produce a complete report.
 | P-256 map | Precomputed nontrivial Jacobian point; inversion plus affine conversion only. |
 | P-256 mul2add | Two dense public scalars and different points, including a width-5 carry; known affine answer. |
 | SHA-256 1/8 blocks | Pre-marshalled compression input, one call per operation; `abc` and 512 zero bytes checked with final padding. |
-| AES-128-GCM encrypt/decrypt | 16/512/4096/16384-byte records with 13 bytes of AAD and a zero key and nonce. One native call includes key expansion, GHASH setup and tag generation or authentication. |
+| AES-128-GCM encrypt/decrypt | 16/512/4096/16384-byte records with a prepared key, 13 bytes of AAD and a zero key and nonce. One native call generates or authenticates the tag. |
+| AES-128-GCM first record | `gcm_first_encrypt_16` and `gcm_first_decrypt_16` measure a 16-byte record including the raw-key copy, AES expansion and GHASH table setup. |
 
-The AES-GCM timer includes setting the record pointers, copying the raw key
-and nonce, and passing or retrieving the 16-byte tag. Both directions process
+The AES-GCM timer includes setting the record and cache pointers, copying
+the nonce, and passing or retrieving the 16-byte tag. Each same-key batch
+prepares and checks a first record, then clears the output before timing
+cache hits. Each timed first-record operation prepares the key anew.
+Both workloads use preallocated cache storage. Both directions process
 zero input into a separate output buffer. Node's OpenSSL supplies the expected
 ciphertext tag for sealing and a valid tag for opening zero ciphertext. Each
 batch checks every output byte against the independent CTR keystream and
@@ -519,10 +523,11 @@ starts immediately after that header, so its alignment also depends on the
 start of the record.
 
 Historical `gcm_encrypt_*` and `gcm_decrypt_*` samples use the same vectors
-and sizes. Their timers include START, 512-byte UPDATE calls with input and
-output copies, and FINAL. Their decrypt check compared the computed tag
-after timing. Current decrypt samples authenticate the supplied tag inside
-the timed native call. Both versions time the primitive through PceNativeCall.
+and sizes. At `7f8df49`, each whole-record native call copied and expanded
+the raw key, built the GHASH table and generated or authenticated the tag.
+Earlier timers included START, 512-byte UPDATE calls with input and output
+copies, and FINAL. Those decrypt samples compared the computed tag after
+timing. All three implementations use PceNativeCall.
 SHA-256 throughput counts bytes compressed, including the padded block in the
 one-block case, not application payload throughput.
 

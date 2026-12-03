@@ -32,9 +32,14 @@ the native-code benefit and fragment Palm's dynamic heap. Palm OS serializes
 system-library trap calls, so the buffer remains private to one TLS step even
 when two session state machines are interleaved.
 
-AES-GCM acceleration tracks the encrypt and decrypt key objects for both
-session slots. wolfSSL releases each mapping with its `Aes` object; if every
-mapping is occupied, PalmTLS safely falls back to the 68K implementation.
+AES-GCM acceleration tracks one wolfSSL `Aes` object per direction for each
+of the two session slots. The first eligible record allocates 759 bytes of
+nonmoving Palm heap for that key. Up to four allocations can coexist per
+engine (3,036 bytes plus allocator overhead). If an allocation fails, the
+single-call ARM path prepares the key in the request for each record until
+the next key installation. Additional objects beyond the four slots use
+wolfSSL's 68K implementation. Replacing or freeing a key, disabling ARM,
+and shutting down the engine erase and release the corresponding material.
 
 P-256 public-key validation preserves X/Y sign and canonical range checks,
 affine Z, and the curve equation. Only the built-in P-256 public path bypasses
@@ -183,11 +188,16 @@ transcript hashes still use a single block, while certificate and
 record-sized inputs avoid most architecture-crossing overhead.
 
 AES-128-GCM and AES-256-GCM use a single `PceNativeCall` per TLS record.
-The 68K bridge passes the addresses of the AAD, input and output, along
-with the key, 96-bit nonce and tag length. ARM expands the key and builds
-both 16-entry GHASH tables in 816 aligned bytes of the existing request.
-Each call wipes its raw key copy and the active workspace. The earlier
-START/UPDATE/FINAL command remains available to streaming callers.
+The 68K bridge passes the addresses of the AAD, input and output, the
+96-bit nonce, tag length and aligned key context. On first use, command
+18 takes the raw key, expands it and builds two 16-entry GHASH tables.
+Once prepared, the 756-byte context is read-only for that key. The
+bridge and ARMlet erase their raw-key copies. Each record starts with a
+fresh counter, tag mask and GHASH accumulator and clears its 64-byte
+workspace on completion. Command 17 uses the existing request for all
+816 bytes of temporary state when heap allocation fails. The streaming
+START/UPDATE/FINAL command also remains available.
+[NIST SP 800-38D, sections 5.3 and 7](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38d.pdf)
 
 Encryption writes directly to the destination and authenticates the
 ciphertext. Decryption checks the tag before writing any plaintext, even
@@ -195,7 +205,7 @@ when the caller supplies the same buffer for input and output. Full aligned
 blocks use word-wide XOR. Unaligned data and partial blocks use byte
 accesses. The single-call command supports up to 65,536 bytes apiece of
 data and AAD. Larger public API inputs use wolfSSL's software path.
-[Single-call measurements on PXA255 and PXA270](bench/baselines/2026-12-03-arm-aes-record)
+[Single-call measurements](bench/baselines/2026-12-03-arm-aes-record) · [Per-key reuse on PXA255 and PXA270](bench/baselines/2026-12-03-arm-aes-cache)
 
 Protocol control, certificate parsing, memory management and NetLib
 callbacks run through PACE. Unsupported AES key sizes or nonce lengths use

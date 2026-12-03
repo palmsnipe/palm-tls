@@ -35,6 +35,8 @@ typedef struct BenchContext {
     BenchWord (*invoke)(struct BenchContext *);
     BenchWord (*clock)(void);
     void *entry;
+    /* Round its address up to a 32-bit boundary before handing it to ARM. */
+    unsigned char gcmCache[PALM_TLS_ARMLET_GCM_CACHE_BYTES + 3];
 } BenchContext;
 
 extern const BenchCase BenchCases[];
