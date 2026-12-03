@@ -137,6 +137,11 @@ def run(args):
                     raise RuntimeError('emulator exited; see emulator.log')
                 if expected in line:
                     return
+                # Restoring a TX session can probe PACE twice and look for a
+                # previously mounted SD card before reporting readiness.
+                if command == 'automation-status' and line.strip() in (
+                        'unable to locate PACE, will not be patched', 'failed to remount SD card'):
+                    continue
                 if any(word in line.lower() for word in
                        ('failed', 'error', 'fatal', 'not currently possible', 'unable',
                         'cannot', 'out of memory', 'corrupt', 'not supported')):

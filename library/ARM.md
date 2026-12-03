@@ -60,16 +60,17 @@ The copied cipher state is erased after use, including authentication and
 length errors. Temporary ARM key, keystream and authenticator buffers are
 also cleared using volatile stores.
 
-ChaCha20-Poly1305 is much faster than AES-128-GCM here. Its ten double-rounds
-are fully unrolled, and so is the sixteen-word keystream XOR that seals the
-record, which cuts the emulator instruction count for a 16 KB record by about
-12% against the original loop. In the emulator, a 16 KB record takes about 24
-ARM instructions per byte, against about 105 for AES-GCM. It also needs one native call instead of 34. It avoids AES-GCM's
-secret-dependent table lookups, but constant-time execution is not guaranteed
-on every supported processor: XScale multiplication can terminate early based
-on secret Poly1305 operands. The emulator's instruction count does not measure
-that hardware timing behavior; see the
-[Intel XScale manual, section 11.2.4](https://www.dpeddi.com/_media/en:phones_handhelds:pxa-user-manual.pdf#page=161).
+The ARM ChaCha20 block interleaves two independent quarter-rounds at a time.
+A ten-iteration loop performs the twenty rounds and clears its spilled state
+words before returning. A 16 KiB aligned record takes about 22 ARM
+instructions per byte in Unicorn. Both XScale models use one native call for
+the whole record. [PXA255 and PXA270 record measurements](bench/baselines/2026-12-03-arm-xscale)
+
+AES-GCM uses secret-dependent table lookups. ChaCha20-Poly1305 avoids those
+lookups, but XScale multiplication can terminate early based on secret
+Poly1305 operands. Emulator instruction counts cannot establish constant-time
+execution on hardware.
+[Intel XScale manual, section 11.2.4](https://www.dpeddi.com/_media/en:phones_handhelds:pxa-user-manual.pdf#page=161)
 
 At startup, PalmTLS checks it against a known result from RFC 8439. The
 cipher is offered only if that check and the other ARMlet checks pass. If the
@@ -77,7 +78,7 @@ ARMlet is turned off later, wolfSSL's own 68K code handles the records.
 
 ## Build and ABI
 
-Clang compiles a roughly 38 KiB freestanding ARMv4T code image, including the
+Clang compiles a roughly 60 KiB freestanding ARMv4T code image, including the
 generated fixed-base P-256 table. `ARM_CC` defaults to `clang` and may be
 overridden when necessary:
 

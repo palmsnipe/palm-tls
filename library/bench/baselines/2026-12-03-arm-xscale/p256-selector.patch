@@ -1,0 +1,81 @@
+--- a/library/arm/multiply.c
++++ b/library/arm/multiply.c
+@@ -2222,6 +2222,40 @@
+     }
+ }
+ 
++/* Both callers pass a zero-based, in-range row and a positive public
++ * row count. Load every word from the same addresses. Each working
++ * register is overwritten exactly once, when its row matches. */
++#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
++#define P256_SELECT_PAIR(low, high) \
++    "ldmia r1!, {r0, lr}\n\t" \
++    "moveq " #low ", r0\n\t" \
++    "moveq " #high ", lr\n\t"
++
++__attribute__((naked, noinline))
++static void SelectPrivateCoordinate(Fe256 *resultP, const volatile Fe256 *firstP,
++                                    u32 selection, u32 stride, u32 rows)
++{
++    __asm__ volatile(
++        "push {r0, r4-r11, lr}\n\t"
++        "ldr r12, [sp, #40]\n\t"
++        "rsb r2, r2, r12\n\t"
++        "sub r3, r3, #32\n\t"
++        "1:\n\t"
++        "cmp r2, r12\n\t"
++        P256_SELECT_PAIR(r4, r5) P256_SELECT_PAIR(r6, r7)
++        P256_SELECT_PAIR(r8, r9) P256_SELECT_PAIR(r10, r11)
++        "add r1, r1, r3\n\t"
++        "subs r12, r12, #1\n\t"
++        "bne 1b\n\t"
++        "ldr r0, [sp], #4\n\t"
++        "stmia r0, {r4-r11}\n\t"
++        "pop {r4-r11, lr}\n\t"
++        "bx lr\n\t"
++    );
++}
++#undef P256_SELECT_PAIR
++#endif
++
+ /* Every table row is read in order. Mask and OR the unique matching
+  * coordinate into the accumulator. Volatile loads make non-matching rows
+  * observable too. The coordinate selector is public. */
+@@ -2229,6 +2263,10 @@
+                                       const volatile Affine256 *tableP,
+                                       u32 digit, u32 y)
+ {
++#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
++    const volatile Fe256 *firstP = y ? &tableP[0].y : &tableP[0].x;
++    SelectPrivateCoordinate(resultP, firstP, digit - 1U, sizeof(Affine256), P256_COMB_DIGITS);
++#else
+     Fe256 selected = {{0}};
+     for (u32 index = 1; index <= P256_COMB_DIGITS; index++) {
+         u32 mask = 0U - EqualSmall(index, digit);
+@@ -2241,6 +2279,7 @@
+             selected.v[limb] |= coordP->v[limb] & mask;
+     }
+     FeCopy(resultP, &selected);
++#endif
+ }
+ 
+ static void SelectGeneratorComb(Affine256 *resultP, u32 table, u32 digit)
+@@ -2257,6 +2296,10 @@
+                                    const volatile Point256 *tableP,
+                                    u32 selection, u32 y)
+ {
++#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
++    const volatile Fe256 *firstP = y ? &tableP[0].y : &tableP[0].x;
++    SelectPrivateCoordinate(resultP, firstP, selection, sizeof(Point256), 15U);
++#else
+     Fe256 selected = {{0}};
+     for (u32 index = 0; index < 15U; index++) {
+         u32 mask = 0U - EqualSmall(index, selection);
+@@ -2268,6 +2311,7 @@
+             selected.v[limb] |= coordP->v[limb] & mask;
+     }
+     FeCopy(resultP, &selected);
++#endif
+ }
+ 
+ static void ReduceP256Scalar(Order256 *resultP, const volatile u8 *scalarP);

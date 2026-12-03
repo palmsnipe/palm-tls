@@ -1,5 +1,12 @@
 # PalmTLS performance review
 
+## XScale ChaCha20 record throughput
+
+The interleaved ARMv4T ChaCha20 rounds cut 16 KiB aligned record sealing
+from 392,552 to 358,371 ARM instructions and save 3,200 native image bytes.
+Warm full and resumed TLS 1.3 handshakes had the same medians on both builds.
+[PXA255 and PXA270 measurements and follow-up trials](bench/baselines/2026-12-03-arm-xscale)
+
 ## DragonBall P-256 verification with fixed-width field arithmetic
 
 Starting from the variable-base build, the shared 68K field backend and

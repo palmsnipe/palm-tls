@@ -1,0 +1,48 @@
+{
+  "arm_build_flags": "clang --target=armv4t-none-eabi -mcpu=arm7tdmi -march=armv4t -marm -Os",
+  "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+  "session_sha256": {
+    "E2": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+    "TX": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374"
+  },
+  "builds": {
+    "baseline": {
+      "prc_sha256": "c00e2fb890154c18f9e7bbfb2209964205e86efddea894d088b1e891895c0d91",
+      "library_sha256": "60ffc1fbc75ffdbcff275092c968f5557ba71823b9cde23d478542adb429917d",
+      "arm_image_sha256": "9fac88b952b72587c0e1cd76aa51f60a826ef216e1bfea56a6fe7b2c7c6cb833",
+      "arm_image_bytes": 64108
+    },
+    "candidate": {
+      "prc_sha256": "5ad8395ed51b62fd96dc369321945be6708d1972eed37ee1f891d3be374e6c55",
+      "library_sha256": "b52cd55da54e9810e81970d7b9c445a1a50832df73da061855df0ab9fd595b6a",
+      "arm_image_sha256": "3f3417dab764563f9567982680a7769eaee81e7bcccd883d6df72a4c181c65bc",
+      "arm_image_bytes": 60908
+    },
+    "ghash": {
+      "prc_sha256": "081ed0a176913470d001a7e113b89170bef53a521cc611c9f8633501bab27816",
+      "library_sha256": "d1863c80e32da4d2b779b6cbd5d293aff4d2ee78348f99b7024b9940ecfff7de",
+      "arm_image_sha256": "d91a1ce4e7b6ff6d1a3eeb68248a193aa21cfed3e736da20e49aa9f21a8c5e69",
+      "arm_image_bytes": 61660,
+      "multiply_c_sha256": "cf9ce743872d3cc9f948d29db0bccffd4ade2b424c655addceec8966d277626f"
+    },
+    "p256_selector": {
+      "library_sha256": "4a0857e63d83f2dd8c7d7acb27a421935763b8307d9ea9f62d274872bb9904c4",
+      "arm_image_bytes": 63844,
+      "arm_image_sha256": "1aecccf27ddfe956aa05ce6a8cb63c83facb743bd6579f322d1f8606546451f0"
+    }
+  },
+  "baseline_git_revision": "705643b65d26924734ffb56d77774e5ca27b1cae",
+  "arm_compiler": "Apple Clang 21.0.0 (clang-2100.4.1.1)",
+  "unicorn_version": "2.1.4",
+  "mips": 100,
+  "timer_hz": 100,
+  "handshake_fixture": {
+    "trust_anchor_count": 8,
+    "trust_bytes": 4560,
+    "trust_sha256": "8cbf846c6f56a1c84bfe1bdfa6ed449e1102a608a4722a5ea7bfd2005ce8381a",
+    "leaf_sha256": "89938ee3285702303239ea68297a822f3798a0fc1346bc9aabc6718adfc0a7b4",
+    "port": 19443,
+    "openssl": "OpenSSL 3.5.9 29 Sep 2026",
+    "tls13_group": "p256"
+  }
+}

@@ -900,11 +900,6 @@ static u32 AesGcm(volatile u8 *stateP, const volatile u8 *inputP,
 /* ChaCha20 and Poly1305 are little-endian, like the ARM, so aligned record
  * data is read and written a word at a time. */
 
-static __inline__ u32 RotateLeft(u32 value, u32 count)
-{
-    return (value << count) | (value >> (32U - count));
-}
-
 static __inline__ u32 LoadLittle32(const u8 *bytesP)
 {
     return (u32)bytesP[0] | ((u32)bytesP[1] << 8) | ((u32)bytesP[2] << 16) |
@@ -915,6 +910,104 @@ static __inline__ void StoreLittle32(u8 *bytesP, u32 value)
 {
     bytesP[0] = (u8)value; bytesP[1] = (u8)(value >> 8);
     bytesP[2] = (u8)(value >> 16); bytesP[3] = (u8)(value >> 24);
+}
+
+#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
+/* At quarter-round boundaries the logical B and D words are ROR(B,25) and
+ * ROR(D,24). Fold those rotations into the next ADD or EOR. Interleave two
+ * independent quarters so an XScale ALU result is ready for the shifter. */
+#define CHACHA_SHIFT(op, dst, a, b, rotation) \
+    #op " " #dst ", " #a ", " #b ", ror #" #rotation "\n\t"
+#define CHACHA_PAIR(b0, c0, d0, b1, c1, d1) \
+    CHACHA_SHIFT(add, r12, r12, b0, 25) CHACHA_SHIFT(add, lr, lr, b1, 25) \
+    CHACHA_SHIFT(eor, d0, r12, d0, 24)  CHACHA_SHIFT(eor, d1, lr, d1, 24) \
+    CHACHA_SHIFT(add, c0, c0, d0, 16)    CHACHA_SHIFT(add, c1, c1, d1, 16) \
+    CHACHA_SHIFT(eor, b0, c0, b0, 25)    CHACHA_SHIFT(eor, b1, c1, b1, 25) \
+    CHACHA_SHIFT(add, r12, r12, b0, 20) CHACHA_SHIFT(add, lr, lr, b1, 20) \
+    CHACHA_SHIFT(eor, d0, r12, d0, 16)  CHACHA_SHIFT(eor, d1, lr, d1, 16) \
+    CHACHA_SHIFT(add, c0, c0, d0, 24)    CHACHA_SHIFT(add, c1, c1, d1, 24) \
+    CHACHA_SHIFT(eor, b0, c0, b0, 20)    CHACHA_SHIFT(eor, b1, c1, b1, 20)
+
+/* r0-r3 hold row B, r4-r7 row C, and r8-r11 row D. r12 and lr
+ * alternate between the two pairs of row A. The first four stack words
+ * hold A, the fifth the round counter, and the sixth preserves alignment. */
+__attribute__((naked, noinline))
+static void ChaChaPermute(const u32 *inputP, u32 *outputP)
+{
+    __asm__ volatile(
+        "push {r1, r4-r11, lr}\n\t"
+        "sub sp, sp, #24\n\t"
+        "mov r12, r0\n\t"
+        "ldmia r12!, {r0-r3}\n\t"
+        "stmia sp, {r0-r3}\n\t"
+        "mov r0, #10\n\t"
+        "str r0, [sp, #16]\n\t"
+        "ldmia r12, {r0-r11}\n\t"
+        "mov r0, r0, ror #7\n\t"
+        "mov r1, r1, ror #7\n\t"
+        "mov r2, r2, ror #7\n\t"
+        "mov r3, r3, ror #7\n\t"
+        "mov r8, r8, ror #8\n\t"
+        "mov r9, r9, ror #8\n\t"
+        "mov r10, r10, ror #8\n\t"
+        "mov r11, r11, ror #8\n\t"
+        "ldmia sp, {r12, lr}\n\t"
+        "1:\n\t"
+        CHACHA_PAIR(r0, r4, r8, r1, r5, r9)     /* columns 0, 1 */
+        "stmia sp, {r12, lr}\n\t"
+        "ldr r12, [sp, #8]\n\t"
+        "ldr lr, [sp, #12]\n\t"
+        CHACHA_PAIR(r2, r6, r10, r3, r7, r11)   /* columns 2, 3 */
+        CHACHA_PAIR(r3, r4, r9, r0, r5, r10)    /* diagonals 2, 3 */
+        "str r12, [sp, #8]\n\t"
+        "str lr, [sp, #12]\n\t"
+        "ldr r12, [sp, #16]\n\t"
+        /* The final quarter pair preserves the loop counter's flags. */
+        "subs r12, r12, #1\n\t"
+        "str r12, [sp, #16]\n\t"
+        "ldmia sp, {r12, lr}\n\t"
+        CHACHA_PAIR(r1, r6, r11, r2, r7, r8)    /* diagonals 0, 1 */
+        "bne 1b\n\t"
+        "stmia sp, {r12, lr}\n\t"
+        "ldr lr, [sp, #24]\n\t"
+        "mov r0, r0, ror #25\n\t"
+        "mov r1, r1, ror #25\n\t"
+        "mov r2, r2, ror #25\n\t"
+        "mov r3, r3, ror #25\n\t"
+        "mov r8, r8, ror #24\n\t"
+        "mov r9, r9, ror #24\n\t"
+        "mov r10, r10, ror #24\n\t"
+        "mov r11, r11, ror #24\n\t"
+        "add r12, lr, #16\n\t"
+        "stmia r12, {r0-r11}\n\t"
+        "ldmia sp, {r0-r3}\n\t"
+        "stmia lr, {r0-r3}\n\t"
+        /* Erase the four spilled state words. */
+        "mov r0, #0\n\t"
+        "mov r1, #0\n\t"
+        "mov r2, #0\n\t"
+        "mov r3, #0\n\t"
+        "stmia sp, {r0-r3}\n\t"
+        "add sp, sp, #24\n\t"
+        "pop {r1, r4-r11, lr}\n\t"
+        "bx lr\n\t"
+    );
+}
+#undef CHACHA_PAIR
+#undef CHACHA_SHIFT
+
+static void ChaChaBlock(const u32 *inputP, u32 *outputP)
+{
+    /* Both callers supply distinct state and keystream arrays. */
+    ChaChaPermute(inputP, outputP);
+#pragma clang loop unroll(full)
+    for (u32 index = 0; index < 16; index++)
+        outputP[index] += inputP[index];
+}
+#else
+static __inline__ u32 RotateLeft(u32 value, u32 count)
+{
+    return (value << count) | (value >> (32U - count));
 }
 
 #define CHACHA_QUARTER(a, b, c, d) \
@@ -952,6 +1045,9 @@ static void ChaChaBlock(const u32 *inputP, u32 *outputP)
     outputP[12] = x12 + inputP[12]; outputP[13] = x13 + inputP[13];
     outputP[14] = x14 + inputP[14]; outputP[15] = x15 + inputP[15];
 }
+
+#undef CHACHA_QUARTER
+#endif
 
 /* XORs length bytes with the key stream from block counter 1. */
 static void ChaChaCrypt(u32 *stateP, const u8 *inputP, u8 *outputP,
