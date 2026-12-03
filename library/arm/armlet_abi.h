@@ -49,6 +49,21 @@
  * and capacity (four big-endian words). Return the input bytes consumed and
  * write the output byte count to the first word of output. */
 #define PALM_TLS_ARMLET_COMMAND_BASE64_PREFIX 16
+/* One complete AES-GCM record. Header bytes 1 and 2 give the key and tag
+ * lengths. The left operand holds the raw key, 96-bit nonce, big-endian
+ * addresses and byte counts. The tag field supplies the expected tag on
+ * open and receives the tag on seal. Right and output are private scratch. */
+#define PALM_TLS_ARMLET_COMMAND_AES_GCM_RECORD 17
+#define PALM_TLS_ARMLET_GCM_RECORD_DECRYPT 0
+#define PALM_TLS_ARMLET_GCM_RECORD_KEY 4
+#define PALM_TLS_ARMLET_GCM_RECORD_NONCE 36
+#define PALM_TLS_ARMLET_GCM_RECORD_INPUT 48
+#define PALM_TLS_ARMLET_GCM_RECORD_OUTPUT 52
+#define PALM_TLS_ARMLET_GCM_RECORD_LENGTH 56
+#define PALM_TLS_ARMLET_GCM_RECORD_AAD 60
+#define PALM_TLS_ARMLET_GCM_RECORD_AAD_LENGTH 64
+#define PALM_TLS_ARMLET_GCM_RECORD_TAG 68
+#define PALM_TLS_ARMLET_GCM_RECORD_MAX_LENGTH 0x10000UL
 #define PALM_TLS_ARMLET_HMAC_KEY_MAX 64
 #define PALM_TLS_ARMLET_HMAC_MESSAGE_MAX 119
 /* Public RSA-4096 arithmetic. The left operand stores big-endian 32-bit

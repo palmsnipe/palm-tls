@@ -248,6 +248,42 @@ static Boolean RunHmacSha256KnownAnswer(void)
 }
 #endif
 
+static void PutRequest32(UInt8 *bytesP, UInt32 value)
+{
+    bytesP[0] = (UInt8)(value >> 24);
+    bytesP[1] = (UInt8)(value >> 16);
+    bytesP[2] = (UInt8)(value >> 8);
+    bytesP[3] = (UInt8)value;
+}
+
+static UInt32 CallAesGcmRecord(const UInt8 *key, UInt8 keyLength, const UInt8 *nonce,
+                               const UInt8 *input, UInt8 *output, UInt32 length,
+                               const UInt8 *aad, UInt32 aadLength, UInt8 *tag,
+                               UInt8 tagLength, Boolean decrypt)
+{
+    PalmTlsArmletMultiplyRequest *request = gRequestP;
+    UInt8 *fields = request->left;
+    request->version = PALM_TLS_ARMLET_VERSION;
+    request->command = PALM_TLS_ARMLET_COMMAND_AES_GCM_RECORD;
+    request->leftUsed = keyLength;
+    request->rightUsed = tagLength;
+    fields[PALM_TLS_ARMLET_GCM_RECORD_DECRYPT] = decrypt;
+    MemMove(fields + PALM_TLS_ARMLET_GCM_RECORD_KEY, key, keyLength);
+    MemMove(fields + PALM_TLS_ARMLET_GCM_RECORD_NONCE, nonce, 12);
+    PutRequest32(fields + PALM_TLS_ARMLET_GCM_RECORD_INPUT, (UInt32)input);
+    PutRequest32(fields + PALM_TLS_ARMLET_GCM_RECORD_OUTPUT, (UInt32)output);
+    PutRequest32(fields + PALM_TLS_ARMLET_GCM_RECORD_LENGTH, length);
+    PutRequest32(fields + PALM_TLS_ARMLET_GCM_RECORD_AAD, (UInt32)aad);
+    PutRequest32(fields + PALM_TLS_ARMLET_GCM_RECORD_AAD_LENGTH, aadLength);
+    if (decrypt) MemMove(fields + PALM_TLS_ARMLET_GCM_RECORD_TAG, tag, tagLength);
+    UInt32 status = PceNativeCall(gArmletEntryP, request);
+    if (status == PALM_TLS_ARMLET_SUCCESS && !decrypt)
+        MemMove(tag, fields + PALM_TLS_ARMLET_GCM_RECORD_TAG, tagLength);
+    if (status != PALM_TLS_ARMLET_SUCCESS && status != PALM_TLS_ARMLET_AUTH_FAILED)
+        MemSet(fields + PALM_TLS_ARMLET_GCM_RECORD_KEY, 32, 0);
+    return status;
+}
+
 static Boolean RunAesGcmKnownAnswer(Boolean wide)
 {
     static const UInt8 cipher[2][16] = {
@@ -258,28 +294,21 @@ static Boolean RunAesGcmKnownAnswer(Boolean wide)
         {0xab,0x6e,0x47,0xd4,0x2c,0xec,0x13,0xbd,0xf5,0x3a,0x67,0xb2,0x12,0x57,0xbd,0xdf},
         {0xd0,0xd1,0xc8,0xa7,0x99,0x99,0x6b,0xf0,0x26,0x5b,0x98,0xb5,0xd4,0x8a,0xb9,0x19}
     };
-    PalmTlsArmletMultiplyRequest *requestP = gRequestP;
-    UInt16 index;
-    MemSet(requestP, sizeof(*requestP), 0);
-    requestP->version = PALM_TLS_ARMLET_VERSION;
-    requestP->leftUsed = wide ? 32 : 16;
-    requestP->command = PALM_TLS_ARMLET_COMMAND_AES_GCM;
-    requestP->left[0] = PALM_TLS_ARMLET_AES_GCM_START;
-    if (PceNativeCall(gArmletEntryP, requestP) != PALM_TLS_ARMLET_SUCCESS)
+    static const UInt8 zero[32] = {0};
+    UInt8 data[16], recordTag[16];
+    UInt8 keyLength = wide ? 32 : 16;
+    if (CallAesGcmRecord(zero, keyLength, zero, zero, data, sizeof(data), 0, 0,
+                         recordTag, sizeof(recordTag), false) != PALM_TLS_ARMLET_SUCCESS ||
+        MemCmp(data, cipher[wide], sizeof(data)) || MemCmp(recordTag, tag[wide], sizeof(recordTag)))
         return false;
-    requestP->left[0] = PALM_TLS_ARMLET_AES_GCM_UPDATE;
-    requestP->left[2] = 16;
-    if (PceNativeCall(gArmletEntryP, requestP) != PALM_TLS_ARMLET_SUCCESS)
-        return false;
-    for (index = 0; index < 16; index++)
-        if (requestP->output[index] != cipher[wide][index]) return false;
-    requestP->left[0] = PALM_TLS_ARMLET_AES_GCM_FINAL;
-    requestP->left[2] = 0;
-    if (PceNativeCall(gArmletEntryP, requestP) != PALM_TLS_ARMLET_SUCCESS)
-        return false;
-    for (index = 0; index < 16; index++)
-        if (requestP->output[index] != tag[wide][index]) return false;
-    return true;
+    if (CallAesGcmRecord(zero, keyLength, zero, data, data, sizeof(data), 0, 0,
+                         recordTag, sizeof(recordTag), true) != PALM_TLS_ARMLET_SUCCESS ||
+        MemCmp(data, zero, sizeof(data))) return false;
+    recordTag[0] ^= 1;
+    MemMove(data, cipher[wide], sizeof(data));
+    return CallAesGcmRecord(zero, keyLength, zero, data, data, sizeof(data), 0, 0,
+                            recordTag, sizeof(recordTag), true) == PALM_TLS_ARMLET_AUTH_FAILED &&
+        !MemCmp(data, cipher[wide], sizeof(data));
 }
 
 static Boolean RunOrderKnownAnswer(void)
@@ -315,14 +344,6 @@ static Boolean RunOrderKnownAnswer(void)
     requestP->left[95] = 2;
     return PceNativeCall(gArmletEntryP, requestP) == PALM_TLS_ARMLET_SUCCESS &&
         MemCmp(requestP->output, expected, sizeof(expected)) == 0;
-}
-
-static void PutRequest32(UInt8 *bytesP, UInt32 value)
-{
-    bytesP[0] = (UInt8)(value >> 24);
-    bytesP[1] = (UInt8)(value >> 16);
-    bytesP[2] = (UInt8)(value >> 8);
-    bytesP[3] = (UInt8)value;
 }
 
 #if defined(PALM_WOLFSSL_WIDE_CERTS) && !defined(PALM_WOLFSSL_BROWSER)
@@ -673,63 +694,19 @@ int PalmTlsArmletAesGcmCrypt(Aes *aesP, byte *outputP, const byte *inputP,
                             byte *tagP, word32 tagLength, const byte *aadP,
                             word32 aadLength, int decrypt, int *resultP)
 {
-    PalmTlsArmletMultiplyRequest *requestP = gRequestP;
     const PalmTlsArmletAesKey *keyP = FindAesKey(aesP);
-    word32 offset = 0;
-    UInt16 index;
-    UInt8 difference = 0;
-    if (!gArmletEnabled || requestP == 0 || keyP == 0 || resultP == 0 ||
-        ivP == 0 || ivLength != 12 || tagP == 0 || tagLength > 16 ||
-        aadLength > PALM_TLS_ARMLET_DIGIT_BYTES - 12 ||
+    if (!gArmletEnabled || gRequestP == 0 || keyP == 0 || resultP == 0 ||
+        ivP == 0 || ivLength != 12 || tagP == 0 || tagLength == 0 || tagLength > 16 ||
+        length > PALM_TLS_ARMLET_GCM_RECORD_MAX_LENGTH ||
+        aadLength > PALM_TLS_ARMLET_GCM_RECORD_MAX_LENGTH ||
         (aadLength != 0 && aadP == 0) ||
         (length != 0 && (inputP == 0 || outputP == 0))) return 0;
 
-    MemSet(requestP, sizeof(*requestP), 0);
-    requestP->version = PALM_TLS_ARMLET_VERSION;
-    requestP->leftUsed = keyP->length;
-    requestP->command = PALM_TLS_ARMLET_COMMAND_AES_GCM;
-    requestP->left[0] = PALM_TLS_ARMLET_AES_GCM_START;
-    requestP->left[1] = (UInt8)(aadLength >> 8);
-    requestP->left[2] = (UInt8)aadLength;
-    requestP->left[3] = decrypt ? 1 : 0;
-    MemMove(requestP->left + 4, keyP->key, keyP->length);
-    MemMove(requestP->right, ivP, 12);
-    if (aadLength != 0) MemMove(requestP->right + 12, aadP, aadLength);
-    if (PceNativeCall(gArmletEntryP, requestP) != PALM_TLS_ARMLET_SUCCESS) {
-        *resultP = BAD_STATE_E;
-        return 1;
-    }
-    while (offset < length) {
-        word32 chunk = length - offset;
-        if (chunk > PALM_TLS_ARMLET_AES_GCM_CHUNK)
-            chunk = PALM_TLS_ARMLET_AES_GCM_CHUNK;
-        requestP->left[0] = PALM_TLS_ARMLET_AES_GCM_UPDATE;
-        requestP->left[1] = (UInt8)(chunk >> 8);
-        requestP->left[2] = (UInt8)chunk;
-        requestP->left[3] = decrypt ? 1 : 0;
-        MemMove(requestP->right, inputP + offset, chunk);
-        if (PceNativeCall(gArmletEntryP, requestP) != PALM_TLS_ARMLET_SUCCESS) {
-            *resultP = BAD_STATE_E;
-            return 1;
-        }
-        MemMove(outputP + offset, requestP->output, chunk);
-        offset += chunk;
-    }
-    requestP->left[0] = PALM_TLS_ARMLET_AES_GCM_FINAL;
-    requestP->left[1] = requestP->left[2] = 0;
-    if (PceNativeCall(gArmletEntryP, requestP) != PALM_TLS_ARMLET_SUCCESS) {
-        *resultP = BAD_STATE_E;
-        return 1;
-    }
-    if (decrypt) {
-        for (index = 0; index < tagLength; index++)
-            difference |= requestP->output[index] ^ tagP[index];
-        *resultP = difference == 0 ? 0 : AES_GCM_AUTH_E;
-    }
-    else {
-        MemMove(tagP, requestP->output, tagLength);
-        *resultP = 0;
-    }
+    UInt32 status = CallAesGcmRecord(keyP->key, keyP->length, ivP, inputP, outputP,
+                                     length, aadP, aadLength, tagP, (UInt8)tagLength,
+                                     decrypt != 0);
+    *resultP = status == PALM_TLS_ARMLET_SUCCESS ? 0 :
+        status == PALM_TLS_ARMLET_AUTH_FAILED && decrypt ? AES_GCM_AUTH_E : BAD_STATE_E;
     return 1;
 }
 

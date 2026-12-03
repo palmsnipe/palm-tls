@@ -1,5 +1,14 @@
 # PalmTLS performance review
 
+## One ARM call per AES-GCM record
+
+Compared with `5efde41`, a 16 KiB AES-GCM record takes one native call
+instead of 34. On emulated Tungsten E2 and Palm TX devices at 100 MIPS,
+both running TLS 1.3 AES-128-GCM, median upload throughput rose from 640
+to 692 KiB/s and download throughput from 610 to 640 KiB/s. With AES-256,
+the gains were 6.8% uploading and 6.5% downloading. The full ARM PRC grew
+by 2,612 bytes. [Record, stack and live TLS benchmarks](bench/baselines/2026-12-03-arm-aes-record)
+
 ## XScale AES-GCM record throughput
 
 On the PXA255 and PXA270 models, processing one byte per GHASH reduction

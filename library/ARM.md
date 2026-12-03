@@ -18,12 +18,11 @@ protection execute in a native ARMlet through the SDK's `PceNativeCall` trap.
 4. The ARMlet performs carry-safe bignum multiplication (packing 16-bit TFM
    digits into 32-bit words), SHA-256's 64-round compression function, P-256
    Montgomery/Jacobian scalar multiplication and Jacobian-to-affine mapping,
-   or streaming AES-GCM encryption/decryption and
-   authentication.
+   or whole-record AES-GCM encryption/decryption and authentication.
 5. Before normal use, bignum multiplication, mapped and unmapped P-256
    generator multiplication (including native affine mapping), P-256 point
    validation with valid/off-curve/out-of-range inputs, SHA-256 of
-   `abc`, a NIST AES-GCM vector and a P-256 order-arithmetic vector run as native known-answer tests without
+   `abc`, NIST AES-128/256-GCM vectors and a P-256 order-arithmetic vector run as native known-answer tests without
    networking.
 6. If any test fails, the ARM hook is disabled and the unchanged 68K TFM/SHA
    implementation is used as a fallback.
@@ -183,20 +182,20 @@ measures about 39% fewer compression instructions for eight blocks. Short
 transcript hashes still use a single block, while certificate and
 record-sized inputs avoid most architecture-crossing overhead.
 
-AES-128-GCM and AES-256-GCM expand the key directly into an aligned part
-of the 528-byte request operand at the start of each record. Even a
-byte-aligned request uses word loads for the round keys. AES uses its byte
-S-box for SubBytes and combines rotations, shifts and XORs for MixColumns.
-Whole aligned data blocks use word-wide reads and writes. Partial blocks
-and unaligned data use byte accesses.
+AES-128-GCM and AES-256-GCM use a single `PceNativeCall` per TLS record.
+The 68K bridge passes the addresses of the AAD, input and output, along
+with the key, 96-bit nonce and tag length. ARM expands the key and builds
+both 16-entry GHASH tables in 816 aligned bytes of the existing request.
+Each call wipes its raw key copy and the active workspace. The earlier
+START/UPDATE/FINAL command remains available to streaming callers.
 
-GHASH processes one byte per step with two 16-entry tables and fixed
-shifts and XORs for reduction. The high-nibble table, counter, lengths and
-expanded key persist across 512-byte updates. Between calls, the table's
-zero row holds the GHASH accumulator. Each call restores the zero row,
-derives the low-nibble table on the native stack and clears that temporary
-table on return. A 16 KiB record uses one START, 32 UPDATE calls and one
-FINAL. [AES-GCM measurements on PXA255 and PXA270](bench/baselines/2026-12-03-arm-aes-gcm)
+Encryption writes directly to the destination and authenticates the
+ciphertext. Decryption checks the tag before writing any plaintext, even
+when the caller supplies the same buffer for input and output. Full aligned
+blocks use word-wide XOR. Unaligned data and partial blocks use byte
+accesses. The single-call command supports up to 65,536 bytes apiece of
+data and AAD. Larger public API inputs use wolfSSL's software path.
+[Single-call measurements on PXA255 and PXA270](bench/baselines/2026-12-03-arm-aes-record)
 
 Protocol control, certificate parsing, memory management and NetLib
 callbacks run through PACE. Unsupported AES key sizes or nonce lengths use

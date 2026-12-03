@@ -1,0 +1,42 @@
+{
+  "mips": 100,
+  "measurement": "offline AES-128-GCM, zero key and nonce, zero record input, 13 bytes of zero AAD, separate output",
+  "baseline_commit": "5efde4138eb222f1d6637774cfbbaea7c66b2d11",
+  "clang": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+  "session_sha256": {
+    "e2": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+    "tx": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374"
+  },
+  "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+  "local_arm_build_config": "clang --target=armv4t-none-eabi -mcpu=arm7tdmi -march=armv4t -marm -Os",
+  "builds": {
+    "baseline": {
+      "arm_image_sha256": "4e7c3e749f73f4d8e073bc682d6606ef4d123db9b1e4a436e4a82ef581c9d5c2",
+      "arm_image_bytes": 57116,
+      "prc_sha256": "fe089e31db8f92ae4a6343a7ab1e34d1d8a6e2e54d14a15fc0c60d5ace6cd3db",
+      "library_sha256": "356e06a78b8158138405a438357d791c4e837de4ab875a2a5b07594d2f75ab1b",
+      "multiply_c_sha256": "abfa3e9243d21d1282d4cfbec1e2352fc7cd0573bca7b31e2142a90d30735141",
+      "abi_header_sha256": "9f431eb532f23ac021a9195a8f961957bc2b4bfe75d97ab2055b54075392ef3b",
+      "command": "START, 512-byte UPDATE(s), FINAL and copies"
+    },
+    "candidate": {
+      "arm_image_sha256": "9a9e536e028f790735820eccf794a0418c2905fbdafa29201dbfe2d7da263955",
+      "arm_image_bytes": 59532,
+      "prc_sha256": "9347d8f92343ace09eb3aeb2e292233be484000acd6409a22fc24076057b41da",
+      "library_sha256": "1f4defa5649f4f798290cb40a746b53dcbdde68c1d16136ec81cbf8967540691",
+      "multiply_c_sha256": "166ba5ecda755cb350e3a222a1df3f3450449fc6871b2dd2a57a2b60f6095701",
+      "abi_header_sha256": "cfc955306b5661ad411138b70b6edab6870ba59383b829a6c9bc3723239ad558",
+      "command": "one direct whole-record native call including tag authentication for decrypt"
+    }
+  },
+  "candidate_record_address_mod4": {
+    "e2": {
+      "1": 0,
+      "2": 0
+    },
+    "tx": {
+      "1": 0,
+      "2": 0
+    }
+  }
+}

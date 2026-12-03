@@ -33,8 +33,8 @@ int main(void)
     if (!context) return 1;
     context->invoke = Invoke;
     context->clock = Clock;
-    /* ChaCha uses ARMlet host-memory offsets; point them at the record. */
-    PalmTlsArmletHostMemory = context->record;
+    /* The record fields sit at nonzero offsets in this host address space. */
+    PalmTlsArmletHostMemory = (unsigned char *)context;
     fputs(BENCH_CSV_HEADER, stdout);
     for (i = 0; i < BenchCaseCount; i++) {
         if (!BenchRun(context, &BenchCases[i], 1000000, 50000, Emit, stdout)) {

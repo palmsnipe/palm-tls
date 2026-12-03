@@ -1,0 +1,105 @@
+--- a/library/bench/release.c
++++ b/library/bench/release.c
+@@ -74,6 +74,63 @@
+     return database;
+ }
+ 
++
++/* One 256 KiB stream in each direction. The first byte of each 16 KiB
++ * buffer identifies its position in the stream, and its remaining bytes
++ * are deterministic. The upload interval ends on server acknowledgement. */
++static Boolean StreamPayload(UInt16 tls, PalmTlsSessionIoParams *ioP,
++                             UInt32 deadline, UInt32 ticks[2])
++{
++    const UInt32 size = 16384UL;
++    UInt8 *input = MemPtrNew(size), *output = MemPtrNew(size);
++    UInt16 pass, block;
++    UInt32 off, i, start;
++    PalmTlsSessionIoResult res;
++    Boolean ok = false;
++    if (!input || !output) goto done;
++    for (i = 0; i < size; i++) output[i] = (UInt8)(i ^ (i >> 8));
++    for (pass = 0; pass < 2; pass++) {
++        if (pass) {
++            for (i = 0; i < size; i++) output[i] ^= 0xa5;
++        }
++        start = TimGetTicks();
++        /* Upload ends with a one-byte acknowledgement. Download starts
++         * with a one-byte request so the server cannot send payload early. */
++        for (block = 0; block < 17; block++) {
++            Boolean control = pass ? block == 0 : block == 16;
++            UInt32 length = control ? 1UL : size;
++            Boolean reading = pass ? !control : control;
++            output[0] = pass ? (control ? 0x55U : (UInt8)((block - 1U) ^ 0xa5U)) : (UInt8)block;
++            off = 0;
++            while (off < length && (Int32)(TimGetTicks()-deadline)<0) {
++                Err error;
++                ioP->bufferP = (reading ? input : output) + off;
++                ioP->length = length - off;
++                res.structSize = sizeof(res);
++                error = reading ? PalmTlsLibSessionRead(tls,ioP,&res) :
++                    PalmTlsLibSessionWrite(tls,ioP,&res);
++                if (error) goto done;
++                if (res.status == palmTlsStatusWouldBlock) {
++                    SysTaskDelay(1);
++                    continue;
++                }
++                if (res.status != palmTlsStatusOk || !res.transferred ||
++                    res.transferred > length - off) goto done;
++                off += res.transferred;
++            }
++            if (off != length) goto done;
++            if (control && !pass) {
++                if (input[0] != 0x7e) goto done;
++            } else if (!control && pass && MemCmp(input, output, (Int32)size)) goto done;
++        }
++        ticks[pass] = TimGetTicks() - start;
++    }
++    ok = true;
++done:
++    if (input) MemPtrFree(input);
++    if (output) MemPtrFree(output);
++    return ok;
++}
+ 
+ /* Only the 0.1.3 public ABI is used. Time the complete SessionOpen path,
+  * including lazy engine loading, context/trust setup and key generation.
+@@ -147,6 +204,12 @@
+             (Int32)(TimGetTicks()-deadline)<0);
+     if(error || result.status != palmTlsStatusOk || result.transferred != 3 ||
+         MemCmp(buffer,"OK\n",3)) goto close;
++    {
++        UInt32 ticks[2];
++        if (!StreamPayload(tls, &io, deadline, ticks)) goto close;
++        StrPrintF(row, "# stream,%s,%u,%lu,%lu\n", name, sample, ticks[0], ticks[1]);
++        if (!Emit(db, row)) goto close;
++    }
+     StrPrintF(row,"%s,%u,%lu,%lu,%lu,%lu,%u\n",name,sample,
+         (UInt32)SysTicksPerSecond(),elapsed,load,opened.handshakeTicks,opened.sessionReused);
+     ok = Emit(db,row);
+--- a/library/bench/handshake-server.py
++++ b/library/bench/handshake-server.py
+@@ -138,6 +138,23 @@
+                     request=connection.recv(256)
+                     row['request']=request.decode('ascii',errors='replace')
+                     if request: connection.sendall(b'OK\n')
++                    if request==b'release-probe\n':
++                        payload = bytearray((i ^ (i >> 8)) & 255 for i in range(16384))
++                        for block in range(16):
++                            payload[0] = block
++                            received = bytearray()
++                            while len(received) < len(payload):
++                                chunk = connection.recv(len(payload)-len(received))
++                                if not chunk: raise OSError('incomplete upload')
++                                received.extend(chunk)
++                            if received != payload: raise OSError('upload differs')
++                        connection.sendall(b'~')
++                        if connection.recv(1) != b'U': raise OSError('missing download request')
++                        response = bytearray(b ^ 0xa5 for b in payload)
++                        for block in range(16):
++                            response[0] = block ^ 0xa5
++                            connection.sendall(response)
++                        row.update(stream_bytes=16*len(response))
+             except (OSError,ssl.SSLError) as error: row['error']=str(error)
+             with lock:
+                 with (directory/'connections.jsonl').open('a') as output:

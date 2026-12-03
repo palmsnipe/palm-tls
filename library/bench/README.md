@@ -504,15 +504,25 @@ every batch. A failed case stops the suite and cannot produce a complete report.
 | P-256 map | Precomputed nontrivial Jacobian point; inversion plus affine conversion only. |
 | P-256 mul2add | Two dense public scalars and different points, including a width-5 carry; known affine answer. |
 | SHA-256 1/8 blocks | Pre-marshalled compression input, one call per operation; `abc` and 512 zero bytes checked with final padding. |
-| AES-GCM encrypt/decrypt | 16/512/4096/16384-byte records, 13-byte AAD, zero key and nonce; START, 512-byte UPDATE chunks, FINAL and input/output copies included. |
+| AES-128-GCM encrypt/decrypt | 16/512/4096/16384-byte records with 13 bytes of AAD and a zero key and nonce. One native call includes key expansion, GHASH setup and tag generation or authentication. |
 
-AES-GCM rebuilds the key schedule and GHASH table once per record, matching
-the production bridge. Its full tag and final output chunk checksum are checked
-against Node's independent OpenSSL implementation. Each direction deliberately
-uses all-zero input; decrypt therefore returns the CTR keystream and its tag
-is checked against an independent encryption of that keystream. These are
-synthetic benchmark vectors, not keys/nonces for real traffic. Tag comparison
-and the entire wolfSSL/PalmTLS bridge are outside this primitive measurement.
+The AES-GCM timer includes setting the record pointers, copying the raw key
+and nonce, and passing or retrieving the 16-byte tag. Both directions process
+zero input into a separate output buffer. Node's OpenSSL supplies the expected
+ciphertext tag for sealing and a valid tag for opening zero ciphertext. Each
+batch checks every output byte against the independent CTR keystream and
+checks the complete returned encryption tag. The Palm CSV records the input,
+output and AAD address alignment as `record_address_mod4`. The three buffers
+have the same alignment. In a TLS 1.3 connection, wolfSSL encrypts and decrypts
+in place and uses the five-byte record header as AAD. Its encryption buffer
+starts immediately after that header, so its alignment also depends on the
+start of the record.
+
+Historical `gcm_encrypt_*` and `gcm_decrypt_*` samples use the same vectors
+and sizes. Their timers include START, 512-byte UPDATE calls with input and
+output copies, and FINAL. Their decrypt check compared the computed tag
+after timing. Current decrypt samples authenticate the supplied tag inside
+the timed native call. Both versions time the primitive through PceNativeCall.
 SHA-256 throughput counts bytes compressed, including the padded block in the
 one-block case, not application payload throughput.
 

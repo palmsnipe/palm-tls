@@ -184,6 +184,7 @@ UInt32 PilotMain(UInt16 command, void *parameters, UInt16 flags)
     DmOpenRef database = 0;
     UInt32 processor = 0;
     UInt16 i;
+    Char alignment[32];
     int success = 0;
     EventType event;
     (void)parameters; (void)flags;
@@ -207,6 +208,10 @@ UInt32 PilotMain(UInt16 command, void *parameters, UInt16 flags)
     database = OpenResults();
     if (!context->entry || !database) { Show("Resource or DB error"); goto done; }
     if (!Emit(database, BENCH_CSV_HEADER)) goto done;
+    /* Output and AAD are whole-record strides from the input. */
+    StrPrintF(alignment, "# record_address_mod4,%u\n",
+              (UInt16)((UInt32)context->record & 3U));
+    if (!Emit(database, alignment)) goto done;
     for (i = 0; i < BenchCaseCount; i++) {
         Show(BenchCases[i].name);
         if (!BenchRun(context, &BenchCases[i], SysTicksPerSecond(),

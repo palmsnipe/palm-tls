@@ -51,7 +51,8 @@ class Arm:
                  'pxa255': regs.UC_CPU_ARM_PXA255,
                  'pxa270': regs.UC_CPU_ARM_PXA270}[cpu]
         self.machine.ctl_set_cpu_model(model)
-        for address, length in [(self.CODE, 0x10000), (self.DATA, 0x10000),
+        # Reserve space for independent 64 KiB record, output and AAD buffers.
+        for address, length in [(self.CODE, 0x10000), (self.DATA, 0x40000),
                                 (self.STACK, 0x10000), (self.STOP, 0x1000)]:
             self.machine.mem_map(address, length)
         # Verify that the selected model really distinguishes the old ISA:
@@ -242,6 +243,142 @@ def aes(backend, rng):
             if len(vector['aad']) == 13 * 2 and len(vector['plaintext']) == 513 * 2:
                 aes_record(backend, vector, decrypt, skew, 128, relocate=True)
                 count += 1
+    return count
+
+
+def aes_whole_request(vector, base, decrypt, tag_size, src_skew, dst_skew, aad_skew, layout):
+    key, nonce, aad = (bytes.fromhex(vector[k]) for k in ('key', 'nonce', 'aad'))
+    source = bytes.fromhex(vector['ciphertext' if decrypt else 'plaintext'])
+    src = 16 + src_skew
+    if layout == 'disjoint':
+        dst = ((src + len(source) + 11) & ~3) + dst_skew
+    elif layout == 'in-place':
+        dst = src
+    elif layout == 'overlap-left':
+        dst = src - 3
+    elif layout == 'overlap-right':
+        dst = src + 3
+    else:
+        raise ValueError(layout)
+    header = ((max(src, dst) + len(source) + 11) & ~3) + aad_skew
+    # Keep sentinels around every external span, including aliases.
+    memory = bytearray([0xa5]) * (header + len(aad) + 16)
+    memory[src:src + len(source)] = source
+    memory[header:header + len(aad)] = aad
+
+    data = bytearray([0xa5]) * REQUEST_SIZE
+    data[:4] = bytes((1, len(key), tag_size, 17))
+    data[LEFT] = decrypt
+    data[LEFT + 4:LEFT + 4 + len(key)] = key
+    data[LEFT + 36:LEFT + 48] = nonce
+    fields = (base + src if source else 0, base + dst if source else 0, len(source),
+              base + header if aad else 0, len(aad))
+    data[LEFT + 48:LEFT + 68] = b''.join(value.to_bytes(4, 'big') for value in fields)
+    if decrypt:
+        data[LEFT + 68:LEFT + 68 + tag_size] = bytes.fromhex(vector['tag'])[:tag_size]
+    return data, memory, dst
+
+
+def aes_whole_invoke(backend, data, skew, memory):
+    if isinstance(backend, Arm):
+        base = backend.DATA + 0x2000
+        backend.machine.mem_write(base, bytes(memory))
+        result = backend.invoke(data, skew)
+        memory[:] = backend.machine.mem_read(base, len(memory))
+        return result
+    # Host pointer fields are byte offsets into this temporary backing buffer.
+    storage = (ctypes.c_ubyte * len(memory)).from_buffer(memory)
+    host_base = ctypes.c_void_p.in_dll(backend.library, 'PalmTlsArmletHostMemory')
+    previous = host_base.value
+    try:
+        host_base.value = ctypes.addressof(storage)
+        return backend.invoke(data, skew)
+    finally:
+        host_base.value = previous
+
+
+def aes_whole(backend, rng):
+    sizes = [(0, 0), (0, 13), (1, 0), (15, 1), (16, 16), (17, 17), (31, 13),
+             (511, 516), (512, 13), (513, 517), (4096, 13), (16385, 13),
+             (65536, 13), (17, 65536)]
+    def make(n):
+        return bytes(rng.getrandbits(8) for _ in range(n)).hex()
+
+    inputs = []
+    for size, aad_size in sizes:
+        for key_size in (16, 32):
+            inputs.append(dict(key=make(key_size), nonce=make(12),
+                               aad=make(aad_size), plaintext=make(size)))
+    cases = json.loads(subprocess.check_output(['node', str(Path(__file__).with_name('aes_oracle.mjs'))],
+                                              input=json.dumps(inputs).encode()))
+    base = backend.DATA + 0x2000 if isinstance(backend, Arm) else 0
+    count = 0
+
+    def check(vector, decrypt, tag_size, offsets, layout, tamper=None, invalid=None):
+        nonlocal count
+        req_skew, src_skew, dst_skew, aad_skew = offsets
+        data, memory, dst = aes_whole_request(vector, base, decrypt, tag_size, src_skew,
+                                               dst_skew, aad_skew, layout)
+        expected = memory.copy()
+        if invalid:
+            start, replacement = invalid
+            data[start:start + len(replacement)] = replacement
+            status = ERROR
+        elif tamper is not None:
+            data[LEFT + 68 + tamper] ^= 1
+            status = 257  # PALM_TLS_ARMLET_AUTH_FAILED
+        else:
+            output = bytes.fromhex(vector['plaintext' if decrypt else 'ciphertext'])
+            expected[dst:dst + len(output)] = output
+            status = SUCCESS
+        context = (len(vector['key']) // 2, len(vector['plaintext']) // 2, decrypt,
+                   tag_size, offsets, layout, tamper, invalid)
+        expected_tag = data[LEFT + 68:LEFT + 84]
+        if status == SUCCESS and not decrypt:
+            expected_tag[:tag_size] = bytes.fromhex(vector['tag'])[:tag_size]
+        assert aes_whole_invoke(backend, data, req_skew, memory) == status, ('GCM record status', context)
+        assert memory == expected, ('GCM record external buffer', context)
+        assert data[LEFT + 4:LEFT + 36] == bytes(32), ('GCM record key erasure', context)
+        if status != ERROR:
+            workspace = RIGHT + (-(RIGHT + req_skew) & 3)
+            assert data[workspace:workspace + 816] == bytes(816), ('GCM record workspace erasure', context)
+        assert data[LEFT + 68:LEFT + 84] == expected_tag, ('GCM record tag field', context)
+        count += 1
+
+    for i, vector in enumerate(cases):
+        offsets = (i % 4, (i + 1) % 4, (i // 2) % 4, (i + 3) % 4)
+        for decrypt in (False, True):
+            for layout in ('disjoint', 'in-place'):
+                check(vector, decrypt, 16, offsets, layout)
+
+        if len(vector['plaintext']) // 2 == 31:
+            for tag_size in range(1, 17):
+                for layout in ('disjoint', 'in-place', 'overlap-left', 'overlap-right'):
+                    check(vector, False, tag_size, offsets, layout)
+                    check(vector, True, tag_size, offsets, layout)
+                    check(vector, True, tag_size, offsets, layout, tamper=tag_size - 1)
+                    if tag_size in (12, 16):
+                        for changed in (0, tag_size // 2):
+                            check(vector, True, tag_size, offsets, layout, tamper=changed)
+            # Vary request, input and output alignments independently.
+            for req in range(4):
+                for src in range(4):
+                    for dst in range(4):
+                        offsets = (req, src, dst, (req + src + dst) % 4)
+                        for decrypt in (False, True):
+                            check(vector, decrypt, 16, offsets, 'disjoint')
+
+    invalid_fields = [(1, bytes([k])) for k in (0, 15, 24, 33)]
+    invalid_fields += [(2, bytes([k])) for k in (0, 17)]
+    invalid_fields += [(LEFT, bytes([2])), (LEFT + 48, bytes(4)), (LEFT + 52, bytes(4)),
+                       (LEFT + 56, (65537).to_bytes(4, 'big')), (LEFT + 60, bytes(4)),
+                       (LEFT + 64, (65537).to_bytes(4, 'big'))]
+    invalid_fields += [(LEFT + offset, (0xffffffff).to_bytes(4, 'big')) for offset in (48, 52, 60)]
+    # Use at least two bytes in each span to exercise 32-bit address wrap.
+    valid = next(v for v in cases if len(v['plaintext']) >= 4 and len(v['aad']) >= 4)
+    for i, invalid in enumerate(invalid_fields):
+        for layout in ('disjoint', 'in-place'):
+            check(valid, True, 16, (i % 4, 0, 1, 2), layout, invalid=invalid)
     return count
 
 
@@ -776,6 +913,7 @@ def main():
     rng = random.Random(0x50414c4d)
     chacha_records = chacha(backend, rng)
     records = aes(backend, rng)
+    whole_records = aes_whole(backend, random.Random(0x47434d))
     fields = field_arithmetic(backend)
     ed_fields = ed25519_field(backend, rng)
     public_cases = public_arithmetic(backend, random.Random(4096))
@@ -787,7 +925,7 @@ def main():
     signatures = ecdsa_math(backend, rng)
     if isinstance(backend, Arm): secret_scalar_traces(backend)
     print(f'Crypto oracles passed ({args.cpu if args.arm_image else "host"}): '
-          f'{chacha_records} ChaCha records, {records} AES-GCM records, {fields} raw-field chains, {inverses} inversions/maps, '
+          f'{chacha_records} ChaCha records, {records} streaming and {whole_records} whole AES-GCM cases, {fields} raw-field chains, {inverses} inversions/maps, '
           f'{multiplies} scalar products, {verifies} double-scalar cases, '
           f'{orders} order preparations, {validations} point validations, '
           f'{signatures} ECDSA valid/tampered cases, {ed_fields} Ed25519 field cases, '

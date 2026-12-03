@@ -1,11 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "bench.h"
 #ifdef PALMOS
+#define RECORD_BASE(ctx) ((unsigned long)(ctx)->record)
 #define COPY(d,s,n) MemMove((d),(s),(n))
 #define ZERO(d,n) MemSet((d),(n),0)
 #define CMP(a,b,n) MemCmp((a),(b),(n))
 #define FORMAT StrPrintF
 #else
+#include <stddef.h>
+#define RECORD_BASE(ctx) ((unsigned long)offsetof(BenchContext, record))
 #include <stdio.h>
 #include <string.h>
 #define COPY(d,s,n) memcpy((d),(s),(n))
@@ -89,6 +92,11 @@ static void PutBig32(unsigned char *p, unsigned long value)
     p[3] = (unsigned char)value;
 }
 
+static unsigned short RecordVector(unsigned short length)
+{
+    return length == 16 ? 0 : length == 512 ? 1 : length == 4096 ? 2 : 3;
+}
+
 int BenchPrepare(BenchContext *context, const BenchCase *test)
 {
     unsigned char *r = context->request;
@@ -129,32 +137,23 @@ int BenchPrepare(BenchContext *context, const BenchCase *test)
             0,1,2,3,4,5,6,7,8,9,10,11
         };
         unsigned short i;
-        unsigned long inAddr, outAddr, aadAddr;
+        unsigned long inAddr = RECORD_BASE(context);
         r[3] = PALM_TLS_ARMLET_COMMAND_CHACHA_POLY;
         left[0] = 0;
         for (i = 0; i < 64; i++) context->chachaState[i] = state[i];
         for (i = 0; i < 16; i++)
             PutBig32(left + 4 + i * 4, Little32(state + i * 4));
-#ifdef PALMOS
-        inAddr = (unsigned long)context->record;
-        outAddr = (unsigned long)(context->record + 16384);
-        aadAddr = (unsigned long)(context->record + 32768);
-#else
-        inAddr = 0;
-        outAddr = 16384;
-        aadAddr = 32768;
-#endif
         PutBig32(left + PALM_TLS_ARMLET_CHACHA_INPUT_OFFSET, inAddr);
-        PutBig32(left + PALM_TLS_ARMLET_CHACHA_OUTPUT_OFFSET, outAddr);
+        PutBig32(left + PALM_TLS_ARMLET_CHACHA_OUTPUT_OFFSET, inAddr + BENCH_RECORD_BYTES);
         PutBig32(left + PALM_TLS_ARMLET_CHACHA_LENGTH_OFFSET, test->size);
-        PutBig32(left + PALM_TLS_ARMLET_CHACHA_AAD_OFFSET, aadAddr);
+        PutBig32(left + PALM_TLS_ARMLET_CHACHA_AAD_OFFSET, inAddr + 2 * BENCH_RECORD_BYTES);
         PutBig32(left + PALM_TLS_ARMLET_CHACHA_AAD_LENGTH_OFFSET, 13);
         for (i = 0; i < 16; i++) left[PALM_TLS_ARMLET_CHACHA_TAG_OFFSET + i] = 0;
         ZERO(context->record, sizeof(context->record));
         break;
     }
     case encrypt: case decrypt:
-        r[3] = PALM_TLS_ARMLET_COMMAND_AES_GCM;
+        ZERO(context->record, sizeof(context->record));
         break;
     case verify:
         r[3] = PALM_TLS_ARMLET_COMMAND_P256_MUL2ADD;
@@ -188,9 +187,6 @@ int BenchOperation(BenchContext *context, const BenchCase *test)
 {
     unsigned char *r = context->request;
     unsigned char *left = r + PALM_TLS_ARMLET_LEFT_OFFSET;
-    unsigned char *right = r + PALM_TLS_ARMLET_RIGHT_OFFSET;
-    unsigned char *output = r + PALM_TLS_ARMLET_OUTPUT_OFFSET;
-    unsigned short offset, chunk;
     if (test->kind == chacha) {
         unsigned short i;
         /* The ARMlet clears the state copy after each call. */
@@ -201,28 +197,26 @@ int BenchOperation(BenchContext *context, const BenchCase *test)
     if (test->kind != encrypt && test->kind != decrypt)
         return context->invoke(context) == (test->kind == multiply ?
             (BenchWord)test->size * 2 : PALM_TLS_ARMLET_SUCCESS);
-    /* Match the bridge's per-record key expansion, 13-byte AAD, 512-byte
-     * input/output copies, and START + UPDATE(s) + FINAL call schedule. */
-    ZERO(left, 20);
-    ZERO(right, 25);
-    left[0] = PALM_TLS_ARMLET_AES_GCM_START;
-    left[2] = 13;
-    left[3] = test->kind == decrypt;
+    static const unsigned char key[16] = {0}, nonce[12] = {0};
+    unsigned long input = RECORD_BASE(context);
+    r[1] = sizeof(key);
+    r[2] = 16;
+    r[3] = PALM_TLS_ARMLET_COMMAND_AES_GCM_RECORD;
+    left[PALM_TLS_ARMLET_GCM_RECORD_DECRYPT] = test->kind == decrypt;
+    COPY(left + PALM_TLS_ARMLET_GCM_RECORD_KEY, key, sizeof(key));
+    COPY(left + PALM_TLS_ARMLET_GCM_RECORD_NONCE, nonce, sizeof(nonce));
+    PutBig32(left + PALM_TLS_ARMLET_GCM_RECORD_INPUT, input);
+    PutBig32(left + PALM_TLS_ARMLET_GCM_RECORD_OUTPUT, input + BENCH_RECORD_BYTES);
+    PutBig32(left + PALM_TLS_ARMLET_GCM_RECORD_LENGTH, test->size);
+    PutBig32(left + PALM_TLS_ARMLET_GCM_RECORD_AAD, input + 2 * BENCH_RECORD_BYTES);
+    PutBig32(left + PALM_TLS_ARMLET_GCM_RECORD_AAD_LENGTH, 13);
+    if (test->kind == decrypt)
+        COPY(left + PALM_TLS_ARMLET_GCM_RECORD_TAG,
+             kGcmVectors[RecordVector(test->size)].decrypt, 16);
     if (context->invoke(context) != PALM_TLS_ARMLET_SUCCESS) return 0;
-    for (offset = 0; offset < test->size; offset += chunk) {
-        chunk = test->size - offset;
-        if (chunk > PALM_TLS_ARMLET_AES_GCM_CHUNK)
-            chunk = PALM_TLS_ARMLET_AES_GCM_CHUNK;
-        left[0] = PALM_TLS_ARMLET_AES_GCM_UPDATE;
-        left[1] = (unsigned char)(chunk >> 8);
-        left[2] = (unsigned char)chunk;
-        COPY(right, context->zero, chunk);
-        if (context->invoke(context) != PALM_TLS_ARMLET_SUCCESS) return 0;
-        COPY(context->tail, output, chunk);
-    }
-    left[0] = PALM_TLS_ARMLET_AES_GCM_FINAL;
-    left[1] = left[2] = 0;
-    return context->invoke(context) == PALM_TLS_ARMLET_SUCCESS;
+    if (test->kind == encrypt)
+        COPY(context->gcmTag, left + PALM_TLS_ARMLET_GCM_RECORD_TAG, 16);
+    return 1;
 }
 
 int BenchVerify(BenchContext *context, const BenchCase *test)
@@ -245,11 +239,10 @@ int BenchVerify(BenchContext *context, const BenchCase *test)
         return 1;
     }
     if (test->kind == chacha) {
-        unsigned short vector = test->size == 16 ? 0 : test->size == 512 ? 1 :
-                                test->size == 4096 ? 2 : 3;
+        unsigned short vector = RecordVector(test->size);
         unsigned short length = test->size < 512 ? test->size : 512;
         BenchWord checksum = 2166136261UL;
-        const unsigned char *tail = context->record + 16384 +
+        const unsigned char *tail = context->record + BENCH_RECORD_BYTES +
             test->size - length;
         for (i = 0; i < length; i++)
             checksum = (checksum ^ tail[i]) * 16777619UL;
@@ -259,15 +252,10 @@ int BenchVerify(BenchContext *context, const BenchCase *test)
                 kChaChaVectors[vector].tag, 16) == 0;
     }
     if (test->kind == encrypt || test->kind == decrypt) {
-        unsigned short vector = test->size == 16 ? 0 : test->size == 512 ? 1 :
-                                test->size == 4096 ? 2 : 3;
-        unsigned short length = test->size < 512 ? test->size : 512;
-        BenchWord checksum = 2166136261UL;
-        for (i = 0; i < length; i++)
-            checksum = (checksum ^ context->tail[i]) * 16777619UL;
-        return checksum == kGcmVectors[vector].tail && CMP(output,
-            test->kind == encrypt ? kGcmVectors[vector].encrypt :
-                                   kGcmVectors[vector].decrypt, 16) == 0;
+        if (CMP(context->record + BENCH_RECORD_BYTES, kGcmKeystream, test->size) != 0)
+            return 0;
+        return test->kind == decrypt ||
+            CMP(context->gcmTag, kGcmVectors[RecordVector(test->size)].encrypt, 16) == 0;
     }
     if (test->kind == sha) {
         if (test->size == 8) {

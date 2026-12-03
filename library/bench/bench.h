@@ -15,6 +15,7 @@ typedef uint32_t BenchWord;
 #define BENCH_SAMPLES 5
 #define BENCH_VERSION 1
 #define BENCH_FIELD_ITERATIONS 128
+#define BENCH_RECORD_BYTES 16384UL
 #define BENCH_CSV_HEADER "case,sample,iterations,elapsed,frequency,bytes_per_op\n"
 
 typedef struct BenchCase {
@@ -27,11 +28,9 @@ typedef struct BenchCase {
 typedef struct BenchContext {
     unsigned char request[PALM_TLS_ARMLET_HEADER_SIZE +
                           PALM_TLS_ARMLET_DIGIT_BYTES * 3];
-    unsigned char tail[PALM_TLS_ARMLET_AES_GCM_CHUNK];
-    unsigned char zero[PALM_TLS_ARMLET_AES_GCM_CHUNK];
-    /* ChaCha records are sealed in one native call. Input, output and AAD
-     * share one buffer so host offsets and Palm pointers use the same layout. */
-    unsigned char record[16384UL * 2UL + 16UL];
+    /* Input, output and AAD occupy separate regions for both AEAD suites. */
+    unsigned char record[BENCH_RECORD_BYTES * 2UL + 16UL];
+    unsigned char gcmTag[16];
     unsigned char chachaState[64];
     BenchWord (*invoke)(struct BenchContext *);
     BenchWord (*clock)(void);
