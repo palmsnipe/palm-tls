@@ -14,7 +14,7 @@ protection execute in a native ARMlet through the SDK's `PceNativeCall` trap.
 2. The selected TLS engine locks the `armc:1` resource and allocates one reusable
    request buffer.
 3. wolfSSL's TFM `fp_mul`/`fp_sqr`, P-256 scalar multiplication/validation/order preparation, SHA-256
-   compression, and AES-128-GCM hooks marshal operands through that buffer.
+   compression, and AES-128/256-GCM hooks marshal operands through that buffer.
 4. The ARMlet performs carry-safe bignum multiplication (packing 16-bit TFM
    digits into 32-bit words), SHA-256's 64-round compression function, P-256
    Montgomery/Jacobian scalar multiplication and Jacobian-to-affine mapping,
@@ -181,22 +181,26 @@ SHA-256 compression also runs natively, batching as many as eight consecutive
 message schedule uses constant indices and no round-16 branch; the emulator
 measures about 39% fewer compression instructions for eight blocks. Short
 transcript hashes still use a single block, while certificate and
-record-sized inputs avoid most architecture-crossing overhead. AES-128-GCM keeps its counter, expanded AES-128 key, and a 4-bit GHASH
-table across bounded 512-byte native calls. Key expansion and table construction
-therefore happen once per record instead of once per chunk. AES rounds operate on four 32-bit columns. They use the byte S-box for
-SubBytes and compute MixColumns with word shifts and XORs. The expanded key schedule is stored as native
-32-bit words, so aligned requests read one word per round-key column instead
-of four bytes. Record updates take a word-wide fast path for
-whole blocks when the caller's buffers are 4-byte aligned, and keep the
-byte-wise path for partial blocks and unaligned pointers. The persistent GHASH
-table is built from aligned 32-bit
-words with masked power selection, and each native call decodes it into local
-words. GHASH uses fixed shifts and XORs for reduction and runs a fully
-unrolled 32-nibble block loop. The state still fits in the existing
-528-byte request operand, supports TLS records of any size, and does not allocate
-a large exchange buffer. Protocol control, certificate parsing, memory
-management, and NetLib callbacks still run through PACE. Unsupported AES key or
-nonce shapes automatically retain wolfSSL's unchanged 68K implementation.
+record-sized inputs avoid most architecture-crossing overhead.
+
+AES-128-GCM and AES-256-GCM expand the key directly into an aligned part
+of the 528-byte request operand at the start of each record. Even a
+byte-aligned request uses word loads for the round keys. AES uses its byte
+S-box for SubBytes and combines rotations, shifts and XORs for MixColumns.
+Whole aligned data blocks use word-wide reads and writes. Partial blocks
+and unaligned data use byte accesses.
+
+GHASH processes one byte per step with two 16-entry tables and fixed
+shifts and XORs for reduction. The high-nibble table, counter, lengths and
+expanded key persist across 512-byte updates. Between calls, the table's
+zero row holds the GHASH accumulator. Each call restores the zero row,
+derives the low-nibble table on the native stack and clears that temporary
+table on return. A 16 KiB record uses one START, 32 UPDATE calls and one
+FINAL. [AES-GCM measurements on PXA255 and PXA270](bench/baselines/2026-12-03-arm-aes-gcm)
+
+Protocol control, certificate parsing, memory management and NetLib
+callbacks run through PACE. Unsupported AES key sizes or nonce lengths use
+wolfSSL's 68K implementation.
 
 P-256 field inversion uses a fixed addition chain with 255 squarings and
 12 multiplications, replacing 256 squarings and 128 multiplications. Its

@@ -1,5 +1,15 @@
 # PalmTLS performance review
 
+## XScale AES-GCM record throughput
+
+On the PXA255 and PXA270 models, processing one byte per GHASH reduction
+and expanding the key into aligned request storage cut native instruction
+counts for 16 KiB records by 13.3% with AES-128 and 11.9% with AES-256.
+At a one-byte request offset the reductions were 24.2% and 25.0%.
+The ARMlet saves 3,792 bytes and retains its 592-byte peak native stack
+reservation. TLS 1.3 handshake medians held steady on the Tungsten E2
+and Palm TX emulators. [Record timings, application transfers and stack measurements](bench/baselines/2026-12-03-arm-aes-gcm)
+
 ## XScale ChaCha20 record throughput
 
 The interleaved ARMv4T ChaCha20 rounds cut 16 KiB aligned record sealing

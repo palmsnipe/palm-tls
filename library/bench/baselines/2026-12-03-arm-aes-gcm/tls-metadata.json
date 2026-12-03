@@ -1,0 +1,51 @@
+{
+  "benchmark": "CloudpilotEmu cp-uarm local OpenSSL application I/O",
+  "baseline_commit": "7d13891283373ca39d0ccd47fbc21bfb779457cc",
+  "samples_per_board_build_suite": {
+    "small_tls13_open": {
+      "cold_full": 5,
+      "warm_full": 5,
+      "resumed": 5
+    },
+    "application_data_round_trip": 15
+  },
+  "clock_hz": 100,
+  "mips": 100,
+  "boards": {
+    "e2": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+    "tx": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374"
+  },
+  "builds": {
+    "baseline": {
+      "prc_sha256": "b52cd55da54e9810e81970d7b9c445a1a50832df73da061855df0ab9fd595b6a",
+      "armc_sha256": "3f3417dab764563f9567982680a7769eaee81e7bcccd883d6df72a4c181c65bc",
+      "armc_bytes": 60908
+    },
+    "candidate": {
+      "prc_sha256": "356e06a78b8158138405a438357d791c4e837de4ab875a2a5b07594d2f75ab1b",
+      "armc_sha256": "4e7c3e749f73f4d8e073bc682d6606ef4d123db9b1e4a436e4a82ef581c9d5c2",
+      "armc_bytes": 57116
+    }
+  },
+  "fixture": {
+    "trust_anchor_count": 8,
+    "trust_bytes": 4560,
+    "trust_sha256": "8cbf846c6f56a1c84bfe1bdfa6ed449e1102a608a4722a5ea7bfd2005ce8381a",
+    "leaf_sha256": "89938ee3285702303239ea68297a822f3798a0fc1346bc9aabc6718adfc0a7b4",
+    "openssl": "OpenSSL 3.5.9 29 Sep 2026",
+    "tls13_group": "p256"
+  },
+  "application_data": {
+    "bytes_each_direction": 16401,
+    "input_byte": "(i ^ (i >> 8)) & 255",
+    "response_byte": "input_byte ^ 0xa5",
+    "palm_validates_entire_response": true,
+    "server_validates_entire_request": true,
+    "timed_transfer": "from first TLS write through final TLS read, excludes generating and checking bytes; includes cooperative waits"
+  },
+  "sample_schema": "open_ms excludes TCP and post-open I/O. bulk_roundtrip_ms includes communication in both directions.",
+  "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+  "bulk_test_client_tls13_code_sha256": "c059de33583f2a833787f708c6587dc88ec831f8f7eed11183a1353ef7b4fe4f",
+  "bulk_test_client_tls12_code_sha256": "1f087e9b8d9bc59cac4794c9db0c47a62d5420a3b57f488ab47db023dc4103db",
+  "bulk_test_server_sha256": "3a838e155950d689d675e38f5fa6397acd3cac49e5258fe34588d30046fd6242"
+}

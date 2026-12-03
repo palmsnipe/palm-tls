@@ -177,6 +177,50 @@ def hmac_sha256(backend, rng):
     return count
 
 
+def aes_record(backend, vector, decrypt, skew, chunk, relocate=False):
+    key, nonce, aad = (bytes.fromhex(vector[k]) for k in ('key', 'nonce', 'aad'))
+    source = bytes.fromhex(vector['ciphertext' if decrypt else 'plaintext'])
+    case = (len(key), len(aad), len(source), skew, decrypt, relocate)
+    data = bytearray([0xa5]) * REQUEST_SIZE
+    data[:4] = bytes([1, len(key), 0, 3])
+    if relocate and len(key) == 16:
+        data[1] = 0  # The original ABI spells AES-128 with a zero key length.
+    data[LEFT:LEFT + 4] = bytes([0, len(aad) >> 8, len(aad) & 255, decrypt])
+    data[LEFT + 4:LEFT + 4 + len(key)] = key
+    data[RIGHT:RIGHT + len(nonce + aad)] = nonce + aad
+    assert backend.invoke(data, skew) == SUCCESS, ('GCM start', case)
+
+    if relocate:
+        # Reject malformed commands before moving the initialized opaque state
+        # to its new alignment. Every byte in the caller's request must survive.
+        for key_size, command, length in ((24, 0, 0), (32, 0, 517), (32, 1, 513), (32, 3, 0)):
+            bad = data.copy()
+            bad[1] = key_size
+            bad[LEFT:LEFT + 3] = bytes([command, length >> 8, length & 255])
+            original = bytes(bad)
+            assert backend.invoke(bad, (skew + 1) % 4) == ERROR, ('GCM rejection', case, command)
+            assert bad == original, ('GCM rejected request changed', case, command)
+
+    output = bytearray()
+    # Non-final updates end at a block boundary, as in the production bridge.
+    for offset in range(0, len(source), chunk):
+        part = source[offset:offset + chunk]
+        data[LEFT:LEFT + 3] = bytes([1, len(part) >> 8, len(part) & 255])
+        data[RIGHT:RIGHT + len(part)] = part
+        if relocate:
+            skew = (skew + 1) % 4
+        assert backend.invoke(data, skew) == SUCCESS, ('GCM update', case, offset)
+        output.extend(data[OUTPUT:OUTPUT + len(part)])
+    assert output.hex() == vector['plaintext' if decrypt else 'ciphertext'], ('GCM output', case)
+    data[LEFT:LEFT + 3] = bytes([2, 0, 0])
+    for _ in range(2 if relocate else 1):
+        if relocate:
+            skew = (skew + 1) % 4
+        data[OUTPUT:OUTPUT + 16] = bytes(16)
+        assert backend.invoke(data, skew) == SUCCESS, ('GCM final', case)
+        assert data[OUTPUT:OUTPUT + 16].hex() == vector['tag'], ('GCM tag', case)
+
+
 def aes(backend, rng):
     vectors = []
     # Cross block, chunk and AAD boundaries, including empty records and the
@@ -188,34 +232,17 @@ def aes(backend, rng):
                 vectors.append(dict(key=make(key_size), nonce=make(12), aad=make(aad_size), plaintext=make(size)))
     expected = json.loads(subprocess.check_output(['node', str(Path(__file__).with_name('aes_oracle.mjs'))],
                                                  input=json.dumps(vectors).encode()))
+    count = 0
     for index, vector in enumerate(expected):
         for decrypt in (False, True):
-            data = bytearray([0xa5]) * REQUEST_SIZE
-            data[0], data[3] = 1, 3
-            aad = bytes.fromhex(vector['aad'])
-            key = bytes.fromhex(vector['key'])
-            data[1] = len(key)
-            data[LEFT:LEFT + 4] = bytes([0, len(aad) >> 8, len(aad) & 255, decrypt])
-            data[LEFT + 4:LEFT + 4 + len(key)] = key
-            nonce = bytes.fromhex(vector['nonce'])
-            data[RIGHT:RIGHT + len(nonce + aad)] = nonce + aad
-            skew = index % 4
-            assert backend.invoke(data, skew) == SUCCESS, ('GCM start', index)
-            source = bytes.fromhex(vector['ciphertext' if decrypt else 'plaintext'])
-            output = bytearray()
-            # Non-final updates must end at a block boundary, as in the bridge.
+            skew = (index // 2) % 4
             chunk = (16, 32, 128, 512)[index // 2 % 4]
-            for offset in range(0, len(source), chunk):
-                part = source[offset:offset + chunk]
-                data[LEFT:LEFT + 3] = bytes([1, len(part) >> 8, len(part) & 255])
-                data[RIGHT:RIGHT + len(part)] = part
-                assert backend.invoke(data, skew) == SUCCESS, ('GCM update', index)
-                output.extend(data[OUTPUT:OUTPUT + len(part)])
-            data[LEFT:LEFT + 3] = b'\x02\0\0'
-            assert backend.invoke(data, skew) == SUCCESS, ('GCM final', index)
-            assert output.hex() == vector['plaintext' if decrypt else 'ciphertext'], ('GCM output', index)
-            assert data[OUTPUT:OUTPUT + 16].hex() == vector['tag'], ('GCM tag', index)
-    return len(expected) * 2
+            aes_record(backend, vector, decrypt, skew, chunk)
+            count += 1
+            if len(vector['aad']) == 13 * 2 and len(vector['plaintext']) == 513 * 2:
+                aes_record(backend, vector, decrypt, skew, 128, relocate=True)
+                count += 1
+    return count
 
 
 def field_request(operation, a, b, count=1):

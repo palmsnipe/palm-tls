@@ -1,7 +1,7 @@
 /* Palm OS 5 ARMlet for 16-bit bignum multiplication, SHA-2 compression,
  * AES-GCM, ChaCha20-Poly1305, and complete P-256 scalar multiplication.
- * Palm memory is big-endian while native ARM is little-endian, so request
- * fields are always accessed byte-by-byte. */
+ * Shared numeric fields use Palm byte order. ARM-private record state can
+ * use aligned native words inside the request. */
 
 #include "armlet_abi.h"
 
@@ -91,23 +91,6 @@ static __inline__ void WriteBigEndian32(volatile u8 *bytesP, u32 value)
     bytesP[1] = (u8)(value >> 16);
     bytesP[2] = (u8)(value >> 8);
     bytesP[3] = (u8)value;
-}
-
-/* ARM is little-endian, so native-order words avoid a byte swap. The key
- * schedule keeps values this way and is read a word at a time when the
- * caller's request buffer is 4-byte aligned. */
-static __inline__ u32 ReadLittle32(const volatile u8 *bytesP)
-{
-    return (u32)bytesP[0] | ((u32)bytesP[1] << 8) |
-           ((u32)bytesP[2] << 16) | ((u32)bytesP[3] << 24);
-}
-
-static __inline__ void WriteLittle32(volatile u8 *bytesP, u32 value)
-{
-    bytesP[0] = (u8)value;
-    bytesP[1] = (u8)(value >> 8);
-    bytesP[2] = (u8)(value >> 16);
-    bytesP[3] = (u8)(value >> 24);
 }
 
 /* Use 32-bit limbs for ARM's long multiply while keeping packed 16-bit
@@ -553,12 +536,12 @@ static u32 Sha512Transform(const volatile u8 *stateP, const volatile u8 *blockP,
 #undef SHA512_EIGHT_ROUNDS
 #undef SHA512_ROUND
 
+typedef u32 __attribute__((may_alias)) AliasU32;
 
-static void AesExpand(const volatile u8 *keyP, volatile u8 *roundKeyP,
+static void AesExpand(const volatile u8 *keyP, AliasU32 *words,
                       u32 keyLength, u32 rounds)
 {
     static const u8 rcon[10] = {1,2,4,8,16,32,64,128,27,54};
-    u32 words[60];
     u32 keyWords = keyLength / 4U;
     u32 totalWords = 4U * (rounds + 1U);
     u32 index, position = 0, roundConstant = 0;
@@ -575,15 +558,10 @@ static void AesExpand(const volatile u8 *keyP, volatile u8 *roundKeyP,
         words[index] = words[index - keyWords] ^ temp;
         if (++position == keyWords) position = 0;
     }
-    for (index = 0; index < totalWords; index++)
-        WriteLittle32(roundKeyP + index * 4U, words[index]);
-    ClearSecret(words, sizeof(words));
 }
 
 /* Aligned record data is read and written a word at a time. On the host
  * test, addresses are offsets into a buffer the test provides. */
-typedef u32 __attribute__((may_alias)) AliasU32;
-
 #ifdef PALM_ARMLET_HOST_TEST
 u8 *PalmTlsArmletHostMemory;
 #define ARMLET_POINTER(address) (PalmTlsArmletHostMemory + (address))
@@ -609,9 +587,9 @@ static __inline__ u32 AesMixColumn(u32 word)
     u32 next = RotateRight(word, 24);
     u32 pair = word ^ next;
     u32 highBits = (pair >> 7) & 0x01010101U;
-    u32 doubled = ((pair & 0x7f7f7f7fU) << 1) ^ highBits ^
-        (highBits << 1) ^ (highBits << 3) ^ (highBits << 4);
-    return next ^ RotateRight(word, 16) ^ RotateRight(word, 8) ^ doubled;
+    u32 reduction = highBits ^ (highBits << 1);
+    u32 doubled = ((pair & 0x7f7f7f7fU) << 1) ^ reduction ^ (reduction << 3);
+    return next ^ RotateRight(pair, 16) ^ doubled;
 }
 
 static __inline__ void AesFinalRound(u32 s0, u32 s1, u32 s2, u32 s3,
@@ -624,51 +602,22 @@ static __inline__ void AesFinalRound(u32 s0, u32 s1, u32 s2, u32 s3,
     WriteBigEndian32(outputP + 12, AesSubShiftColumn(s3, s0, s1, s2) ^ k3);
 }
 
-static void AesEncrypt(const volatile u8 *roundKeyP, const u8 *inputP,
+static void AesEncrypt(const AliasU32 *keys, const u8 *inputP,
                        u8 *outputP, u32 rounds)
 {
-    u32 s0, s1, s2, s3, round;
-    if (ARMLET_ALIGNED(roundKeyP)) {
-        /* Native-order key schedule: one word load per column. */
-        const volatile AliasU32 *rkP = (const volatile AliasU32 *)roundKeyP;
-        s0 = ReadBigEndian32(inputP) ^ rkP[0];
-        s1 = ReadBigEndian32(inputP + 4) ^ rkP[1];
-        s2 = ReadBigEndian32(inputP + 8) ^ rkP[2];
-        s3 = ReadBigEndian32(inputP + 12) ^ rkP[3];
-        for (round = 1; round < rounds; round++) {
-            const volatile AliasU32 *rk = rkP + round * 4U;
-            u32 t0 = AesMixColumn(AesSubShiftColumn(s0, s1, s2, s3)) ^ rk[0];
-            u32 t1 = AesMixColumn(AesSubShiftColumn(s1, s2, s3, s0)) ^ rk[1];
-            u32 t2 = AesMixColumn(AesSubShiftColumn(s2, s3, s0, s1)) ^ rk[2];
-            u32 t3 = AesMixColumn(AesSubShiftColumn(s3, s0, s1, s2)) ^ rk[3];
-            s0 = t0; s1 = t1; s2 = t2; s3 = t3;
-        }
-        {
-            const volatile AliasU32 *rk = rkP + rounds * 4U;
-            AesFinalRound(s0, s1, s2, s3, rk[0], rk[1], rk[2], rk[3],
-                          outputP);
-        }
-    } else {
-        /* Byte-addressed request: keep the original byte-wise reads. */
-        s0 = ReadBigEndian32(inputP) ^ ReadLittle32(roundKeyP);
-        s1 = ReadBigEndian32(inputP + 4) ^ ReadLittle32(roundKeyP + 4);
-        s2 = ReadBigEndian32(inputP + 8) ^ ReadLittle32(roundKeyP + 8);
-        s3 = ReadBigEndian32(inputP + 12) ^ ReadLittle32(roundKeyP + 12);
-        for (round = 1; round < rounds; round++) {
-            const volatile u8 *rk = roundKeyP + round * 16U;
-            u32 t0 = AesMixColumn(AesSubShiftColumn(s0, s1, s2, s3)) ^ ReadLittle32(rk);
-            u32 t1 = AesMixColumn(AesSubShiftColumn(s1, s2, s3, s0)) ^ ReadLittle32(rk + 4);
-            u32 t2 = AesMixColumn(AesSubShiftColumn(s2, s3, s0, s1)) ^ ReadLittle32(rk + 8);
-            u32 t3 = AesMixColumn(AesSubShiftColumn(s3, s0, s1, s2)) ^ ReadLittle32(rk + 12);
-            s0 = t0; s1 = t1; s2 = t2; s3 = t3;
-        }
-        {
-            const volatile u8 *rk = roundKeyP + rounds * 16U;
-            AesFinalRound(s0, s1, s2, s3, ReadLittle32(rk),
-                          ReadLittle32(rk + 4), ReadLittle32(rk + 8),
-                          ReadLittle32(rk + 12), outputP);
-        }
+    u32 s0 = ReadBigEndian32(inputP) ^ keys[0];
+    u32 s1 = ReadBigEndian32(inputP + 4) ^ keys[1];
+    u32 s2 = ReadBigEndian32(inputP + 8) ^ keys[2];
+    u32 s3 = ReadBigEndian32(inputP + 12) ^ keys[3];
+    for (u32 round = 1; round < rounds; round++) {
+        keys += 4;
+        u32 t0 = AesMixColumn(AesSubShiftColumn(s0, s1, s2, s3)) ^ keys[0];
+        u32 t1 = AesMixColumn(AesSubShiftColumn(s1, s2, s3, s0)) ^ keys[1];
+        u32 t2 = AesMixColumn(AesSubShiftColumn(s2, s3, s0, s1)) ^ keys[2];
+        u32 t3 = AesMixColumn(AesSubShiftColumn(s3, s0, s1, s2)) ^ keys[3];
+        s0 = t0; s1 = t1; s2 = t2; s3 = t3;
     }
+    AesFinalRound(s0, s1, s2, s3, keys[4], keys[5], keys[6], keys[7], outputP);
 }
 
 static void GhashShiftRight32(u32 *valueP)
@@ -680,105 +629,95 @@ static void GhashShiftRight32(u32 *valueP)
     valueP[0] = (valueP[0] >> 1) ^ (0xe1000000U & (0U - lsb));
 }
 
-/* Store only the first eight GHASH entries. The upper half differs by H,
- * leaving room for the AES-256 schedule in the existing request size.
- * Build the powers and table as aligned 32-bit words, selecting each power
- * with a mask instead of a per-byte branch. */
-static void GhashBuildTable(volatile u8 *tableP, const u8 *hP)
-{
-    u32 powers[4][4];
-    u32 word, power, digit;
-    for (word = 0; word < 4U; word++)
-        powers[0][word] = ReadBigEndian32(hP + word * 4U);
-    for (power = 1; power < 4U; power++) {
-        for (word = 0; word < 4U; word++)
-            powers[power][word] = powers[power - 1U][word];
-        GhashShiftRight32(powers[power]);
-    }
-    for (digit = 0; digit < 8U; digit++) {
-        u32 mask0 = 0U - ((digit >> 3) & 1U);
-        u32 mask1 = 0U - ((digit >> 2) & 1U);
-        u32 mask2 = 0U - ((digit >> 1) & 1U);
-        u32 mask3 = 0U - (digit & 1U);
-        for (word = 0; word < 4U; word++) {
-            u32 value = (powers[0][word] & mask0) ^
-                (powers[1][word] & mask1) ^
-                (powers[2][word] & mask2) ^
-                (powers[3][word] & mask3);
-            WriteBigEndian32(tableP + digit * 16U + word * 4U, value);
-        }
-    }
-}
+typedef AliasU32 GhashEntry[4];
 
-/* Decode once per native call, rather than performing sixteen volatile byte
- * loads on every nibble. Shared request storage remains byte-addressed: Palm
- * callers need not provide a word-aligned request or native-endian state. */
-static void GhashLoadTable(u32 table[16][4], const volatile u8 *bytesP, const u8 *hP)
+/* Fill one four-bit table and advance power by four reflected shifts. */
+static void GhashMakeTable(GhashEntry table[16], u32 power[4])
 {
-    u32 digit, word;
-    for (word = 0; word < 4; word++) {
-        u32 h = ReadBigEndian32(hP + word * 4U);
-        for (digit = 0; digit < 8; digit++) {
-            table[digit][word] = ReadBigEndian32(bytesP + digit * 16U + word * 4U);
-            table[digit + 8][word] = table[digit][word] ^ h;
-        }
+    for (u32 bit = 8; bit != 0; bit >>= 1) {
+        for (u32 word = 0; word < 4; word++)
+            table[bit][word] = power[word];
+        GhashShiftRight32(power);
     }
-}
-
-static void GhashBlock(u8 *xP, const u32 table[16][4],
-                       const u8 *blockP)
-{
-    u32 z0 = 0, z1 = 0, z2 = 0, z3 = 0;
-    u32 value[4];
-    int nibble;
-    u32 index;
-    for (index = 0; index < 4; index++)
-        value[index] = ReadBigEndian32(xP + index * 4U) ^
-                       ReadBigEndian32(blockP + index * 4U);
-    /* Fully unroll so every nibble uses constant shifts and no loop control. */
+    for (u32 word = 0; word < 4; word++) {
+        table[0][word] = 0;
+        table[3][word] = table[2][word] ^ table[1][word];
 #if defined(__clang__)
 #pragma clang loop unroll(full)
 #endif
-    for (nibble = 31; nibble >= 0; nibble--) {
-        u32 low = z3 & 15U;
-        u32 digit = (value[(u32)nibble >> 3] >>
-                     (28U - ((u32)nibble & 7U) * 4U)) & 15U;
-        /* Four reflected GF(2^128) shifts. Reduce the shifted-out nibble
-         * with fixed shifts and XORs. */
-        z3 = (z3 >> 4) | (z2 << 28);
-        z2 = (z2 >> 4) | (z1 << 28);
-        z1 = (z1 >> 4) | (z0 << 28);
-        z0 = (z0 >> 4) ^ (low << 28) ^ (low << 27) ^
-             (low << 26) ^ (low << 21) ^ table[digit][0];
-        z1 ^= table[digit][1];
-        z2 ^= table[digit][2];
-        z3 ^= table[digit][3];
+        for (u32 digit = 1; digit < 4; digit++)
+            table[4 + digit][word] = table[4][word] ^ table[digit][word];
+#if defined(__clang__)
+#pragma clang loop unroll(full)
+#endif
+        for (u32 digit = 1; digit < 8; digit++)
+            table[8 + digit][word] = table[8][word] ^ table[digit][word];
     }
-    WriteBigEndian32(xP, z0);
-    WriteBigEndian32(xP + 4, z1);
-    WriteBigEndian32(xP + 8, z2);
-    WriteBigEndian32(xP + 12, z3);
 }
 
-#define GCM_KEY_OFFSET 4
-#define GCM_COUNTER_OFFSET 36
-#define GCM_INITIAL_OFFSET 52
-#define GCM_H_OFFSET 68
-#define GCM_X_OFFSET 84
-#define GCM_AAD_LENGTH_OFFSET 100
-#define GCM_DATA_LENGTH_OFFSET 104
-#define GCM_ROUND_KEY_OFFSET 108
-#define GCM_ROUND_KEY_SIZE 240
-#define GCM_GHASH_TABLE_OFFSET \
-    (GCM_ROUND_KEY_OFFSET + GCM_ROUND_KEY_SIZE)
-typedef char GcmPersistentStateFits[
-    GCM_GHASH_TABLE_OFFSET + 8 * 16 <= PALM_TLS_ARMLET_DIGIT_BYTES
-        ? 1 : -1];
-
-static void Store32(volatile u8 *bytesP, u32 value)
+static void GhashBlock(u32 x[4], const GhashEntry highTable[16],
+                       const GhashEntry lowTable[16], const u8 *blockP)
 {
-    bytesP[0]=(u8)(value>>24); bytesP[1]=(u8)(value>>16);
-    bytesP[2]=(u8)(value>>8); bytesP[3]=(u8)value;
+    u32 z0 = 0, z1 = 0, z2 = 0, z3 = 0;
+    u32 i, j;
+    for (i = 4; i > 0; i--) {
+        u32 data = x[i - 1U] ^ ReadBigEndian32(blockP + (i - 1U) * 4U);
+#if defined(__clang__)
+#pragma clang loop unroll(full)
+#endif
+        for (j = 0; j < 4; j++) {
+            const u32 *high = highTable[(data >> 4) & 15U];
+            const u32 *low = lowTable[data & 15U];
+            /* Eight reflected shifts and the corresponding reduction for the
+             * outgoing low byte. The low-nibble table already includes four
+             * reflected shifts of H, so both nibbles enter in one step. */
+            u32 rem = z3 & 255U;
+            z3 = ((z3 >> 8) | (z2 << 24)) ^ low[3] ^ high[3];
+            z2 = ((z2 >> 8) | (z1 << 24)) ^ low[2] ^ high[2];
+            z1 = ((z1 >> 8) | (z0 << 24)) ^ low[1] ^ high[1];
+            z0 = (z0 >> 8) ^ (rem << 24) ^ (rem << 23) ^ (rem << 22) ^
+                 (rem << 17) ^ low[0] ^ high[0];
+            data >>= 8;
+        }
+    }
+    x[0] = z0; x[1] = z1; x[2] = z2; x[3] = z3;
+}
+
+/* START receives a raw key after the four command bytes. The same space
+ * then holds the private record state. The zero row of the high table
+ * holds the accumulator between calls and is zero during multiplication. */
+typedef struct __attribute__((may_alias)) {
+    GhashEntry high[16];
+    AliasU32 roundKeys[60];
+    u8 counter[16];
+    u32 aadLength;
+    u32 dataLength;
+} GcmState;
+
+#define GCM_STATE_OFFSET 4
+#define GCM_PAD_OFFSET (PALM_TLS_ARMLET_DIGIT_BYTES - 1)
+typedef char GcmStateFits[
+    GCM_STATE_OFFSET + 3 + sizeof(GcmState) <= GCM_PAD_OFFSET ? 1 : -1];
+
+/* Align the word tables even when the 68K request is only byte-aligned.
+ * If the caller copied the request to a different alignment between
+ * commands, move its opaque state before using the new word addresses. */
+static GcmState *GcmRequestState(volatile u8 *requestP, u32 operation)
+{
+    volatile u8 *storage = requestP + GCM_STATE_OFFSET;
+    u32 pad = (u32)(-(__UINTPTR_TYPE__)storage & 3U);
+    if (operation != PALM_TLS_ARMLET_AES_GCM_START) {
+        u32 oldPad = requestP[GCM_PAD_OFFSET] & 3U;
+        if (oldPad < pad) {
+            for (u32 i = sizeof(GcmState); i != 0; i--)
+                storage[pad + i - 1] = storage[oldPad + i - 1];
+        } else if (oldPad > pad) {
+            for (u32 i = 0; i < sizeof(GcmState); i++)
+                storage[pad + i] = storage[oldPad + i];
+        }
+    }
+    requestP[GCM_PAD_OFFSET] = (u8)pad;
+    return (GcmState *)(storage + pad);
 }
 
 static u32 Load32(const volatile u8 *bytesP)
@@ -786,7 +725,7 @@ static u32 Load32(const volatile u8 *bytesP)
     return ((u32)bytesP[0]<<24)|((u32)bytesP[1]<<16)|((u32)bytesP[2]<<8)|bytesP[3];
 }
 
-static void GcmHashBytes(u8 *xP, const u32 table[16][4],
+static void GcmHashBytes(u32 *xP, const GhashEntry high[16], const GhashEntry low[16],
                          const volatile u8 *dataP, u32 length)
 {
     u8 block[16];
@@ -794,64 +733,66 @@ static void GcmHashBytes(u8 *xP, const u32 table[16][4],
     for (offset = 0; offset < length; offset += 16) {
         u32 count = length - offset;
         if (count > 16) count = 16;
-        for (index = 0; index < 16; index++) block[index] = index < count ? dataP[offset+index] : 0;
-        GhashBlock(xP, table, block);
+        for (index = 0; index < 16; index++)
+            block[index] = index < count ? dataP[offset + index] : 0;
+        GhashBlock(xP, high, low, block);
     }
 }
 
 static u32 AesGcm(volatile u8 *stateP, const volatile u8 *inputP,
-                  volatile u8 *outputP, u32 keyLength)
+                   volatile u8 *outputP, u32 keyLength)
 {
-    volatile u8 *roundKeyP = stateP + GCM_ROUND_KEY_OFFSET;
-    volatile u8 *ghashTableP = stateP + GCM_GHASH_TABLE_OFFSET;
-    u8 counter[16], initial[16], h[16], x[16];
+    GhashEntry low[16];
     u8 block[16] __attribute__((aligned(4)));
     u8 stream[16] __attribute__((aligned(4)));
-    u32 table[16][4];
+    u32 x[4], power[4];
     u32 operation = stateP[0], length = ((u32)stateP[1] << 8) | stateP[2];
-    u32 decrypt = stateP[3], offset, index, aadLength, dataLength;
+    u32 decrypt = stateP[3], offset, index;
     if (keyLength == 0) keyLength = 16;
-    if (keyLength != 16 && keyLength != 32) return PALM_TLS_ARMLET_ERROR;
+    if ((keyLength != 16 && keyLength != 32) ||
+        operation > PALM_TLS_ARMLET_AES_GCM_FINAL ||
+        (operation == PALM_TLS_ARMLET_AES_GCM_START &&
+         length > PALM_TLS_ARMLET_DIGIT_BYTES - 12U) ||
+        (operation == PALM_TLS_ARMLET_AES_GCM_UPDATE &&
+         length > PALM_TLS_ARMLET_AES_GCM_CHUNK))
+        return PALM_TLS_ARMLET_ERROR;
     u32 rounds = keyLength == 32 ? 14 : 10;
+    GcmState *state = GcmRequestState(stateP, operation);
     if (operation == PALM_TLS_ARMLET_AES_GCM_START) {
-        if (length > PALM_TLS_ARMLET_DIGIT_BYTES - 12U) return PALM_TLS_ARMLET_ERROR;
-        AesExpand(stateP + GCM_KEY_OFFSET, roundKeyP, keyLength, rounds);
-        for (index=0; index<12; index++) counter[index]=inputP[index];
-        counter[12]=0; counter[13]=0; counter[14]=0; counter[15]=1;
-        for (index=0; index<16; index++) { block[index]=0; x[index]=0; }
-        AesEncrypt(roundKeyP, block, h, rounds);
-        GhashBuildTable(ghashTableP, h);
-        if (length != 0) {
-            GhashLoadTable(table, ghashTableP, h);
-            GcmHashBytes(x, table, inputP + 12, length);
+        /* Read the caller's key before the high-nibble table replaces it. */
+        AesExpand(stateP + 4, state->roundKeys, keyLength, rounds);
+        for (index = 0; index < 12; index++) state->counter[index] = inputP[index];
+        WriteBigEndian32(state->counter + 12, 1);
+        for (index = 0; index < 16; index++) block[index] = 0;
+        AesEncrypt(state->roundKeys, block, stream, rounds);
+        for (index = 0; index < 4; index++)
+            power[index] = ReadBigEndian32(stream + 4U * index);
+        GhashMakeTable(state->high, power);
+        for (index = 0; index < 4; index++) x[index] = 0;
+        state->aadLength = length;
+        state->dataLength = 0;
+    } else {
+        for (index = 0; index < 4; index++) {
+            x[index] = state->high[0][index];
+            state->high[0][index] = 0;
+            power[index] = state->high[1][index];
         }
-        for (index=0; index<16; index++) {
-            stateP[GCM_COUNTER_OFFSET+index]=counter[index];
-            stateP[GCM_INITIAL_OFFSET+index]=counter[index];
-            stateP[GCM_H_OFFSET+index]=h[index]; stateP[GCM_X_OFFSET+index]=x[index];
-        }
-        Store32(stateP + GCM_AAD_LENGTH_OFFSET, length);
-        Store32(stateP + GCM_DATA_LENGTH_OFFSET, 0);
-        return PALM_TLS_ARMLET_SUCCESS;
+        /* high[1] already contains H shifted through three bits. */
+        GhashShiftRight32(power);
     }
-    for (index=0; index<16; index++) {
-        counter[index]=stateP[GCM_COUNTER_OFFSET+index];
-        initial[index]=stateP[GCM_INITIAL_OFFSET+index];
-        h[index]=stateP[GCM_H_OFFSET+index]; x[index]=stateP[GCM_X_OFFSET+index];
-    }
-    aadLength=Load32(stateP+GCM_AAD_LENGTH_OFFSET);
-    dataLength=Load32(stateP+GCM_DATA_LENGTH_OFFSET);
-    GhashLoadTable(table, ghashTableP, h);
-    if (operation == PALM_TLS_ARMLET_AES_GCM_UPDATE) {
+    GhashMakeTable(low, power);
+    if (operation == PALM_TLS_ARMLET_AES_GCM_START) {
+        GcmHashBytes(x, state->high, low, inputP + 12, length);
+    } else if (operation == PALM_TLS_ARMLET_AES_GCM_UPDATE) {
         u32 aligned = ARMLET_ALIGNED(inputP) && ARMLET_ALIGNED(outputP);
-        if (length > PALM_TLS_ARMLET_AES_GCM_CHUNK) return PALM_TLS_ARMLET_ERROR;
-        for (offset=0; offset<length; offset+=16) {
-            u32 count=length-offset; if (count>16) count=16;
-            for (index=16; index>12; index--) if (++counter[index-1] != 0) break;
-            AesEncrypt(roundKeyP, counter, stream, rounds);
+        for (offset = 0; offset < length; offset += 16) {
+            u32 count = length - offset;
+            if (count > 16) count = 16;
+            for (index = 16; index > 12; index--)
+                if (++state->counter[index - 1] != 0) break;
+            AesEncrypt(state->roundKeys, state->counter, stream, rounds);
             if (count == 16U && aligned) {
-                /* Whole-block fast path: one word per keystream word, with
-                 * the ciphertext kept for GHASH. */
+                /* Retain the ciphertext for GHASH in both directions. */
                 const volatile AliasU32 *inWordsP =
                     (const volatile AliasU32 *)(inputP + offset);
                 volatile AliasU32 *outWordsP =
@@ -859,41 +800,50 @@ static u32 AesGcm(volatile u8 *stateP, const volatile u8 *inputP,
                 const AliasU32 *streamWordsP = (const AliasU32 *)stream;
                 AliasU32 *blockWordsP = (AliasU32 *)block;
                 if (decrypt) {
-                    for (index=0; index<4; index++) {
-                        u32 source=inWordsP[index];
-                        outWordsP[index]=source^streamWordsP[index];
-                        blockWordsP[index]=source;
+                    for (index = 0; index < 4; index++) {
+                        u32 source = inWordsP[index];
+                        outWordsP[index] = source ^ streamWordsP[index];
+                        blockWordsP[index] = source;
                     }
                 } else {
-                    for (index=0; index<4; index++) {
-                        u32 cipher=inWordsP[index]^streamWordsP[index];
-                        outWordsP[index]=cipher;
-                        blockWordsP[index]=cipher;
+                    for (index = 0; index < 4; index++) {
+                        u32 cipher = inWordsP[index] ^ streamWordsP[index];
+                        outWordsP[index] = cipher;
+                        blockWordsP[index] = cipher;
                     }
                 }
             } else {
-                for (index=0; index<16; index++) block[index]=0;
-                for (index=0; index<count; index++) {
-                    u8 source=inputP[offset+index];
-                    outputP[offset+index]=(u8)(source^stream[index]);
-                    block[index]=decrypt ? source : outputP[offset+index];
+                for (index = 0; index < 16; index++) block[index] = 0;
+                for (index = 0; index < count; index++) {
+                    u8 source = inputP[offset + index];
+                    outputP[offset + index] = (u8)(source ^ stream[index]);
+                    block[index] = decrypt ? source : outputP[offset + index];
                 }
             }
-            GhashBlock(x,table,block);
+            GhashBlock(x, state->high, low, block);
         }
-        dataLength += length;
-        for (index=0; index<16; index++) {
-            stateP[GCM_COUNTER_OFFSET+index]=counter[index]; stateP[GCM_X_OFFSET+index]=x[index];
-        }
-        Store32(stateP+GCM_DATA_LENGTH_OFFSET,dataLength);
-        return PALM_TLS_ARMLET_SUCCESS;
+        state->dataLength += length;
+    } else {
+        for (index = 0; index < 16; index++) block[index] = 0;
+        WriteBigEndian32(block + 4, state->aadLength << 3);
+        WriteBigEndian32(block + 8, state->dataLength >> 29);
+        WriteBigEndian32(block + 12, state->dataLength << 3);
+        /* Hash the lengths on a copy so FINAL can be repeated. */
+        u32 finalX[4];
+        for (index = 0; index < 4; index++) finalX[index] = x[index];
+        GhashBlock(finalX, state->high, low, block);
+        for (index = 0; index < 12; index++) block[index] = state->counter[index];
+        WriteBigEndian32(block + 12, 1);
+        AesEncrypt(state->roundKeys, block, stream, rounds);
+        for (index = 0; index < 4; index++)
+            WriteBigEndian32(outputP + 4U * index,
+                             finalX[index] ^ ReadBigEndian32(stream + 4U * index));
     }
-    if (operation != PALM_TLS_ARMLET_AES_GCM_FINAL) return PALM_TLS_ARMLET_ERROR;
-    for (index=0; index<16; index++) block[index]=0;
-    Store32(block+4,aadLength*8U); Store32(block+12,dataLength*8U);
-    GhashBlock(x,table,block);
-    AesEncrypt(roundKeyP, initial, stream, rounds);
-    for (index=0; index<16; index++) outputP[index]=(u8)(x[index]^stream[index]);
+    for (index = 0; index < 4; index++)
+        state->high[0][index] = x[index];
+    ClearSecret(low, sizeof(low));
+    ClearSecret(power, sizeof(power));
+    ClearSecret(stream, sizeof(stream));
     return PALM_TLS_ARMLET_SUCCESS;
 }
 

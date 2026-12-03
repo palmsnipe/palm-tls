@@ -1,0 +1,87 @@
+--- a/library/bench/release.c
++++ b/library/bench/release.c
+@@ -74,6 +74,50 @@
+     return database;
+ }
+ 
++
++/* Send 16 KiB plus 17 bytes, then check the server's transformed reply.
++ * Allocate on the heap to preserve the ordinary caller's stack. */
++static Boolean CheckRecordPayload(UInt16 tls, PalmTlsSessionIoParams *ioP,
++                                  UInt32 deadline, UInt32 *transferTicksP)
++{
++    UInt8 *allocation = MemPtrNew(16402);
++    UInt8 *bytes;
++    UInt32 index, count, start;
++    UInt16 pass;
++    Boolean ok = false;
++    PalmTlsSessionIoResult result;
++    if (!allocation) return false;
++    bytes = allocation + 1;
++    for (index = 0; index < 16401; index++)
++        bytes[index] = (UInt8)(index ^ (index >> 8));
++    start = TimGetTicks();
++    for (pass = 0; pass < 2; pass++) {
++        count = 0;
++        while (count < 16401 && (Int32)(TimGetTicks()-deadline)<0) {
++            Err error;
++            ioP->bufferP = bytes + count; ioP->length = 16401 - count;
++            result.structSize = sizeof(result);
++            error = pass ? PalmTlsLibSessionRead(tls,ioP,&result) :
++                PalmTlsLibSessionWrite(tls,ioP,&result);
++            if (error) goto done;
++            if (result.status == palmTlsStatusWouldBlock) {
++                SysTaskDelay(1);
++                continue;
++            }
++            if (result.status != palmTlsStatusOk || !result.transferred ||
++                result.transferred > 16401 - count) goto done;
++            count += result.transferred;
++        }
++        if (count != 16401) goto done;
++    }
++    *transferTicksP = TimGetTicks() - start;
++    for (index = 0; index < 16401; index++)
++        if (bytes[index] != (UInt8)((index ^ (index >> 8)) ^ 0xa5)) goto done;
++    ok = true;
++done:
++    MemPtrFree(allocation);
++    return ok;
++}
+ 
+ /* Only the 0.1.3 public ABI is used. Time the complete SessionOpen path,
+  * including lazy engine loading, context/trust setup and key generation.
+@@ -147,6 +191,12 @@
+             (Int32)(TimGetTicks()-deadline)<0);
+     if(error || result.status != palmTlsStatusOk || result.transferred != 3 ||
+         MemCmp(buffer,"OK\n",3)) goto close;
++    {
++        UInt32 transferTicks;
++        if (!CheckRecordPayload(tls, &io, deadline, &transferTicks)) goto close;
++        StrPrintF(row, "# bulk,%s,%u,%lu\n", name, sample, transferTicks);
++        if (!Emit(db, row)) goto close;
++    }
+     StrPrintF(row,"%s,%u,%lu,%lu,%lu,%lu,%u\n",name,sample,
+         (UInt32)SysTicksPerSecond(),elapsed,load,opened.handshakeTicks,opened.sessionReused);
+     ok = Emit(db,row);
+--- a/library/bench/handshake-server.py
++++ b/library/bench/handshake-server.py
+@@ -138,6 +138,18 @@
+                     request=connection.recv(256)
+                     row['request']=request.decode('ascii',errors='replace')
+                     if request: connection.sendall(b'OK\n')
++                    if request==b'release-probe\n':
++                        expected=bytes((i^(i>>8)) & 255 for i in range(16401))
++                        received=bytearray()
++                        while len(received)<len(expected):
++                            chunk=connection.recv(len(expected)-len(received))
++                            if not chunk: raise OSError('short bulk request')
++                            received.extend(chunk)
++                        if received!=expected: raise OSError('bulk request mismatch')
++                        response=bytes(b^0xa5 for b in expected)
++                        connection.sendall(response)
++                        row.update(payload_bytes=len(response), received_sha256=hashlib.sha256(received).hexdigest(),
++                                   sent_sha256=hashlib.sha256(response).hexdigest())
+             except (OSError,ssl.SSLError) as error: row['error']=str(error)
+             with lock:
+                 with (directory/'connections.jsonl').open('a') as output:
