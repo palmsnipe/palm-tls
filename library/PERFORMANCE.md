@@ -1,5 +1,16 @@
 # PalmTLS performance review
 
+## DragonBall X25519 shared secrets
+
+Compared with `78c6ec4`, median X25519 agreement on the stock-speed Palm
+m515 emulator fell from 1.860 to 1.770 s with a warm context and from
+1.870 to 1.770 s with a cold context. The full TLS 1.3 handshake took
+4.195 s warm (down 3.1%) and 7.955 s cold (down 1.4%). Faster field
+squaring also cut warm key generation from 570 to 540 ms. The linked
+68000 agreement used 13.8% fewer instructions with the same 836-byte
+peak stack depth. The full 68K PRC grew by 118 bytes.
+[Stock m515 timings, arithmetic and linked traces](bench/baselines/2026-12-09-dragonball-x25519-agreement)
+
 ## DragonBall X25519 key generation
 
 Compared with `05ea6f3`, the median warm X25519 key share took 570 ms

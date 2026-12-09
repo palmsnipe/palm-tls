@@ -147,17 +147,20 @@ static void ReduceProduct(Field *out, const u16 product[2 * LIMBS])
     const u16 *low = product + 2 * LIMBS, *high = product + LIMBS;
     u16 *dest = out->limb;
     u32 term;
+    /* MULU, MOVE and SWAP preserve X. Include the previous low-word
+     * carry in the next product addition, then drain X once at the end. */
     __asm__ volatile(
+        "add.l %[carry],%[carry]\n\t"
         ".rept 16\n\t"
         "move.w -(%[high]),%[term]\n\t"
         "mulu.w %[factor],%[term]\n\t"
-        "add.l %[term],%[carry]\n\t"
+        "addx.l %[term],%[carry]\n\t"
         "add.w -(%[low]),%[carry]\n\t"
         "move.w %[carry],(%[dest])+\n\t"
         "move.w %[zero],%[carry]\n\t"
         "swap %[carry]\n\t"
-        "addx.w %[zero],%[carry]\n\t"
-        ".endr"
+        ".endr\n\t"
+        "addx.w %[zero],%[carry]"
         : [dest] "+&a"(dest), [high] "+&a"(high), [low] "+&a"(low),
           [carry] "+&d"(carry), [term] "=&d"(term)
         : [factor] "d"((u16)38), [zero] "d"((u16)0) : "cc", "memory");
@@ -237,79 +240,95 @@ static void MultiplyHalf(u16 *out, const u16 *left, const u16 *right)
         : [left] "a"(left), [right] "a"(right), [zero] "d"((u16)0) : "cc", "memory");
 }
 
-/* Accumulate two adjacent square columns together. Terms x[i]*x[k-i]
- * and x[i]*x[k+1-i] share a source limb. Using its complement for the
- * second term costs one subtraction from 65535*x[k+1-i]. The four terms
- * left over in the falling columns share x[7] and form two more pairs.
- * All 36 MULUs contribute to the square. */
+/* Accumulate even and odd columns together. Complementary MULU sources
+ * produce x[i]*x[j] and (~x[i])*x[j+1]. Precompute 65535*x[j+1] so the
+ * latter contributes to the odd column with a single subtraction.
+ * Four x[7] terms are paired separately, in their final output slots.
+ * The first term in each column initializes the accumulator directly. */
 static void SquareHalf(u16 *out, const u16 *value)
 {
     u32 correction[HALF_LIMBS];
-    for (unsigned i = 1; i < HALF_LIMBS; ++i) {
-        u32 limb = value[i];
-        correction[i] = (limb << 16) - limb;
-    }
-    /* Store the four x[7] products in their eventual output columns.
-     * The column loop reads each long just before overwriting its slot. */
-    u16 *edge = out + 8;
-    for (unsigned i = 1; i <= 5; i += 4) {
-        u32 first = value[i], second = value[i + 2], adjusted = correction[i + 2];
-        u16 factor = value[7];
-        __asm__ volatile(
-            "mulu.w %[factor],%[first]\n\t"
-            "not.w %[factor]\n\t"
-            "mulu.w %[factor],%[second]\n\t"
-            "sub.l %[second],%[adjusted]\n\t"
-            "move.l %[first],-(%[edge])\n\t"
-            "move.l %[adjusted],-(%[edge])"
-            : [factor] "+&d"(factor), [first] "+&d"(first), [second] "+&d"(second),
-              [adjusted] "+d"(adjusted), [edge] "+a"(edge) : : "cc", "memory");
-    }
-
-    out += LIMBS;
-    u32 carry = 0, even, odd, term, paired, source;
+    u32 carry, even, odd, term, paired, source;
     u16 evenHigh, oddHigh;
+    out += LIMBS;
     __asm__ volatile(
+        /* Precompute the seven correction terms without a loop or MULU. */
+        ".set .Li%=,1\n\t"
+        "moveq #0,%[term]\n\t"
+        ".rept 7\n\t"
+        "move.w (2*.Li%=)(%[x]),%[term]\n\t"
+        "move.l %[term],%[source]\n\t"
+        "swap %[source]\n\t"
+        "sub.l %[term],%[source]\n\t"
+        "move.l %[source],(4*.Li%=)(%[correction])\n\t"
+        ".set .Li%=,.Li%=+1\n\t"
+        ".endr\n\t"
+        /* Seed columns 8, 10, 12 and 14 with x[7] times x[1,3,5,7].
+         * A column reads its seed before overwriting the same slot. */
+        ".set .Li%=,1\n\t"
+        ".rept 2\n\t"
+        "move.w 14(%[x]),%[source]\n\t"
+        "move.w (2*.Li%=)(%[x]),%[term]\n\t"
+        "mulu.w %[source],%[term]\n\t"
+        "not.w %[source]\n\t"
+        "move.w (2*.Li%=+4)(%[x]),%[paired]\n\t"
+        "mulu.w %[source],%[paired]\n\t"
+        "move.l (4*.Li%=+8)(%[correction]),%[source]\n\t"
+        "sub.l %[paired],%[source]\n\t"
+        "move.l %[term],(-18-2*.Li%=)(%[out])\n\t"
+        "move.l %[source],(-22-2*.Li%=)(%[out])\n\t"
+        ".set .Li%=,.Li%=+4\n\t"
+        ".endr\n\t"
         ".set .Lk%=,0\n\t"
-        ".rept 8\n\t"
-        "moveq #0,%[even]\n\t"
+        ".rept 7\n\t"
         "moveq #0,%[evenHigh]\n\t"
-        "moveq #0,%[odd]\n\t"
         "moveq #0,%[oddHigh]\n\t"
         ".set .Li%=,0\n\t"
         ".rept .Lk%=/2+1\n\t"
-        ".if .Lk%= - .Li%= < 8\n\t"
-        /* Double the even off-diagonal sum before adding its diagonal. */
-        ".if .Li%= == .Lk%=/2 && .Lk%= > 0 && .Lk%= < 14\n\t"
+        ".set .Lj%=,.Lk%=-.Li%=\n\t"
+        ".if .Lj%= < 8\n\t"
+        /* Double the even off-diagonal sum before adding the diagonal. */
+        ".if .Li%= == .Lj%= && .Lk%= > 0\n\t"
         "add.l %[even],%[even]\n\t"
         "addx.w %[evenHigh],%[evenHigh]\n\t"
         ".endif\n\t"
-        ".if .Lk%= - .Li%= == 7\n\t"
-        "move.l -4(%[out]),%[term]\n\t"
+        ".if .Lj%= == 7\n\t"
+        "move.l -4(%[out]),%[even]\n\t"
         ".else\n\t"
         "move.w (2*.Li%=)(%[x]),%[source]\n\t"
-        "move.w (2*(.Lk%= - .Li%=))(%[x]),%[term]\n\t"
+        ".if .Li%= == 0\n\t"
+        "move.w (2*.Lj%=)(%[x]),%[even]\n\t"
+        "mulu.w %[source],%[even]\n\t"
+        ".else\n\t"
+        "move.w (2*.Lj%=)(%[x]),%[term]\n\t"
         "mulu.w %[source],%[term]\n\t"
+        "add.l %[term],%[even]\n\t"
+        "addx.w %[zero],%[evenHigh]\n\t"
+        ".endif\n\t"
         "not.w %[source]\n\t"
-        "move.w (2*(.Lk%= + 1 - .Li%=))(%[x]),%[paired]\n\t"
+        "move.w (2*.Lj%=+2)(%[x]),%[paired]\n\t"
         "mulu.w %[source],%[paired]\n\t"
-        "move.l (4*(.Lk%= + 1 - .Li%=))(%[correction]),%[source]\n\t"
+        /* The first odd term has i == 0 in rising columns and j == 6
+         * in falling columns. Use + for OR since | starts a comment. */
+        ".if (.Li%= == 0) + (.Lj%= == 6)\n\t"
+        "move.l (4*.Lj%=+4)(%[correction]),%[odd]\n\t"
+        "sub.l %[paired],%[odd]\n\t"
+        ".else\n\t"
+        "move.l (4*.Lj%=+4)(%[correction]),%[source]\n\t"
         "sub.l %[paired],%[source]\n\t"
         "add.l %[source],%[odd]\n\t"
         "addx.w %[zero],%[oddHigh]\n\t"
         ".endif\n\t"
-        "add.l %[term],%[even]\n\t"
-        "addx.w %[zero],%[evenHigh]\n\t"
+        ".endif\n\t"
         ".endif\n\t"
         ".set .Li%=,.Li%=+1\n\t"
         ".endr\n\t"
-        ".if .Lk%= < 14\n\t"
         "add.l %[odd],%[odd]\n\t"
         "addx.w %[oddHigh],%[oddHigh]\n\t"
-        ".endif\n\t"
-        /* Write the even column first so its carry enters the odd column. */
+        ".if .Lk%= > 0\n\t"
         "add.l %[carry],%[even]\n\t"
         "addx.w %[zero],%[evenHigh]\n\t"
+        ".endif\n\t"
         "move.w %[even],-(%[out])\n\t"
         "move.w %[evenHigh],%[even]\n\t"
         "swap %[even]\n\t"
@@ -318,10 +337,14 @@ static void SquareHalf(u16 *out, const u16 *value)
         "move.w %[odd],-(%[out])\n\t"
         "move.w %[oddHigh],%[odd]\n\t"
         "swap %[odd]\n\t"
+        ".if .Lk%= < 12\n\t"
         "movea.l %[odd],%[carry]\n\t"
+        ".endif\n\t"
         ".set .Lk%=,.Lk%=+2\n\t"
-        ".endr"
-        : [out] "+&a"(out), [carry] "+&a"(carry), [even] "=&d"(even), [odd] "=&d"(odd),
+        ".endr\n\t"
+        /* x[7]^2 is already in place. The exact square fits in 256 bits. */
+        "add.l %[odd],-4(%[out])"
+        : [out] "+&a"(out), [carry] "=&a"(carry), [even] "=&d"(even), [odd] "=&d"(odd),
           [evenHigh] "=&d"(evenHigh), [oddHigh] "=&d"(oddHigh), [term] "=&d"(term),
           [paired] "=&d"(paired), [source] "=&d"(source)
         : [x] "a"(value), [correction] "a"(correction), [zero] "d"((u16)0) : "cc", "memory");
@@ -353,34 +376,35 @@ static void SquareHalf(u16 *out, const u16 *value)
 static u16 HalfDifference(u16 *out, const Field *value)
 {
 #ifdef __m68k__
-    const u16 *low = value->limb, *high = low + HALF_LIMBS;
-    u16 *next = out;
-    u16 word, rhs, mask;
-    /* SUBX leaves the sign in X. After copying it to a mask, LSR sets
-     * X to the initial +1 for a negative difference. EOR preserves X. */
+    u32 mask;
+    /* SWAP places the lower limb of each long in bits 0..15. Keep all
+     * four differences in registers. SUBX of a register from itself
+     * copies the borrow to a mask and leaves it in X for the initial
+     * +1 when negating. MOVE, SWAP and EOR all preserve X. */
     __asm__ volatile(
-        "move.w (%[low])+,%[word]\n\t"
-        "sub.w (%[high])+,%[word]\n\t"
-        "move.w %[word],(%[next])+\n\t"
-        ".rept 7\n\t"
-        "move.w (%[low])+,%[word]\n\t"
-        "move.w (%[high])+,%[rhs]\n\t"
-        "subx.w %[rhs],%[word]\n\t"
-        "move.w %[word],(%[next])+\n\t"
+        "movem.l (%[value]),%%d0-%%d3\n\t"
+        ".set .Loffset%=,16\n\t"
+        ".irp reg,d0,d1,d2,d3\n\t"
+        "move.l .Loffset%=(%[value]),%%d4\n\t"
+        "swap %%d4\n\t"
+        "swap %%\\reg\n\t"
+        ".if .Loffset%= == 16\n\t"
+        "sub.l %%d4,%%\\reg\n\t"
+        ".else\n\t"
+        "subx.l %%d4,%%\\reg\n\t"
+        ".endif\n\t"
+        ".set .Loffset%=,.Loffset%=+4\n\t"
         ".endr\n\t"
-        "subx.w %[mask],%[mask]\n\t"
-        "move.w %[mask],%[rhs]\n\t"
-        "lsr.w #1,%[rhs]\n\t"
-        "lea -16(%[next]),%[next]\n\t"
-        ".rept 8\n\t"
-        "move.w (%[next]),%[word]\n\t"
-        "eor.w %[mask],%[word]\n\t"
-        "addx.w %[zero],%[word]\n\t"
-        "move.w %[word],(%[next])+\n\t"
-        ".endr"
-        : [next] "+&a"(next), [low] "+&a"(low), [high] "+&a"(high),
-          [word] "=&d"(word), [rhs] "=&d"(rhs), [mask] "=&d"(mask)
-        : [zero] "d"((u16)0) : "cc", "memory");
+        "subx.l %[mask],%[mask]\n\t"
+        ".irp reg,d0,d1,d2,d3\n\t"
+        "eor.l %[mask],%%\\reg\n\t"
+        "addx.l %[zero],%%\\reg\n\t"
+        "swap %%\\reg\n\t"
+        ".endr\n\t"
+        "movem.l %%d0-%%d3,(%[out])"
+        : [mask] "=&d"(mask)
+        : [out] "a"(out), [value] "a"(value->limb), [zero] "d"((u32)0)
+        : "d0", "d1", "d2", "d3", "d4", "cc", "memory");
     return mask & 1U;
 #else
     u32 borrow = 0;
@@ -735,21 +759,45 @@ void PalmTlsX25519FixedBase(uint8_t output[32], const uint8_t scalar[32],
 
 typedef struct { Field x, z; } MontgomeryPoint;
 
-/* a24 = 121665 = 2^16 + 56129. The shifted term requires just the
- * previous limb. The final carry can occupy 17 bits. */
-static void FieldMultiplyA24(Field *out, const Field *input)
+/* Compute AA + a24*E in one pass. Since a24 = 2^16 + 56129,
+ * each limb of E also contributes to the next carry. The carry is at
+ * most 121665 and 56129*65535 + 65535 + 121665 fits in a long. */
+static void FieldMultiplyAddA24(Field *out, const Field *e, const Field *aa)
 {
     u32 carry = 0;
-    u16 previous = 0;
+#ifdef __m68k__
+    const u16 *src = e->limb, *addend = aa->limb;
+    u16 *dest = out->limb;
+    u32 limb = 0, term;
+    __asm__ volatile(
+        ".rept 16\n\t"
+        "move.w (%[src])+,%[limb]\n\t"
+        "move.w %[limb],%[term]\n\t"
+        "mulu.w %[factor],%[term]\n\t"
+        "add.l %[term],%[carry]\n\t"
+        "add.w (%[addend])+,%[carry]\n\t"
+        "move.w %[carry],(%[dest])+\n\t"
+        "move.w %[zero],%[carry]\n\t"
+        "swap %[carry]\n\t"
+        "addx.l %[limb],%[carry]\n\t"
+        ".endr"
+        : [dest] "+&a"(dest), [src] "+&a"(src), [addend] "+&a"(addend),
+          [limb] "+&d"(limb), [term] "=&d"(term), [carry] "+&d"(carry)
+        : [factor] "d"((u16)56129), [zero] "d"((u16)0) : "cc", "memory");
+#else
     for (unsigned i = 0; i < LIMBS; i++) {
-        u16 limb = input->limb[i];
-        u32 word = (u32)limb * 56129U + previous + carry;
+        u16 limb = e->limb[i];
+        u32 word = (u32)limb * 56129U + aa->limb[i] + carry;
         out->limb[i] = (u16)word;
-        carry = word >> 16;
-        previous = limb;
+        carry = (word >> 16) + limb;
     }
-    u16 overflow = AddWord(out, (carry + previous) * 38UL);
-    AddWord(out, 38U * overflow);
+#endif
+    u16 overflow = AddWord(out, carry * 38UL);
+    /* If the first correction wrapped, the residue is below 121665*38.
+     * The last +38 can only affect the first two limbs. */
+    u32 low = (u32)out->limb[0] + 38U * overflow;
+    out->limb[0] = (u16)low;
+    out->limb[1] += (u16)(low >> 16);
 }
 
 static void SwapPoints(MontgomeryPoint *left, MontgomeryPoint *right, u16 bit)
@@ -787,14 +835,12 @@ static void SwapPoints(MontgomeryPoint *left, MontgomeryPoint *right, u16 bit)
 /* Double (X:Z) from its sum X+Z and difference X-Z. Both fields are scratch. */
 static void DoubleFromSumDifference(MontgomeryPoint *left, Field *a, Field *b)
 {
-    Field d;
     FieldSquare(a, a);                            /* AA */
     FieldSquare(b, b);                            /* BB */
     FieldMultiply(&left->x, a, b);
     FieldSubtract(b, a, b);                      /* E */
-    FieldMultiplyA24(&d, b);
-    FieldAdd(&d, a, &d);
-    FieldMultiply(&left->z, b, &d);
+    FieldMultiplyAddA24(&left->z, b, a);
+    FieldMultiply(&left->z, b, &left->z);
 }
 
 /* RFC 7748 §5 differential addition and doubling. The peer coordinate

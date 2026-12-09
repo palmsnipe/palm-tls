@@ -24,6 +24,10 @@ def encode(value):
     return WORDS.pack(*((value >> (16 * i)) & 0xffff for i in range(16)))
 
 
+def decode(data):
+    return sum(word << (16 * i) for i, word in enumerate(WORDS.unpack(data)))
+
+
 def check(machine, operation, a, b=None, alias=None, trace=False):
     left, right, output = 0x101002, 0x102002, 0x103002
     memory = machine.cpu
@@ -39,7 +43,7 @@ def check(machine, operation, a, b=None, alias=None, trace=False):
     args = (output, left) if b is None else (output, left, right)
     _, result = machine.invoke(OPERATIONS[operation], args, trace)
     data = memory.mem_read(output - 2, WORDS.size + 4)
-    value = sum(word << (16 * i) for i, word in enumerate(WORDS.unpack(data[2:-2])))
+    value = decode(data[2:-2])
     assert data[:2] == data[-2:] == b'OK'
     if operation == 'add':
         expected = a + b
@@ -55,28 +59,47 @@ def check(machine, operation, a, b=None, alias=None, trace=False):
     return result
 
 
+def check_doubling(machine, pairs):
+    # For A=(4k+1)t and B=(4k+3)t, AA+k*(AA-BB) = t^2. Since
+    # AA < BB, the field subtraction first adds 2^256-38. At t=256
+    # the first carry fold wraps and the final +38 crosses limb zero.
+    k = 121665
+    boundaries = [((4 * k + 1) * t, (4 * k + 3) * t) for t in (6, 7, 255, 256, 257)]
+    point, a, b = 0x101002, 0x102002, 0x103002
+    cpu = machine.cpu
+    traces = set()
+    for x, y in boundaries + pairs:
+        for addr, data in ((point, b'\xa5' * 64), (a, encode(x)), (b, encode(y))):
+            cpu.mem_write(addr - 2, b'OK' + data + b'OK')
+        _, trace = machine.invoke('DoubleFromSumDifference', (point, a, b), True)
+        traces.add(trace)
+        for addr, size in ((point, 64), (a, 32), (b, 32)):
+            assert cpu.mem_read(addr - 2, 2) == cpu.mem_read(addr + size, 2) == b'OK'
+        aa, bb = x * x, y * y
+        e = aa - bb
+        assert decode(cpu.mem_read(point, 32)) % P == aa * bb % P
+        assert decode(cpu.mem_read(point + 32, 32)) % P == e * (aa + k * e) % P
+    assert len(traces) == 1, 'doubling has input-dependent traces'
+    count = len(boundaries) + len(pairs)
+    print(f'# doubling: {count} identical traces, {traces.pop()[0]} instructions')
+    return count
+
+
 def check_balanced_multipliers(machine):
     # Instruction/address traces alone cannot see operand-dependent MULU timing.
-    # Read each actual source register until field reduction starts its public row.
+    # Read actual source registers in the private products and constant rows.
     data_regs = [getattr(m68k_const, f'UC_M68K_REG_D{i}') for i in range(8)]
-    end = machine.symbols['ReduceProduct']
     rng = random.Random(68008)
+
+    def record(cpu, pc, size, _):
+        opcode = int.from_bytes(cpu.mem_read(pc, 2), 'big')
+        if (opcode & 0xf1c0) == 0xc0c0:  # MULU.W <ea>,Dn
+            assert (opcode & 0x38) == 0, 'expected a data-register source'
+            sources.append(cpu.reg_read(data_regs[opcode & 7]) & 0xffff)
+
     # All 36 terms of each half square contribute to complementary pairs.
     for operation, expected_count in (('multiply', 3 * 64), ('square', 3 * 36)):
         sources = []
-        reducing = False
-
-        def record(cpu, pc, size, _):
-            nonlocal reducing
-            if pc == end:
-                reducing = True
-            if reducing:
-                return
-            opcode = int.from_bytes(cpu.mem_read(pc, 2), 'big')
-            if (opcode & 0xf1c0) == 0xc0c0:  # MULU.W <ea>,Dn
-                assert (opcode & 0x38) == 0, 'expected a data-register source'
-                sources.append(cpu.reg_read(data_regs[opcode & 7]) & 0xffff)
-
         machine.cpu.ctl_flush_tb()
         hook = machine.cpu.hook_add(UC_HOOK_CODE, record)
         try:
@@ -85,9 +108,24 @@ def check_balanced_multipliers(machine):
         finally:
             machine.cpu.hook_del(hook)
             machine.cpu.ctl_flush_tb()
-        assert reducing and len(sources) == expected_count, (operation, len(sources))
+        # The final sixteen products fold the high half modulo 2^256 - 38.
+        assert sources[expected_count:] == [38] * 16, (operation, len(sources))
+        sources = sources[:expected_count]
         assert all((a ^ b) == 0xffff for a, b in zip(sources[::2], sources[1::2]))
         print(f'# {operation}: {len(sources) // 2} complementary MULU source pairs')
+
+    # Restrict the hook to the fused row, excluding nested field calls.
+    a24 = machine.symbols.get('FieldMultiplyAddA24', machine.symbols['DoubleFromSumDifference'])
+    end = min(addr for addr in machine.symbols.values() if addr > a24)
+    sources = []
+    hook = machine.cpu.hook_add(UC_HOOK_CODE, record, begin=a24, end=end - 1)
+    try:
+        machine.invoke('DoubleFromSumDifference', (0x101002, 0x102002, 0x103002), False)
+    finally:
+        machine.cpu.hook_del(hook)
+        machine.cpu.ctl_flush_tb()
+    assert sources == [56129] * 16
+    print('# Field reduction and doubling used constant MULU sources')
 
 
 def check_peer_multiplier_sources(machine):
@@ -178,7 +216,7 @@ def verify(machine):
     limbs = [0xffff << (16 * i) for i in range(16)]
     squares = (*edges, *(a | b for a, b in itertools.combinations_with_replacement(limbs, 2)),
                *(rng.randrange(LIMIT) for _ in range(256)))
-    cases = 0
+    cases = check_doubling(machine, products)
     for operation in OPERATIONS:
         if operation == 'square':
             fixtures = [(a, None) for a in squares]
