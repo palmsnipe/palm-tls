@@ -74,6 +74,7 @@ def evidence_fixture(work, output, candidate):
             (run / 'results.csv').write_text(text+'# complete release-v1\n')
             (run / 'server-connections.jsonl').write_text(''.join(json.dumps(row)+'\n' for row in server))
             meta = dict(benchmark_type='tls_release', mips=100, device='auto', session_sha256='1'*64,
+                        command=['/local/cp-uarm', '/private/session.img'],
                         emulator_sha256='2'*64, arm_image_sha256=manifest['arm_image_sha256'],
                         library_sha256=manifest['files']['assets/PalmTLSArm.prc'] if kind=='candidate' else '3'*64)
             write_json(run / 'metadata.json', meta)
@@ -190,6 +191,9 @@ class EvidenceTests(Fixture):
         result=benchmark.verify_evidence(self.evidence,self.candidate)
         self.assertEqual(result['table']['cold_full']['time_reduction_percent'],50)
         self.assertFalse(list(self.evidence.rglob('*.key')))
+        for name in benchmark.RUNS:
+            self.assertNotIn('command', json.loads((self.evidence / name / 'metadata.json').read_text()))
+            self.assertIn('command', json.loads((self.root / 'private' / name / 'metadata.json').read_text()))
         self.assertIn('not physical-device',result['performance_markdown'])
 
     def test_wrong_candidate_and_forged_summary(self):

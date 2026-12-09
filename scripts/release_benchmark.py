@@ -121,7 +121,14 @@ def collect(work, output, candidate_root, baseline_version):
     for name in RUNS:
         (output / name).mkdir()
         for item in PUBLIC:
-            shutil.copyfile(work / name / item, output / name / item)
+            source = work / name / item
+            if item == 'metadata.json':
+                # The emulator command includes absolute paths to private session copies.
+                metadata = json.loads(source.read_text())
+                metadata.pop('command', None)
+                write_json(output / name / item, metadata)
+            else:
+                shutil.copyfile(source, output / name / item)
     table, cipher, baseline_sha = measurements(output, candidate)
     meta = json.loads((output / 'candidate-1/metadata.json').read_text())
     value = dict(format=1, version=candidate['version'], candidate_sha256=digest(candidate_root / 'candidate.json'),
