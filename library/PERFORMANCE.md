@@ -1,5 +1,17 @@
 # PalmTLS performance review
 
+## ARM AES-GCM bulk transfers
+
+Compared with the key-reuse build `c68863c`, TLS 1.3 AES-128-GCM median
+throughput rose from 692 to 948 KiB/s for uploads and from 640 to 853 KiB/s
+for downloads on both the Tungsten E2 and Palm TX emulators at 100 MIPS.
+Each direction transferred 256 KiB per connection. The ARMlet keeps AES
+rounds in registers, reuses the fixed contributions to the first two
+counter-mode rounds and reduces GHASH once per word. A 16 KiB seal used
+32.8% fewer native instructions with AES-128 and 29.9% fewer with AES-256.
+The full ARM PRC grew by 1,064 bytes.
+[Transfer rates, record timings and stack probes](bench/baselines/2026-12-08-arm-aes-bulk)
+
 ## Reuse of AES-GCM key schedules and GHASH tables
 
 Compared with the single-call baseline `7f8df49`, reusing the traffic key's

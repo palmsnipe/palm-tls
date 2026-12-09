@@ -1,0 +1,56 @@
+{
+  "baseline_commit": "c68863c4b32a3bc7412666bdd91e4a5a2425a433",
+  "baseline_provenance": "Fresh measurements of the full release library matching the previously archived candidate PRC and ARM resource.",
+  "prior_metadata": "../2026-12-03-arm-aes-cache/tls-metadata.json",
+  "prior_metadata_sha256": "061cd72cff7dafd8367aeacf1cfb22a91c668a263182ed9a5852560c8f25e48c",
+  "execution": "One cp-uarm instance at a time, native networking to the local OpenSSL fixture. Fresh session per build, board and suite. Opposite board order for the two builds.",
+  "mips": 100,
+  "tick_hz": 100,
+  "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+  "sessions_sha256": {
+    "e2": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+    "tx": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374"
+  },
+  "builds": {
+    "baseline": {
+      "prc_sha256": "7adb8be0bee3e8950b2e4fdad9da9fe0bd06af0ce67181efdcdd019b17da5950",
+      "armc_sha256": "8b7188665fb8204fa06fe434b22f03dded9148df4cb374f9ba77c442edf0195d",
+      "armc_bytes": 60244,
+      "bound_benchmark_prc_sha256": {
+        "tls13": "b187e02860ae5ff0fec5bde2d566e9f4f4cf842cd3e1e611d84ee0ca3ca57700",
+        "tls12": "89d79a4ecbd3412aab637a54d6ad784647a6114e439bd97a53b0f8c1bf9d5c8e"
+      }
+    },
+    "candidate": {
+      "prc_sha256": "5fb26e935de546ebc1c893b8e9e9454fd9a25b1939b88c00abcc775b9a9b0e99",
+      "armc_sha256": "82a81e11319bd59c0da68a6e4564235a103a887ec675fd5bbdc0c8b267e402b6",
+      "armc_bytes": 61308,
+      "bound_benchmark_prc_sha256": {
+        "tls13": "3ac3da3269057c30739d675143476e04ec10d0791f4c0956397860f1b4aa92b9",
+        "tls12": "8e9e2c23806b6a8eead25c16781eb61c9a5ae0f8e16ec343dd875770b9394f05"
+      }
+    }
+  },
+  "fixture": {
+    "trust_anchor_count": 8,
+    "trust_bytes": 4560,
+    "trust_sha256": "8cbf846c6f56a1c84bfe1bdfa6ed449e1102a608a4722a5ea7bfd2005ce8381a",
+    "leaf_sha256": "89938ee3285702303239ea68297a822f3798a0fc1346bc9aabc6718adfc0a7b4",
+    "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+    "tls13_group": "p256"
+  },
+  "measurement": {
+    "bytes_each_direction": 262144,
+    "samples_per_board_build_suite": 15,
+    "upload": "16 blocks of 16384 bytes. Palm clock starts before first write and stops after OpenSSL verifies all bytes and sends a one-byte acknowledgement.",
+    "download": "Palm clock starts before sending a one-byte request. OpenSSL waits for the request before sending the stream. Palm checks all sixteen blocks during the timed interval.",
+    "throughput": "KiB/s = 256 * reported Palm ticks per second / elapsed ticks; includes cooperative API waits, NetLib and loopback network. Upload and download timers exclude handshake, allocation, and initial payload generation.",
+    "palm_hash_tls13_client_code": "f7571f7d4fe359b27e781110d3ee59fda3ecf57215301a9b8e100ad5b6115879",
+    "palm_hash_tls12_client_code": "90d8cbb065d5f62063b010189f024fa0b39199818a4593c6449692141e27ffc4",
+    "server_sha256": "bd8d71643e539a8ebfa6159f0affc79281a2484332621c1a0791a7f7c37a5086",
+    "fixture_patch": "../2026-12-03-arm-aes-record/tls-bandwidth-fixture.patch"
+  },
+  "sample_checks": "OpenSSL verified every upload byte before acknowledgement. Palm verified each download block before saving its timing. Each connection negotiated its expected TLS version and cipher, with a single ClientHello and the expected full or resumed session.",
+  "pooled_KiB_s": "256 KiB times the number of transfers divided by total elapsed Palm seconds per direction.",
+  "change_percent": "100 times the candidate rate divided by the baseline rate, minus 100. Computed before rounding."
+}

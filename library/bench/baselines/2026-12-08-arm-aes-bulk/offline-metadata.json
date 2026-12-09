@@ -1,0 +1,137 @@
+{
+  "mips": 100,
+  "measurement": "offline AES-128-GCM, zero key and nonce, zero record input, 13 bytes of zero AAD, separate output",
+  "baseline_commit": "c68863c4b32a3bc7412666bdd91e4a5a2425a433",
+  "clang": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+  "session_sha256": {
+    "e2": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+    "tx": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374"
+  },
+  "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+  "local_arm_build_config": "clang --target=armv4t-none-eabi -mcpu=arm7tdmi -march=armv4t -marm -Os",
+  "builds": {
+    "baseline": {
+      "arm_image_sha256": "8b7188665fb8204fa06fe434b22f03dded9148df4cb374f9ba77c442edf0195d",
+      "arm_image_bytes": 60244,
+      "prc_sha256": "46374fdc1b12f71c93c187c4c48435f8e9c195bc0fa6f6cedac392a423c1f4f1",
+      "library_sha256": "7adb8be0bee3e8950b2e4fdad9da9fe0bd06af0ce67181efdcdd019b17da5950",
+      "multiply_c_sha256": "8eb53c541cbb0043aa3c6d39a56b83c60e5e18b41df39a32f422b5182a5a7bf8",
+      "abi_header_sha256": "e3c9b8ad036cc09379b67e5c47296daf8a22c96b3ffa664dc4f549356f47689c",
+      "bench_c_sha256": "69c2b9423b52b1f1336320baafeb1fed455954e40ae96ccef0243d8bbaa3323c",
+      "bench_h_sha256": "3c6d11eb31bd210a85227d2c5b3f22f7dd59dba9420b1cc635e5a2d410163dc1",
+      "generate-vectors_mjs_sha256": "291c50ad2864a7745463e1484707f03e696a27eaeaef4b9ca03caba1eb6895ed"
+    },
+    "candidate": {
+      "arm_image_sha256": "82a81e11319bd59c0da68a6e4564235a103a887ec675fd5bbdc0c8b267e402b6",
+      "arm_image_bytes": 61308,
+      "prc_sha256": "c9e6030f9d76bdcbbf0d38185d0281cbb65572a0c55503aa9b1ce61df7869e52",
+      "library_sha256": "5fb26e935de546ebc1c893b8e9e9454fd9a25b1939b88c00abcc775b9a9b0e99",
+      "multiply_c_sha256": "05372eaaeeec4982abbd2820f19e2d49ad54868cea93c65c0e3cc6a5bc426066",
+      "abi_header_sha256": "e3c9b8ad036cc09379b67e5c47296daf8a22c96b3ffa664dc4f549356f47689c",
+      "bench_c_sha256": "69c2b9423b52b1f1336320baafeb1fed455954e40ae96ccef0243d8bbaa3323c",
+      "bench_h_sha256": "3c6d11eb31bd210a85227d2c5b3f22f7dd59dba9420b1cc635e5a2d410163dc1",
+      "generate-vectors_mjs_sha256": "291c50ad2864a7745463e1484707f03e696a27eaeaef4b9ca03caba1eb6895ed"
+    }
+  },
+  "independent_sessions_per_board_and_build": 2,
+  "timer_hz": 100,
+  "pooling": "Median of the ten per-sample elapsed/iterations estimates. Per-run columns each summarize five samples.",
+  "baseline_source": "2026-12-03-arm-aes-cache/offline-samples.csv, rows marked candidate. The previous two isolated sessions on each board match c68863c. The PRCs, native image, source hashes, exported databases, saved sessions and cp-uarm binary were checked again.",
+  "candidate_run_selection": "Two independent sessions per board run serially at a 100 MIPS limit on 2026-12-08.",
+  "workload": "Both builds use command 18. The warm workloads reuse a verified key. First-record workloads include copying the raw key and preparing preallocated key storage. Decrypt authenticates the supplied tag. Each batch checks all output bytes and the full returned encryption tag.",
+  "control_cases": "SHA-256 compression of eight blocks and ChaCha20-Poly1305 encryption of 16384 bytes, in microseconds per operation.",
+  "controls": {
+    "reference_us_per_op": {
+      "sha256_8_blocks": 205.078125,
+      "chacha_encrypt_16384": 3750
+    },
+    "rule": "Before candidate timing we required both independent control medians within 5% of the archived pooled medians. This permits approximately one 100 Hz clock tick of difference per batch. Measurement uses the matched archived baseline series in full.",
+    "fresh_drift_checks": "Extra baseline trials on December 8 measured host drift. Both TX checks exceeded the SHA-256 threshold. The full exploratory series is excluded from pooled timing. See offline-controls.csv for all individual run medians and selection reasons.",
+    "drift_checks_us_per_op": {
+      "e2-baseline-1": {
+        "sha256_8_blocks": 205.078125,
+        "chacha_encrypt_16384": 3750.0
+      },
+      "e2-baseline-2": {
+        "sha256_8_blocks": 205.078125,
+        "chacha_encrypt_16384": 3750.0
+      },
+      "tx-baseline-1": {
+        "sha256_8_blocks": 244.140625,
+        "chacha_encrypt_16384": 3906.25
+      },
+      "tx-baseline-2": {
+        "sha256_8_blocks": 224.609375,
+        "chacha_encrypt_16384": 3906.25
+      }
+    }
+  },
+  "record_address_mod4": {
+    "baseline": {
+      "e2": {
+        "1": 0,
+        "2": 0
+      },
+      "tx": {
+        "1": 0,
+        "2": 0
+      }
+    },
+    "candidate": {
+      "e2": {
+        "1": 0,
+        "2": 0
+      },
+      "tx": {
+        "1": 0,
+        "2": 0
+      }
+    }
+  },
+  "control_medians_us_per_op": {
+    "e2": {
+      "baseline": {
+        "1": {
+          "sha256_8_blocks": 205.078125,
+          "chacha_encrypt_16384": 3750.0
+        },
+        "2": {
+          "sha256_8_blocks": 205.078125,
+          "chacha_encrypt_16384": 3750.0
+        }
+      },
+      "candidate": {
+        "1": {
+          "sha256_8_blocks": 205.078125,
+          "chacha_encrypt_16384": 3750.0
+        },
+        "2": {
+          "sha256_8_blocks": 205.078125,
+          "chacha_encrypt_16384": 3750.0
+        }
+      }
+    },
+    "tx": {
+      "baseline": {
+        "1": {
+          "sha256_8_blocks": 214.84375,
+          "chacha_encrypt_16384": 3750.0
+        },
+        "2": {
+          "sha256_8_blocks": 205.078125,
+          "chacha_encrypt_16384": 3750.0
+        }
+      },
+      "candidate": {
+        "1": {
+          "sha256_8_blocks": 214.84375,
+          "chacha_encrypt_16384": 3750.0
+        },
+        "2": {
+          "sha256_8_blocks": 214.84375,
+          "chacha_encrypt_16384": 3750.0
+        }
+      }
+    }
+  }
+}

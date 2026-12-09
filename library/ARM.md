@@ -199,6 +199,17 @@ workspace on completion. Command 17 uses the existing request for all
 START/UPDATE/FINAL command also remains available.
 [NIST SP 800-38D, sections 5.3 and 7](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38d.pdf)
 
+For records longer than 32 bytes, the ARMlet reuses the parts of the first
+two AES rounds that stay fixed as the low counter byte changes. The first
+payload block uses counter 2. The first carry occurs after 254 blocks
+(4,064 bytes), then every 256 blocks. At each carry the ARMlet rebuilds
+the partial round state in the space that previously held the initial
+counter. This state belongs to one record. The remaining mixed rounds
+alternate between two sets of registers and use the 256-byte AES S-box.
+The GHASH loop reads the two existing nibble tables and combines four
+successive byte reductions into one word reduction.
+[AES round transformations](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.197-upd1.pdf) · [PXA255 and PXA270 bulk measurements](bench/baselines/2026-12-08-arm-aes-bulk)
+
 Encryption writes directly to the destination and authenticates the
 ciphertext. Decryption checks the tag before writing any plaintext, even
 when the caller supplies the same buffer for input and output. Full aligned

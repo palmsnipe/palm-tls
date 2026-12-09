@@ -414,6 +414,9 @@ def aes_cached(backend, rng):
 
     # Use unrelated keys of each supported size and a fresh nonce per record.
     specs = [(0, 0), (31, 13), (513, 516), (16, 0), (65536, 13), (17, 65536), (0, 13)]
+    # CTR starts at 2. Block three enables prefix reuse, and after 254
+    # blocks the low byte rolls over. Include a partial block at each carry.
+    specs.extend((size, 13) for size in (32, 33, 4063, 4064, 4065, 8160, 8161))
     keys = [make(n) for n in (16, 16, 32, 32)]
     inputs = [dict(key=key, nonce=make(12), aad=make(aad), plaintext=make(size))
               for key in keys for size, aad in specs]

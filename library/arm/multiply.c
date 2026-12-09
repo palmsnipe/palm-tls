@@ -602,11 +602,71 @@ static __inline__ void AesFinalRound(u32 s0, u32 s1, u32 s2, u32 s3,
     WriteBigEndian32(outputP + 12, AesSubShiftColumn(s3, s0, s1, s2) ^ k3);
 }
 
+#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
+/* The first eleven instructions gather a ShiftRows column and its key.
+ * The rest implement AesMixColumn: x is the adjacent-byte XOR and y
+ * becomes the reduction term. Alternate two sets of state registers so
+ * the mixed rounds need no stack traffic. */
+#define AES_COLUMN(out, a, b, c, d, offset) \
+    "and %[x], %[mask], %[" #b "], lsr #16\n\t" \
+    "and %[y], %[mask], %[" #c "], lsr #8\n\t" \
+    "ldrb %[" #out "], [%[box], %[" #a "], lsr #24]\n\t" \
+    "ldrb %[x], [%[box], %[x]]\n\t" \
+    "ldrb %[y], [%[box], %[y]]\n\t" \
+    "orr %[" #out "], %[x], %[" #out "], lsl #8\n\t" \
+    "and %[x], %[" #d "], #255\n\t" \
+    "orr %[" #out "], %[y], %[" #out "], lsl #8\n\t" \
+    "ldrb %[x], [%[box], %[x]]\n\t" \
+    "ldr %[y], [%[key], #" #offset "]\n\t" \
+    "orr %[" #out "], %[x], %[" #out "], lsl #8\n\t" \
+    "eor %[x], %[" #out "], %[" #out "], ror #24\n\t" \
+    "eor %[" #out "], %[y], %[" #out "], ror #24\n\t" \
+    "and %[y], %[ones], %[x], lsr #7\n\t" \
+    "eor %[" #out "], %[" #out "], %[x], ror #16\n\t" \
+    "bic %[x], %[x], %[ones], lsl #7\n\t" \
+    "add %[y], %[y], %[y], lsl #1\n\t" \
+    "eor %[" #out "], %[" #out "], %[x], lsl #1\n\t" \
+    "eor %[" #out "], %[" #out "], %[y]\n\t" \
+    "eor %[" #out "], %[" #out "], %[y], lsl #3\n\t"
+#endif
+
 /* The inputs already include the first AddRoundKey. Use word loads from
  * the aligned schedule for each subsequent round. */
-static void AesRounds(const volatile AliasU32 *keys, u32 s0, u32 s1, u32 s2, u32 s3,
+static void AesRounds(const AliasU32 *keys, u32 s0, u32 s1, u32 s2, u32 s3,
                       u8 *outputP, u32 rounds)
 {
+#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
+    u32 t0, t1, t2, t3, scratch0, scratch1;
+    /* Only the low 24 bits of the mask can contribute after the right
+     * shifts. Keep the remaining round count in the free top byte.
+     * All supported AES variants have an odd number of mixed rounds. */
+    u32 mask = 255U | ((rounds - 2U) << 24);
+    keys += 4;
+    __asm__(
+        "b 2f\n\t"
+        "1:\n\t"
+        AES_COLUMN(s0, t0, t1, t2, t3, 0)
+        AES_COLUMN(s1, t1, t2, t3, t0, 4)
+        AES_COLUMN(s2, t2, t3, t0, t1, 8)
+        AES_COLUMN(s3, t3, t0, t1, t2, 12)
+        "add %[key], %[key], #16\n\t"
+        "2:\n\t"
+        AES_COLUMN(t0, s0, s1, s2, s3, 0)
+        AES_COLUMN(t1, s1, s2, s3, s0, 4)
+        AES_COLUMN(t2, s2, s3, s0, s1, 8)
+        AES_COLUMN(t3, s3, s0, s1, s2, 12)
+        "add %[key], %[key], #16\n\t"
+        "subs %[mask], %[mask], #0x02000000\n\t"
+        "bpl 1b\n\t"
+        : [t0] "=&r"(t0), [t1] "=&r"(t1), [t2] "=&r"(t2), [t3] "=&r"(t3),
+          [x] "=&r"(scratch0), [y] "=&r"(scratch1), [mask] "+&r"(mask),
+          [s0] "+&r"(s0), [s1] "+&r"(s1), [s2] "+&r"(s2), [s3] "+&r"(s3),
+          [key] "+&r"(keys)
+        : [box] "r"(kAesSbox), [ones] "r"(0x01010101U)
+        : "cc", "memory");
+    AesFinalRound(t0, t1, t2, t3, keys[0], keys[1], keys[2], keys[3], outputP);
+#undef AES_COLUMN
+#else
     for (u32 round = 1; round < rounds; round++) {
         keys += 4;
         u32 t0 = AesMixColumn(AesSubShiftColumn(s0, s1, s2, s3)) ^ keys[0];
@@ -616,6 +676,7 @@ static void AesRounds(const volatile AliasU32 *keys, u32 s0, u32 s1, u32 s2, u32
         s0 = t0; s1 = t1; s2 = t2; s3 = t3;
     }
     AesFinalRound(s0, s1, s2, s3, keys[4], keys[5], keys[6], keys[7], outputP);
+#endif
 }
 
 static void AesEncrypt(const AliasU32 *keys, const u8 *inputP,
@@ -663,6 +724,81 @@ static void GhashMakeTable(GhashEntry table[16], u32 power[4])
     }
 }
 
+#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
+/* Fold the two shifts for each limb into the high-nibble XOR. The LDMs
+ * read the same two table rows as the byte-wise C loop. Pack four
+ * discarded bytes into r12, first byte least significant. Their reduction
+ * cannot reach r7 in these four shifts, so apply it just once per word.
+ * This is (r12 ^ r12>>1 ^ r12>>2 ^ r12>>7) across limbs r4 and r5. */
+#define GHASH_BYTE(hi, hiShift, lo, loShift) \
+    "and r3, r0, #" #hi "\n\t" \
+    "mov r12, r12, lsr #8\n\t" \
+    "add r3, r1, r3, " hiShift "\n\t" \
+    "ldmia r3, {r8-r11}\n\t" \
+    "and r3, r0, #" #lo "\n\t" \
+    "orr r12, r12, r7, lsl #24\n\t" \
+    "add r3, r2, r3, " loShift "\n\t" \
+    "eor r7, r11, r7, lsr #8\n\t" \
+    "eor r7, r7, r6, lsl #24\n\t" \
+    "eor r6, r10, r6, lsr #8\n\t" \
+    "eor r6, r6, r5, lsl #24\n\t" \
+    "eor r5, r9, r5, lsr #8\n\t" \
+    "eor r5, r5, r4, lsl #24\n\t" \
+    "eor r4, r8, r4, lsr #8\n\t" \
+    "ldmia r3, {r8-r11}\n\t" \
+    "eor r4, r4, r8\n\t" \
+    "eor r5, r5, r9\n\t" \
+    "eor r6, r6, r10\n\t" \
+    "eor r7, r7, r11\n\t"
+
+/* r4-r7 are the accumulator, r8-r11 a table row, lr the word offset.
+ * Only the block may be unaligned. Four shifts flush the previous
+ * contents of r12 before reduction. Keep x and blockP at sp and sp+4
+ * respectively, and save r12 to keep the stack 8-byte aligned. */
+__attribute__((naked, noinline))
+static void GhashBlock(u32 x[4], const GhashEntry highTable[16],
+                       const GhashEntry lowTable[16], const volatile u8 *blockP)
+{
+    __asm__ volatile(
+        "push {r0, r3-r12, lr}\n\t"
+        "mov r4, #0\n\t"
+        "mov r5, #0\n\t"
+        "mov r6, #0\n\t"
+        "mov r7, #0\n\t"
+        "mov lr, #12\n\t"
+        "1:\n\t"
+        "ldmia sp, {r0, r3}\n\t"
+        "add r3, r3, lr\n\t"
+        "ldr r12, [r0, lr]\n\t"
+        "ldrb r8, [r3, #0]\n\t"
+        "ldrb r9, [r3, #1]\n\t"
+        "ldrb r10, [r3, #2]\n\t"
+        "ldrb r11, [r3, #3]\n\t"
+        "eor r0, r12, r8, lsl #24\n\t"
+        "eor r0, r0, r9, lsl #16\n\t"
+        "eor r0, r0, r10, lsl #8\n\t"
+        "eor r0, r0, r11\n\t"
+        GHASH_BYTE(0x000000f0, "lsl #0",  0x0000000f, "lsl #4")
+        GHASH_BYTE(0x0000f000, "lsr #8",  0x00000f00, "lsr #4")
+        GHASH_BYTE(0x00f00000, "lsr #16", 0x000f0000, "lsr #12")
+        GHASH_BYTE(0xf0000000, "lsr #24", 0x0f000000, "lsr #20")
+        "eor r4, r4, r12\n\t"
+        "eor r4, r4, r12, lsr #1\n\t"
+        "eor r5, r5, r12, lsl #31\n\t"
+        "eor r4, r4, r12, lsr #2\n\t"
+        "eor r5, r5, r12, lsl #30\n\t"
+        "eor r4, r4, r12, lsr #7\n\t"
+        "eor r5, r5, r12, lsl #25\n\t"
+        "subs lr, lr, #4\n\t"
+        "bpl 1b\n\t"
+        "ldr r0, [sp]\n\t"
+        "stmia r0, {r4-r7}\n\t"
+        "pop {r0, r3-r12, lr}\n\t"
+        "bx lr\n\t"
+    );
+}
+#undef GHASH_BYTE
+#else
 static void GhashBlock(u32 x[4], const GhashEntry highTable[16],
                        const GhashEntry lowTable[16], const volatile u8 *blockP)
 {
@@ -690,6 +826,7 @@ static void GhashBlock(u32 x[4], const GhashEntry highTable[16],
     }
     x[0] = z0; x[1] = z1; x[2] = z2; x[3] = z3;
 }
+#endif
 
 /* START receives a raw key after the four command bytes. The same space
  * then holds the private record state. The zero row of the high table
@@ -868,12 +1005,43 @@ typedef struct __attribute__((may_alias)) {
 
 typedef struct __attribute__((may_alias)) {
     u32 x[4];
-    u8 counter[16], stream[16], tagMask[16];
+    union {
+        u8 counter[16];
+        AliasU32 prefix[4];
+    };
+    u8 stream[16], tagMask[16];
 } GcmRecordWork;
 
 typedef char GcmCacheSize[sizeof(GcmKeyCache) == PALM_TLS_ARMLET_GCM_CACHE_BYTES ? 1 : -1];
 typedef char GcmRecordFits[sizeof(GcmRecordWork) + sizeof(GcmKeyMaterial) + 3 <=
                            2 * PALM_TLS_ARMLET_DIGIT_BYTES ? 1 : -1];
+
+/* Contribution to MixColumns of the last substituted byte alone.
+ * In the other three rows the same coefficients rotate by one byte. */
+static __inline__ u32 AesMixLastByte(u32 value)
+{
+    u32 twice = ((value << 1) & 255U) ^ (0x1bU & (0U - (value >> 7)));
+    /* Build the four byte coefficients [1, 1, 3, 2] with shifts and XORs. */
+    u32 pair = (value << 16) ^ twice;
+    return pair ^ (pair << 8) ^ (value << 8);
+}
+
+/* Within a group of 256 counters only the low byte varies. ShiftRows
+ * moves it into column zero of round one. Each column of round two then
+ * has just one varying byte. MixColumns is linear, so the contributions
+ * of the other three bytes can be folded into the round keys. */
+static __attribute__((noinline)) u32 GcmCtrPrefix(
+    AliasU32 prefix[4], const AliasU32 *keys, u32 s0, u32 s1, u32 s2, u32 s3)
+{
+    u32 t1 = AesMixColumn(AesSubShiftColumn(s1, s2, s3, s0)) ^ keys[5];
+    u32 t2 = AesMixColumn(AesSubShiftColumn(s2, s3, s0, s1)) ^ keys[6];
+    u32 t3 = AesMixColumn(AesSubShiftColumn(s3, s0, s1, s2)) ^ keys[7];
+    prefix[0] = AesMixColumn(AesSubShiftColumn(0, t1, t2, t3) & 0x00ffffffU) ^ keys[8];
+    prefix[1] = AesMixColumn(AesSubShiftColumn(t1, t2, t3, 0) & 0xffffff00U) ^ keys[9];
+    prefix[2] = AesMixColumn(AesSubShiftColumn(t2, t3, 0, t1) & 0xffff00ffU) ^ keys[10];
+    prefix[3] = AesMixColumn(AesSubShiftColumn(t3, 0, t1, t2) & 0xff00ffffU) ^ keys[11];
+    return AesMixColumn(AesSubShiftColumn(s0, s1, s2, 0) & 0xffffff00U) ^ keys[4];
+}
 
 static void GcmRecordCtr(GcmRecordWork *work, const AliasU32 *keys, u32 rounds,
                          const u8 *src, u8 *dst, u32 length)
@@ -891,15 +1059,34 @@ static void GcmRecordCtr(GcmRecordWork *work, const AliasU32 *keys, u32 rounds,
     u32 s1 = ReadBigEndian32(work->counter + 4) ^ keys[1];
     u32 s2 = ReadBigEndian32(work->counter + 8) ^ keys[2];
     u32 k3 = keys[3];
+    /* J0 has already been encrypted. Reuse its space for round two. */
+    AliasU32 *prefix = work->prefix;
+    u32 partial = 0;
     for (u32 offset = 0; offset < length; offset += 16) {
-        /* For a 96-bit nonce, inc32(J0) starts the record at counter 2. */
+        /* inc32(J0) starts at two. Rebuild on each carry into byte 14. */
         u32 counter = 2U + (offset >> 4);
-        AesRounds(keys, s0, s1, s2, counter ^ k3, work->stream, rounds);
+        u32 s3 = counter ^ k3;
+        /* The preparation pays off from the third block onward. */
+        if (length > 32) {
+            if (counter == 2 || (counter & 255U) == 0)
+                partial = GcmCtrPrefix(prefix, keys, s0, s1, s2, s3);
+            u32 t0 = partial ^ AesMixLastByte(kAesSbox[s3 & 255U]);
+            u32 u0 = prefix[0] ^ RotateRight(AesMixLastByte(kAesSbox[t0 >> 24]), 8);
+            u32 u1 = prefix[1] ^ AesMixLastByte(kAesSbox[t0 & 255U]);
+            u32 u2 = prefix[2] ^ RotateRight(AesMixLastByte(kAesSbox[(t0 >> 8) & 255U]), 24);
+            u32 u3 = prefix[3] ^ RotateRight(AesMixLastByte(kAesSbox[(t0 >> 16) & 255U]), 16);
+            AesRounds(keys + 8, u0, u1, u2, u3, work->stream, rounds - 2);
+        } else {
+            AesRounds(keys, s0, s1, s2, s3, work->stream, rounds);
+        }
         u32 count = length - offset;
         if (count >= 16 && aligned) {
             const AliasU32 *in = (const AliasU32 *)(src + offset);
             AliasU32 *out = (AliasU32 *)(dst + offset);
             const AliasU32 *stream = (const AliasU32 *)work->stream;
+#if defined(__clang__)
+#pragma clang loop unroll(full)
+#endif
             for (u32 i = 0; i < 4; i++) out[i] = in[i] ^ stream[i];
         } else if (count >= 16) {
 #if defined(__clang__)
