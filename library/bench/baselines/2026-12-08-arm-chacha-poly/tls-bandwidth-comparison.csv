@@ -1,0 +1,9 @@
+board,KiB_per_direction,direction,baseline_median_KiB_s,candidate_median_KiB_s,median_change_pct,baseline_pooled_KiB_s,candidate_pooled_KiB_s,pooled_change_pct
+e2,2048,upload,1950.48,2155.79,10.53,1952.96,2160.34,10.62
+e2,2048,download,1575.38,1706.67,8.33,1574.58,1701.94,8.09
+tx,2048,upload,1950.48,2155.79,10.53,1946.77,2152.77,10.58
+tx,2048,download,1563.36,1692.56,8.26,1568.95,1694.43,8.0
+e2,256,upload,1969.23,2133.33,8.33,1939.39,2145.25,10.61
+e2,256,download,1600.0,1706.67,6.67,1567.35,1699.12,8.41
+tx,256,upload,1969.23,2133.33,8.33,1939.39,2133.33,10.0
+tx,256,download,1600.0,1706.67,6.67,1567.35,1691.63,7.93

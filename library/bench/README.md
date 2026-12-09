@@ -506,6 +506,12 @@ every batch. A failed case stops the suite and cannot produce a complete report.
 | SHA-256 1/8 blocks | Pre-marshalled compression input, one call per operation; `abc` and 512 zero bytes checked with final padding. |
 | AES-128-GCM encrypt/decrypt | 16/512/4096/16384-byte records with a prepared key, 13 bytes of AAD and a zero key and nonce. One native call generates or authenticates the tag. |
 | AES-128-GCM first record | `gcm_first_encrypt_16` and `gcm_first_decrypt_16` measure a 16-byte record including the raw-key copy, AES expansion and GHASH table setup. |
+| ChaCha20-Poly1305 encrypt | 16/512/4096/16384 bytes of zero plaintext, 13 bytes of zero AAD and separate output. Each batch checks the tag and a checksum of the last 512 ciphertext bytes or the whole ciphertext for smaller inputs. |
+
+The ChaCha20-Poly1305 timer includes converting 16 little-endian state
+words to big-endian request fields before each native call. The production
+68K bridge copies wolfSSL's state directly. The difference matters most
+for small records. [Offline timings and live TLS transfers](baselines/2026-12-08-arm-chacha-poly)
 
 The AES-GCM timer includes setting the record and cache pointers, copying
 the nonce, and passing or retrieving the 16-byte tag. Each same-key batch

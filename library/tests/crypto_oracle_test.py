@@ -896,12 +896,68 @@ def ecdsa_math(backend, rng):
     return 30
 
 
+def poly_padded(backend):
+    """Compare the AEAD's zero-padded Poly1305 blocks with integer arithmetic."""
+    run = backend.library.PalmTlsArmletTestPolyPadded
+    run.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p]
+    run.restype = None
+    prime = (1 << 130) - 5
+    mask = (1 << 128) - 1
+    clamp = 0x0ffffffc0ffffffc0ffffffc0fffffff
+    rng = random.Random(0x1305)
+    cases = []
+    # With r = 1 the two blocks sum to p-1, p, p+1 and p+3.
+    for delta in (-1, 0, 1, 3):
+        message = b'\xff' * 16 + (mask - 3 + delta).to_bytes(16, 'little')
+        cases.append((1, mask, message))
+    # For r = 4 the fold of (2^129 - 1) * 4 carries into bit 130.
+    # Check both final reduction and chaining into another full block.
+    for r in (0, 4, mask):
+        for length in (0, 1, 15, 16, 17, 32, 64, 16384):
+            cases.append((r, mask, b'\xff' * length))
+    for n in range(512):
+        cases.append((rng.getrandbits(128), rng.getrandbits(128),
+                      rng.getrandbits(8 * n).to_bytes(n, 'little')))
+    for i, (r, pad, message) in enumerate(cases):
+        h = 0
+        for offset in range(0, len(message), 16):
+            word = int.from_bytes(message[offset:offset+16], 'little')
+            h = (h + word + (1 << 128)) * (r & clamp) % prime
+        raw = r | (pad << 128)
+        key = (ctypes.c_uint32 * 8)(*((raw >> (32 * j)) & 0xffffffff for j in range(8)))
+        skew = i % 4
+        source = ctypes.create_string_buffer(bytes(skew) + message)
+        tag = ctypes.create_string_buffer(16)
+        run(key, ctypes.addressof(source) + skew, len(message), tag)
+        assert int.from_bytes(tag.raw, 'little') == (h + pad) & mask, ('Poly1305', i)
+    print(f'Poly1305 padded block oracle passed ({len(cases)} host cases)')
+
+
 def chacha(backend, rng):
     vectors = []
     for size in (0,1,15,16,17,63,64,65,511,1024,16384):
         for aad in (0,13,32):
             make = lambda n: bytes(rng.getrandbits(8) for _ in range(n)).hex()
             vectors.append(dict(key=make(32),nonce=make(12),aad=make(aad),plaintext=make(size)))
+    # Hit final reduction on the extracted ARM image too. The first 16 bytes
+    # of ChaCha20 block zero for a zero key and nonce give r before clamping.
+    # Solve backwards through the lengths block and two full AAD blocks to
+    # make the accumulator equal to -1, 0 or 1 modulo p before adding the pad.
+    high = 1 << 128
+    prime = 4 * high - 5
+    r = int.from_bytes(bytes.fromhex('76b8e0ada0f13d90405d6ae55386bd28'), 'little')
+    r &= 0x0ffffffc0ffffffc0ffffffc0fffffff
+    inverse = pow(r, -1, prime)
+    for target in (-1, 0, 1):
+        before_lengths = (target * inverse - high - 32) % prime
+        for first in range(128):
+            second = (before_lengths * inverse - (high + first) * r - high) % prime
+            if second < high:
+                break
+        else:
+            raise AssertionError('no two-block AAD for Poly1305 boundary')
+        aad = first.to_bytes(16, 'little') + second.to_bytes(16, 'little')
+        vectors.append(dict(key=bytes(32).hex(), nonce=bytes(12).hex(), aad=aad.hex(), plaintext=''))
     expected = json.loads(subprocess.check_output(['node',str(Path(__file__).with_name('chacha_oracle.mjs'))],
         input=json.dumps(vectors).encode()))
     memory = bytearray(0xe000)
@@ -911,9 +967,21 @@ def chacha(backend, rng):
         base = 0
     else:
         base = backend.DATA + 0x2000
-    for i,v in enumerate(expected):
-        size = len(bytes.fromhex(v['plaintext'])); skew = i%4
-        inp,out,aad = skew,0x5000+skew,0xa000+skew
+    cases = [(v, i % 4, i % 4) for i, v in enumerate(expected)]
+    # Exercise every word offset in-place and every input/output alignment
+    # pair across multiple blocks and a partial tail.
+    for v in expected:
+        size = len(v['plaintext']) // 2
+        if len(v['aad']) // 2 != 13:
+            continue
+        if size in (64, 65, 511, 16384):
+            cases.extend((v, src, None) for src in range(4))
+        if size == 511:
+            cases.extend((v, src, dst) for src in range(4) for dst in range(4))
+    for i, (v, skew, dst) in enumerate(cases):
+        size = len(v['plaintext']) // 2
+        inp, aad = 4 + skew, 0xa000 + skew
+        out = inp if dst is None else 0x5000 + dst
         for decrypt,tamper in ((0,False),(1,False),(1,True)):
             data = request(9)
             put = lambda off,value: data.__setitem__(slice(LEFT+off,LEFT+off+4),value.to_bytes(4,'big'))
@@ -922,23 +990,25 @@ def chacha(backend, rng):
             for j in range(16): put(4+j*4,int.from_bytes(state[j*4:j*4+4],'little'))
             for off,value in ((68,base+inp),(72,base+out),(76,size),(80,base+aad),(84,len(bytes.fromhex(v['aad'])))):
                 put(off,value)
-            data[LEFT+88:LEFT+104] = bytes.fromhex(v['tag'])
+            tag = bytes.fromhex(v['tag'])
+            data[LEFT+88:LEFT+104] = tag if decrypt else bytes(b ^ 0xff for b in tag)
             if tamper: data[LEFT+88] ^= 1
             memory[:] = bytes([0xa5])*len(memory)
             source = bytes.fromhex(v['ciphertext' if decrypt else 'plaintext'])
             memory[inp:inp+size] = source
             a = bytes.fromhex(v['aad']); memory[aad:aad+len(a)] = a
+            wanted = memory.copy()
+            if not tamper:
+                wanted[out:out+size] = bytes.fromhex(v['plaintext' if decrypt else 'ciphertext'])
             if isinstance(backend,Arm): backend.machine.mem_write(base,bytes(memory))
             result = backend.invoke(data,skew)
             if isinstance(backend,Arm): memory[:] = backend.machine.mem_read(base,len(memory))
             assert result == (257 if tamper else SUCCESS), ('ChaCha status',i,decrypt,tamper)
             assert data[LEFT+4:LEFT+68] == bytes(64), 'ChaCha copied key not erased'
-            if tamper:
-                assert memory[out:out+size] == bytes([0xa5])*size, 'unauthenticated plaintext released'
-            else:
-                assert memory[out:out+size].hex() == v['plaintext' if decrypt else 'ciphertext'], ('ChaCha output',i)
+            assert memory == wanted, ('ChaCha record or guard bytes', i, decrypt, tamper)
+            if not tamper:
                 assert data[LEFT+88:LEFT+104].hex() == v['tag'], ('ChaCha tag',i)
-    return len(expected)*3
+    return len(cases)*3
 
 
 def ed25519_field(backend, rng):
@@ -1068,6 +1138,8 @@ def main():
     args = parser.parse_args()
     backend = Host(args.host_library) if args.host_library else Arm(args.arm_image, args.cpu)
     rng = random.Random(0x50414c4d)
+    if isinstance(backend, Host):
+        poly_padded(backend)
     chacha_records = chacha(backend, rng)
     records = aes(backend, rng)
     whole_records = aes_whole(backend, random.Random(0x47434d))

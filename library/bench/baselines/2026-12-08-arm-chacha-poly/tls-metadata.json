@@ -1,0 +1,65 @@
+{
+  "baseline_commit": "a99eeaea02e6e411566abefaec81ca835a38c60b",
+  "baseline_provenance": "Fresh runs using the full library PRC and native image from the previous candidate.",
+  "prior_metadata": "../2026-12-08-arm-aes-bulk/tls-metadata.json",
+  "prior_metadata_sha256": "5bf02b99692888c48614f3c35c2cafa878d8ac2951aa9c1d4d6fe0e0f59d9f76",
+  "execution": "One cp-uarm at a time with a local OpenSSL server. Each size, board and build started from a fresh copy of the same board session. The board order was reversed on the candidate.",
+  "mips": 100,
+  "tick_hz": 100,
+  "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+  "sessions_sha256": {
+    "e2": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+    "tx": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374"
+  },
+  "builds": {
+    "baseline": {
+      "prc_sha256": "5fb26e935de546ebc1c893b8e9e9454fd9a25b1939b88c00abcc775b9a9b0e99",
+      "armc_sha256": "82a81e11319bd59c0da68a6e4564235a103a887ec675fd5bbdc0c8b267e402b6",
+      "armc_bytes": 61308,
+      "bound_benchmark_prc_sha256": {
+        "2048": "5e6e0a755cf82262bfa46d4db8bfc2009a4e8496e94b0f2ad629e765fb6a56b8",
+        "256": "3ac3da3269057c30739d675143476e04ec10d0791f4c0956397860f1b4aa92b9"
+      }
+    },
+    "candidate": {
+      "prc_sha256": "c7e298cd2a4de4ea5d633910e0b815e1fe67e045d5ed29ed7a010d99c1fdda00",
+      "armc_sha256": "3855aa83f5975d01914b715d6bda8ee608a228a207af1367637b87fb6d74ae3a",
+      "armc_bytes": 61420,
+      "bound_benchmark_prc_sha256": {
+        "2048": "cf4667ff5a19d2d557c9ef2b7cb2216d2bcc81a6ec2704b9dfc86fba0e356d36",
+        "256": "511d05f1c1621d0443b606c79ffe4c5dcf9c425176f6903a002c4bafe95448ba"
+      }
+    }
+  },
+  "fixture": {
+    "trust_anchor_count": 8,
+    "trust_bytes": 4560,
+    "trust_sha256": "8cbf846c6f56a1c84bfe1bdfa6ed449e1102a608a4722a5ea7bfd2005ce8381a",
+    "leaf_sha256": "89938ee3285702303239ea68297a822f3798a0fc1346bc9aabc6718adfc0a7b4",
+    "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+    "tls13_group": "p256"
+  },
+  "tls": "TLSv1.3",
+  "cipher": "TLS_CHACHA20_POLY1305_SHA256",
+  "streams": {
+    "2048": {
+      "KiB_per_direction": 2048,
+      "blocks_per_direction": 128,
+      "client_code_sha256": "28fb49d7bd4ea6afc98781d46d39a7be1b42103b0cd6247a90411e837197c26b",
+      "server_sha256": "df292623246e10573e7c951b96a864923680e77ef4859aa9e5a4aa15c3fd14dc",
+      "fixture_patch": "tls-2mib-fixture.patch"
+    },
+    "256": {
+      "KiB_per_direction": 256,
+      "blocks_per_direction": 16,
+      "client_code_sha256": "f7571f7d4fe359b27e781110d3ee59fda3ecf57215301a9b8e100ad5b6115879",
+      "server_sha256": "bd8d71643e539a8ebfa6159f0affc79281a2484332621c1a0791a7f7c37a5086",
+      "fixture_patch": "../2026-12-03-arm-aes-record/tls-bandwidth-fixture.patch"
+    }
+  },
+  "sample_checks": "Each connection transferred the specified number of KiB in each direction. The client sent distinct numbered 16 KiB blocks and OpenSSL verified every byte. The server applied XOR 0xa5 to the response and Palm checked each returned block. All completed sessions negotiated the requested suite and P-256 with one ClientHello and the expected resumption state.",
+  "upload_timer": "From first write through receipt of the one-byte acknowledgement after the server verified the complete upload.",
+  "download_timer": "From the one-byte request through receipt and validation of the complete download. The server waits for the request before transmitting.",
+  "timing_scope": "Includes TLS application I/O, loopback networking and cooperative waits. Excludes opening the session, allocating buffers and generating the initial payload.",
+  "statistics": "Each size, build and board ran five cold, five warm and five resumed sessions. Median and range refer to single-transfer rates. Pooled KiB/s divides total bytes by total guest elapsed time. Percentage changes use unrounded rates."
+}

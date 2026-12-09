@@ -1,5 +1,16 @@
 # PalmTLS performance review
 
+## ARM ChaCha20-Poly1305 records
+
+Compared with `a99eeae`, median TLS 1.3 upload throughput rose 10.5% on
+both the Tungsten E2 and Palm TX emulators at 100 MIPS. Downloads gained
+8.3% on each board. Each connection transferred 2 MiB in each direction.
+ChaCha20 combines the final rotations with the state addition and processes
+most unaligned in-place data a word at a time. Poly1305 uses 20 products
+per block instead of 25. Together these changes cut offline 16 KiB sealing
+time from 3.75 to 2.97 ms. The full ARM PRC grew by 112 bytes.
+[Transfer rates, record timings and stack probes](bench/baselines/2026-12-08-arm-chacha-poly)
+
 ## ARM AES-GCM bulk transfers
 
 Compared with the key-reuse build `c68863c`, TLS 1.3 AES-128-GCM median

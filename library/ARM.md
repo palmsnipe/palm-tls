@@ -64,11 +64,17 @@ The copied cipher state is erased after use, including authentication and
 length errors. Temporary ARM key, keystream and authenticator buffers are
 also cleared using volatile stores.
 
-The ARM ChaCha20 block interleaves two independent quarter-rounds at a time.
-A ten-iteration loop performs the twenty rounds and clears its spilled state
-words before returning. A 16 KiB aligned record takes about 22 ARM
-instructions per byte in Unicorn. Both XScale models use one native call for
-the whole record. [PXA255 and PXA270 record measurements](bench/baselines/2026-12-03-arm-xscale)
+The ARM ChaCha20 block interleaves two independent quarter-rounds and runs
+two double rounds per iteration. It folds the final rotations into the
+addition of the original state and clears the four spilled state words.
+Aligned buffers use four-word loads and stores. If the input and output
+have the same nonzero offset, the ARMlet handles the edges bytewise and
+shifts the keystream to process the middle 60 bytes as aligned words.
+
+Poly1305 uses four 32-bit words and a short high limb. Clamping lets it
+fold high products into the lower words as it multiplies. A 16 KiB aligned
+record now takes about 17.25 ARM instructions per byte in Unicorn.
+[PXA255 and PXA270 record measurements](bench/baselines/2026-12-08-arm-chacha-poly)
 
 AES-GCM uses secret-dependent table lookups. ChaCha20-Poly1305 avoids those
 lookups, but XScale multiplication can terminate early based on secret

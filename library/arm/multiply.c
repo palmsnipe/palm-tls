@@ -1242,19 +1242,33 @@ static __inline__ void StoreLittle32(u8 *bytesP, u32 value)
     CHACHA_SHIFT(add, c0, c0, d0, 24)    CHACHA_SHIFT(add, c1, c1, d1, 24) \
     CHACHA_SHIFT(eor, b0, c0, b0, 20)    CHACHA_SHIFT(eor, b1, c1, b1, 20)
 
+#define CHACHA_DOUBLE(count) \
+    CHACHA_PAIR(r0, r4, r8, r1, r5, r9)     /* columns 0, 1 */ \
+    "stmia sp, {r12, lr}\n\t" \
+    "ldr r12, [sp, #8]\n\t" \
+    "ldr lr, [sp, #12]\n\t" \
+    CHACHA_PAIR(r2, r6, r10, r3, r7, r11)   /* columns 2, 3 */ \
+    CHACHA_PAIR(r3, r4, r9, r0, r5, r10)    /* diagonals 2, 3 */ \
+    "str r12, [sp, #8]\n\t" \
+    "str lr, [sp, #12]\n\t" \
+    count \
+    "ldmia sp, {r12, lr}\n\t" \
+    CHACHA_PAIR(r1, r6, r11, r2, r7, r8)    /* diagonals 0, 1 */
+
 /* r0-r3 hold row B, r4-r7 row C, and r8-r11 row D. r12 and lr
  * alternate between the two pairs of row A. The first four stack words
- * hold A, the fifth the round counter, and the sixth preserves alignment. */
+ * hold A, the fifth the round counter. The two saved pointers at sp+20
+ * and sp+24 address the original state and the distinct output block. */
 __attribute__((naked, noinline))
-static void ChaChaPermute(const u32 *inputP, u32 *outputP)
+static void ChaChaBlock(const u32 *inputP, u32 *outputP)
 {
     __asm__ volatile(
-        "push {r1, r4-r11, lr}\n\t"
-        "sub sp, sp, #24\n\t"
+        "push {r0, r1, r4-r11, lr}\n\t"
+        "sub sp, sp, #20\n\t"
         "mov r12, r0\n\t"
         "ldmia r12!, {r0-r3}\n\t"
         "stmia sp, {r0-r3}\n\t"
-        "mov r0, #10\n\t"
+        "mov r0, #5\n\t"
         "str r0, [sp, #16]\n\t"
         "ldmia r12, {r0-r11}\n\t"
         "mov r0, r0, ror #7\n\t"
@@ -1267,57 +1281,64 @@ static void ChaChaPermute(const u32 *inputP, u32 *outputP)
         "mov r11, r11, ror #8\n\t"
         "ldmia sp, {r12, lr}\n\t"
         "1:\n\t"
-        CHACHA_PAIR(r0, r4, r8, r1, r5, r9)     /* columns 0, 1 */
-        "stmia sp, {r12, lr}\n\t"
-        "ldr r12, [sp, #8]\n\t"
-        "ldr lr, [sp, #12]\n\t"
-        CHACHA_PAIR(r2, r6, r10, r3, r7, r11)   /* columns 2, 3 */
-        CHACHA_PAIR(r3, r4, r9, r0, r5, r10)    /* diagonals 2, 3 */
-        "str r12, [sp, #8]\n\t"
-        "str lr, [sp, #12]\n\t"
-        "ldr r12, [sp, #16]\n\t"
-        /* The final quarter pair preserves the loop counter's flags. */
-        "subs r12, r12, #1\n\t"
-        "str r12, [sp, #16]\n\t"
-        "ldmia sp, {r12, lr}\n\t"
-        CHACHA_PAIR(r1, r6, r11, r2, r7, r8)    /* diagonals 0, 1 */
+        /* Five iterations of two double rounds give all twenty rounds.
+         * The final quarter pair preserves the loop counter's flags. */
+        CHACHA_DOUBLE("")
+        CHACHA_DOUBLE(
+            "ldr r12, [sp, #16]\n\t"
+            "subs r12, r12, #1\n\t"
+            "str r12, [sp, #16]\n\t")
         "bne 1b\n\t"
         "stmia sp, {r12, lr}\n\t"
+        /* Fold the final B and D rotations into feed-forward. Store D
+         * first to free r8-r11 for the other input rows, then work back
+         * to row A with decrement-before loads and stores. */
+        "ldr r12, [sp, #20]\n\t"
+        "ldr lr, [r12, #48]\n\t"
+        "add r8, lr, r8, ror #24\n\t"
+        "ldr lr, [r12, #52]\n\t"
+        "add r9, lr, r9, ror #24\n\t"
+        "ldr lr, [r12, #56]\n\t"
+        "add r10, lr, r10, ror #24\n\t"
+        "ldr lr, [r12, #60]\n\t"
+        "add r11, lr, r11, ror #24\n\t"
         "ldr lr, [sp, #24]\n\t"
-        "mov r0, r0, ror #25\n\t"
-        "mov r1, r1, ror #25\n\t"
-        "mov r2, r2, ror #25\n\t"
-        "mov r3, r3, ror #25\n\t"
-        "mov r8, r8, ror #24\n\t"
-        "mov r9, r9, ror #24\n\t"
-        "mov r10, r10, ror #24\n\t"
-        "mov r11, r11, ror #24\n\t"
-        "add r12, lr, #16\n\t"
-        "stmia r12, {r0-r11}\n\t"
+        "add r12, r12, #48\n\t"
+        "add lr, lr, #48\n\t"
+        "stmia lr, {r8-r11}\n\t"
+        "ldmdb r12!, {r8-r11}\n\t"
+        "add r4, r8, r4\n\t"
+        "add r5, r9, r5\n\t"
+        "add r6, r10, r6\n\t"
+        "add r7, r11, r7\n\t"
+        "stmdb lr!, {r4-r7}\n\t"
+        "ldmdb r12!, {r8-r11}\n\t"
+        "add r0, r8, r0, ror #25\n\t"
+        "add r1, r9, r1, ror #25\n\t"
+        "add r2, r10, r2, ror #25\n\t"
+        "add r3, r11, r3, ror #25\n\t"
+        "stmdb lr!, {r0-r3}\n\t"
         "ldmia sp, {r0-r3}\n\t"
-        "stmia lr, {r0-r3}\n\t"
+        "ldmdb r12, {r8-r11}\n\t"
+        "add r0, r8, r0\n\t"
+        "add r1, r9, r1\n\t"
+        "add r2, r10, r2\n\t"
+        "add r3, r11, r3\n\t"
+        "stmdb lr, {r0-r3}\n\t"
         /* Erase the four spilled state words. */
         "mov r0, #0\n\t"
         "mov r1, #0\n\t"
         "mov r2, #0\n\t"
         "mov r3, #0\n\t"
         "stmia sp, {r0-r3}\n\t"
-        "add sp, sp, #24\n\t"
-        "pop {r1, r4-r11, lr}\n\t"
+        "add sp, sp, #20\n\t"
+        "pop {r0, r1, r4-r11, lr}\n\t"
         "bx lr\n\t"
     );
 }
+#undef CHACHA_DOUBLE
 #undef CHACHA_PAIR
 #undef CHACHA_SHIFT
-
-static void ChaChaBlock(const u32 *inputP, u32 *outputP)
-{
-    /* Both callers supply distinct state and keystream arrays. */
-    ChaChaPermute(inputP, outputP);
-#pragma clang loop unroll(full)
-    for (u32 index = 0; index < 16; index++)
-        outputP[index] += inputP[index];
-}
 #else
 static __inline__ u32 RotateLeft(u32 value, u32 count)
 {
@@ -1373,6 +1394,24 @@ static void ChaChaCrypt(u32 *stateP, const u8 *inputP, u8 *outputP,
     while (length >= 64U) {
         ChaChaBlock(stateP, stream);
         if (ARMLET_ALIGNED(inputP) && ARMLET_ALIGNED(outputP)) {
+#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
+            /* Read each group before storing it so input and output
+             * can be the same buffer. Each operand advances separately. */
+            const u32 *streamP = stream;
+            __asm__ volatile(
+                ".rept 4\n\t"
+                "ldmia %[src]!, {r0-r3}\n\t"
+                "ldmia %[ks]!, {r4, r5, r12, lr}\n\t"
+                "eor r0, r0, r4\n\t"
+                "eor r1, r1, r5\n\t"
+                "eor r2, r2, r12\n\t"
+                "eor r3, r3, lr\n\t"
+                "stmia %[dst]!, {r0-r3}\n\t"
+                ".endr\n\t"
+                : [src] "+&r"(inputP), [ks] "+&r"(streamP), [dst] "+&r"(outputP)
+                :
+                : "r0", "r1", "r2", "r3", "r4", "r5", "r12", "lr", "memory");
+#else
             const AliasU32 *inWordsP = (const AliasU32 *)inputP;
             AliasU32 *outWordsP = (AliasU32 *)outputP;
 #if defined(__clang__)
@@ -1380,41 +1419,66 @@ static void ChaChaCrypt(u32 *stateP, const u8 *inputP, u8 *outputP,
 #endif
             for (index = 0; index < 16; index++)
                 outWordsP[index] = inWordsP[index] ^ stream[index];
+            inputP += 64;
+            outputP += 64;
+#endif
         } else {
-            for (index = 0; index < 16; index++)
-                StoreLittle32(outputP + index * 4U,
-                    LoadLittle32(inputP + index * 4U) ^ stream[index]);
+            const u8 *bytes = (const u8 *)stream;
+            u32 head = 4U - ((__UINTPTR_TYPE__)inputP & 3U);
+            if (head < 4U && ARMLET_ALIGNED(outputP + head)) {
+                /* Equal offsets, including in-place. After 1..3 bytes
+                 * both pointers are aligned. Shift adjacent keystream
+                 * words for the next 60 bytes, then finish bytewise. */
+                u32 shift = 8U * head;
+                const AliasU32 *in = (const AliasU32 *)(inputP + head);
+                AliasU32 *out = (AliasU32 *)(outputP + head);
+                for (index = 0; index < head; index++)
+                    outputP[index] = inputP[index] ^ bytes[index];
+#if defined(__clang__)
+#pragma clang loop unroll(full)
+#endif
+                for (index = 0; index < 15; index++)
+                    out[index] = in[index] ^ (stream[index] >> shift) ^
+                        (stream[index + 1] << (32U - shift));
+                for (index = head + 60U; index < 64U; index++)
+                    outputP[index] = inputP[index] ^ bytes[index];
+            } else {
+#if defined(__clang__)
+#pragma clang loop unroll_count(4)
+#endif
+                for (index = 0; index < 16U; index++)
+                    StoreLittle32(outputP + index * 4U,
+                        LoadLittle32(inputP + index * 4U) ^ stream[index]);
+            }
+            inputP += 64;
+            outputP += 64;
         }
         stateP[12]++;
-        inputP += 64;
-        outputP += 64;
         length -= 64U;
     }
     if (length != 0) {
         ChaChaBlock(stateP, stream);
         for (index = 0; index < length; index++)
-            outputP[index] = (u8)(inputP[index] ^
-                (stream[index >> 2] >> (8U * (index & 3U))));
+            outputP[index] = inputP[index] ^ ((const u8 *)stream)[index];
     }
     ClearSecret(stream, sizeof(stream));
 }
 
-/* Poly1305 in five 26-bit limbs, as in poly1305-donna-32. */
+/* Poly1305 in radix 2^32. Clamping makes r1..r3 multiples of four.
+ * Since 2^130 = 5 mod p, use s = 5*r/4 for terms at bit 128 and
+ * above. Only h4*r0 and the carry into bit 128 need a separate fold. */
 typedef struct Poly1305 {
-    u32 r[5];
+    u32 r[4];
     u32 h[5];
     u32 pad[4];
 } Poly1305;
 
-#define POLY_MASK 0x3ffffffU
-
 static void PolyInit(Poly1305 *polyP, const u32 *keyP)
 {
-    polyP->r[0] = keyP[0] & 0x3ffffffU;
-    polyP->r[1] = ((keyP[0] >> 26) | (keyP[1] << 6)) & 0x3ffff03U;
-    polyP->r[2] = ((keyP[1] >> 20) | (keyP[2] << 12)) & 0x3ffc0ffU;
-    polyP->r[3] = ((keyP[2] >> 14) | (keyP[3] << 18)) & 0x3f03fffU;
-    polyP->r[4] = (keyP[3] >> 8) & 0x00fffffU;
+    polyP->r[0] = keyP[0] & 0x0fffffffU;
+    polyP->r[1] = keyP[1] & 0x0ffffffcU;
+    polyP->r[2] = keyP[2] & 0x0ffffffcU;
+    polyP->r[3] = keyP[3] & 0x0ffffffcU;
     polyP->h[0] = polyP->h[1] = polyP->h[2] = polyP->h[3] = polyP->h[4] = 0;
     polyP->pad[0] = keyP[4];
     polyP->pad[1] = keyP[5];
@@ -1427,14 +1491,14 @@ static void PolyInit(Poly1305 *polyP, const u32 *keyP)
 static void PolyPadded(Poly1305 *polyP, const u8 *dataP, u32 length)
 {
     u32 r0 = polyP->r[0], r1 = polyP->r[1], r2 = polyP->r[2];
-    u32 r3 = polyP->r[3], r4 = polyP->r[4];
-    u32 s1 = r1 * 5U, s2 = r2 * 5U, s3 = r3 * 5U, s4 = r4 * 5U;
+    u32 r3 = polyP->r[3];
+    u32 s1 = r1 + (r1 >> 2), s2 = r2 + (r2 >> 2), s3 = r3 + (r3 >> 2);
     u32 h0 = polyP->h[0], h1 = polyP->h[1], h2 = polyP->h[2];
     u32 h3 = polyP->h[3], h4 = polyP->h[4];
     u32 aligned = ARMLET_ALIGNED(dataP);
     while (length != 0) {
-        u32 t0, t1, t2, t3, c;
-        u64 d0, d1, d2, d3, d4;
+        u32 t0, t1, t2, t3, d4;
+        u64 d0, d1, d2, d3, f;
         if (length >= 16U) {
             if (aligned) {
                 const AliasU32 *wordsP = (const AliasU32 *)dataP;
@@ -1446,7 +1510,7 @@ static void PolyPadded(Poly1305 *polyP, const u8 *dataP, u32 length)
             dataP += 16;
             length -= 16U;
         } else {
-            u8 block[16];
+            u8 block[16] __attribute__((aligned(4)));
             u32 index;
             for (index = 0; index < 16; index++)
                 block[index] = index < length ? dataP[index] : 0;
@@ -1454,28 +1518,31 @@ static void PolyPadded(Poly1305 *polyP, const u8 *dataP, u32 length)
             t2 = LoadLittle32(block + 8); t3 = LoadLittle32(block + 12);
             length = 0;
         }
-        h0 += t0 & POLY_MASK;
-        h1 += ((t0 >> 26) | (t1 << 6)) & POLY_MASK;
-        h2 += ((t1 >> 20) | (t2 << 12)) & POLY_MASK;
-        h3 += ((t2 >> 14) | (t3 << 18)) & POLY_MASK;
-        h4 += (t3 >> 8) | (1U << 24);
-        d0 = (u64)h0 * r0 + (u64)h1 * s4 + (u64)h2 * s3 + (u64)h3 * s2 +
-            (u64)h4 * s1;
-        d1 = (u64)h0 * r1 + (u64)h1 * r0 + (u64)h2 * s4 + (u64)h3 * s3 +
-            (u64)h4 * s2;
-        d2 = (u64)h0 * r2 + (u64)h1 * r1 + (u64)h2 * r0 + (u64)h3 * s4 +
-            (u64)h4 * s3;
+        /* Each padded block has an implicit 1 at bit 128. */
+        f = (u64)h0 + t0; h0 = (u32)f;
+        f = (u64)h1 + t1 + (f >> 32); h1 = (u32)f;
+        f = (u64)h2 + t2 + (f >> 32); h2 = (u32)f;
+        f = (u64)h3 + t3 + (f >> 32); h3 = (u32)f;
+        h4 += 1U + (u32)(f >> 32);
+
+        /* h4 <= 6 here, r < 2^28 per word and s < 5*2^26.
+         * Each column including carry fits in 63 bits. */
+        d0 = (u64)h0 * r0 + (u64)h1 * s3 + (u64)h2 * s2 + (u64)h3 * s1;
+        d1 = (u64)h0 * r1 + (u64)h1 * r0 + (u64)h2 * s3 + (u64)h3 * s2 +
+            (u64)h4 * s1 + (d0 >> 32);
+        d2 = (u64)h0 * r2 + (u64)h1 * r1 + (u64)h2 * r0 + (u64)h3 * s3 +
+            (u64)h4 * s2 + (d1 >> 32);
         d3 = (u64)h0 * r3 + (u64)h1 * r2 + (u64)h2 * r1 + (u64)h3 * r0 +
-            (u64)h4 * s4;
-        d4 = (u64)h0 * r4 + (u64)h1 * r3 + (u64)h2 * r2 + (u64)h3 * r1 +
-            (u64)h4 * r0;
-        c = (u32)(d0 >> 26); h0 = (u32)d0 & POLY_MASK;
-        d1 += c; c = (u32)(d1 >> 26); h1 = (u32)d1 & POLY_MASK;
-        d2 += c; c = (u32)(d2 >> 26); h2 = (u32)d2 & POLY_MASK;
-        d3 += c; c = (u32)(d3 >> 26); h3 = (u32)d3 & POLY_MASK;
-        d4 += c; c = (u32)(d4 >> 26); h4 = (u32)d4 & POLY_MASK;
-        h0 += c * 5U; c = h0 >> 26; h0 &= POLY_MASK;
-        h1 += c;
+            (u64)h4 * s3 + (d2 >> 32);
+        d4 = h4 * r0 + (u32)(d3 >> 32);
+
+        /* d4 < 11*2^28, so 5*floor(d4/4) fits in a word.
+         * Propagating the carry restores h4 <= 4. */
+        f = (u64)(u32)d0 + ((d4 & ~3U) + (d4 >> 2)); h0 = (u32)f;
+        f = (u64)(u32)d1 + (f >> 32); h1 = (u32)f;
+        f = (u64)(u32)d2 + (f >> 32); h2 = (u32)f;
+        f = (u64)(u32)d3 + (f >> 32); h3 = (u32)f;
+        h4 = (d4 & 3U) + (u32)(f >> 32);
     }
     polyP->h[0] = h0; polyP->h[1] = h1; polyP->h[2] = h2;
     polyP->h[3] = h3; polyP->h[4] = h4;
@@ -1485,30 +1552,17 @@ static void PolyFinish(Poly1305 *polyP, u8 *tagP)
 {
     u32 h0 = polyP->h[0], h1 = polyP->h[1], h2 = polyP->h[2];
     u32 h3 = polyP->h[3], h4 = polyP->h[4];
-    u32 g0, g1, g2, g3, g4, c, mask;
+    u32 mask;
     u64 f;
-    c = h1 >> 26; h1 &= POLY_MASK;
-    h2 += c; c = h2 >> 26; h2 &= POLY_MASK;
-    h3 += c; c = h3 >> 26; h3 &= POLY_MASK;
-    h4 += c; c = h4 >> 26; h4 &= POLY_MASK;
-    h0 += c * 5U; c = h0 >> 26; h0 &= POLY_MASK;
-    h1 += c;
-    /* h - p, kept only if it did not go below zero */
-    g0 = h0 + 5U; c = g0 >> 26; g0 &= POLY_MASK;
-    g1 = h1 + c; c = g1 >> 26; g1 &= POLY_MASK;
-    g2 = h2 + c; c = g2 >> 26; g2 &= POLY_MASK;
-    g3 = h3 + c; c = g3 >> 26; g3 &= POLY_MASK;
-    g4 = h4 + c - (1U << 26);
-    mask = (g4 >> 31) - 1U;
-    g0 &= mask; g1 &= mask; g2 &= mask; g3 &= mask; g4 &= mask;
-    mask = ~mask;
-    h0 = (h0 & mask) | g0; h1 = (h1 & mask) | g1; h2 = (h2 & mask) | g2;
-    h3 = (h3 & mask) | g3; h4 = (h4 & mask) | g4;
-    h0 = h0 | (h1 << 26);
-    h1 = (h1 >> 6) | (h2 << 20);
-    h2 = (h2 >> 12) | (h3 << 14);
-    h3 = (h3 >> 18) | (h4 << 8);
-    f = (u64)h0 + polyP->pad[0]; h0 = (u32)f;
+
+    /* h < 2p. If h + 5 carries past bit 129, subtract p by adding
+     * five before truncating to the low 128 bits of the tag. */
+    f = (u64)h0 + 5U;
+    f = (u64)h1 + (f >> 32);
+    f = (u64)h2 + (f >> 32);
+    f = (u64)h3 + (f >> 32);
+    mask = 0U - ((h4 + (u32)(f >> 32)) >> 2);
+    f = (u64)h0 + polyP->pad[0] + (mask & 5U); h0 = (u32)f;
     f = (u64)h1 + polyP->pad[1] + (f >> 32); h1 = (u32)f;
     f = (u64)h2 + polyP->pad[2] + (f >> 32); h2 = (u32)f;
     f = (u64)h3 + polyP->pad[3] + (f >> 32); h3 = (u32)f;
@@ -1518,13 +1572,27 @@ static void PolyFinish(Poly1305 *polyP, u8 *tagP)
     StoreLittle32(tagP + 12, h3);
 }
 
+#ifdef PALM_ARMLET_HOST_TEST
+/* Exercise clamping and final reduction with keys chosen independently
+ * of the ChaCha20 block function. The AEAD pads its last block with zeros. */
+void PalmTlsArmletTestPolyPadded(const u32 *keyP, const u8 *dataP,
+                                 u32 length, u8 *tagP)
+{
+    Poly1305 poly;
+    PolyInit(&poly, keyP);
+    PolyPadded(&poly, dataP, length);
+    PolyFinish(&poly, tagP);
+    ClearSecret(&poly, sizeof(poly));
+}
+#endif
+
 /* The RFC 8439 AEAD tag over AAD and ciphertext. */
 static void ChaChaPolyTag(const u32 *polyKeyP, const u8 *aadP,
                           u32 aadLength, const u8 *cipherP, u32 length,
                           u8 *tagP)
 {
     Poly1305 poly;
-    u8 lengths[16];
+    u8 lengths[16] __attribute__((aligned(4)));
     PolyInit(&poly, polyKeyP);
     PolyPadded(&poly, aadP, aadLength);
     PolyPadded(&poly, cipherP, length);

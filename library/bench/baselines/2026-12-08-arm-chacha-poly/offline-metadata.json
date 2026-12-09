@@ -1,0 +1,146 @@
+{
+  "mips": 100,
+  "measurement": "Offline ChaCha20-Poly1305 encryption, 32-byte key 00..1f, nonce 00..0b, zero plaintext, 13 bytes of zero AAD and separate output.",
+  "baseline_commit": "a99eeaea02e6e411566abefaec81ca835a38c60b",
+  "clang": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+  "session_sha256": {
+    "e2": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+    "tx": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374"
+  },
+  "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+  "local_arm_build_config": "clang --target=armv4t-none-eabi -mcpu=arm7tdmi -march=armv4t -marm -Os",
+  "builds": {
+    "baseline": {
+      "arm_image_sha256": "82a81e11319bd59c0da68a6e4564235a103a887ec675fd5bbdc0c8b267e402b6",
+      "arm_image_bytes": 61308,
+      "prc_sha256": "c9e6030f9d76bdcbbf0d38185d0281cbb65572a0c55503aa9b1ce61df7869e52",
+      "library_sha256": "5fb26e935de546ebc1c893b8e9e9454fd9a25b1939b88c00abcc775b9a9b0e99",
+      "multiply_c_sha256": "05372eaaeeec4982abbd2820f19e2d49ad54868cea93c65c0e3cc6a5bc426066",
+      "abi_header_sha256": "e3c9b8ad036cc09379b67e5c47296daf8a22c96b3ffa664dc4f549356f47689c",
+      "bench_c_sha256": "69c2b9423b52b1f1336320baafeb1fed455954e40ae96ccef0243d8bbaa3323c",
+      "bench_h_sha256": "3c6d11eb31bd210a85227d2c5b3f22f7dd59dba9420b1cc635e5a2d410163dc1",
+      "generate-vectors_mjs_sha256": "291c50ad2864a7745463e1484707f03e696a27eaeaef4b9ca03caba1eb6895ed"
+    },
+    "candidate": {
+      "arm_image_sha256": "3855aa83f5975d01914b715d6bda8ee608a228a207af1367637b87fb6d74ae3a",
+      "arm_image_bytes": 61420,
+      "prc_sha256": "96a9fcace28a677e299be1f79fbb87b355f253ad74adbf8af6736ff8b60e3da1",
+      "library_sha256": "c7e298cd2a4de4ea5d633910e0b815e1fe67e045d5ed29ed7a010d99c1fdda00",
+      "multiply_c_sha256": "0993c2f7205b01d1f178a67bfc75ee4b251ce88aa49f1f80766e4bf373775bcb",
+      "abi_header_sha256": "e3c9b8ad036cc09379b67e5c47296daf8a22c96b3ffa664dc4f549356f47689c",
+      "bench_c_sha256": "69c2b9423b52b1f1336320baafeb1fed455954e40ae96ccef0243d8bbaa3323c",
+      "bench_h_sha256": "3c6d11eb31bd210a85227d2c5b3f22f7dd59dba9420b1cc635e5a2d410163dc1",
+      "generate-vectors_mjs_sha256": "291c50ad2864a7745463e1484707f03e696a27eaeaef4b9ca03caba1eb6895ed"
+    }
+  },
+  "independent_sessions_per_board_and_build": 2,
+  "timer_hz": 100,
+  "pooling": "Median of the ten per-sample elapsed/iterations estimates. Per-run columns each summarize five samples.",
+  "baseline_source": "The four isolated candidate sessions for 2026-12-08-arm-aes-bulk supplied all baseline ChaCha cases. Re-extraction of the original Palm databases confirmed the tracked AES rows. Both PRCs, the native image, input vectors, saved sessions and cp-uarm were checked by hash against that archive and a99eeae.",
+  "candidate_run_selection": "Two independent sessions per board run serially at a 100 MIPS limit on December 8.",
+  "workload": "The offline timer includes a 68K loop that converts each of 16 little-endian state words to the big-endian request format and calls the native record primitive. Production copies an already-big-endian 64-byte state and sets the record pointers on each call. Each batch checks the 16-byte tag and a checksum of the last min(record length, 512) bytes of ciphertext against Node/OpenSSL.",
+  "control_cases": "SHA-256 compression of eight blocks and AES-128-GCM decryption of 16384 bytes, in microseconds per operation.",
+  "controls": {
+    "reference_us_per_op": {
+      "sha256_8_blocks": 205.078125,
+      "gcm_decrypt_16384": 12187.5
+    },
+    "rule": "Before candidate timing, we set a 5% tolerance against the pooled medians of both independent controls across all four baseline sessions. See offline-controls.csv for all trials and their selection reasons.",
+    "excluded_candidate_controls_us_per_op": {
+      "tx-candidate-1-1": {
+        "sha256_8_blocks": 214.84375,
+        "gcm_decrypt_16384": 13750.0
+      }
+    }
+  },
+  "results_csv_sha256": {
+    "baseline": {
+      "e2": {
+        "1": "4e5a1662ab9aaccbd651d3dd913322132833373bad43c463a7a87361b163cdb4",
+        "2": "dcae9e5db4ecc19abf5af460311518c599405c10a7d707b3fd1ecc7ffe882031"
+      },
+      "tx": {
+        "1": "e33002255b2fadf345c91207fc94810d1fdbeb6cbd0f496529316cf6e7bbd03b",
+        "2": "760aec70cae0512fea4e7932f8e7717679d4d4d753b342061be254c1e6ab3675"
+      }
+    },
+    "candidate": {
+      "e2": {
+        "1": "cd50d48e99f56b16cad62039ec30a033944ca41e981672124f8c25a431d99b83",
+        "2": "2c7920d2ed75e1c592266f245047e67bc28933f751d883b2ce46ee9643fac6d3"
+      },
+      "tx": {
+        "1": "a56c03e410c734d4d98f4be97779ff41312442964bdd71546d1887ea8797a22b",
+        "2": "a009a2d8f968b2318292223508c74ede2236c9d5db96dc47a7ab16ddd07a2278"
+      }
+    }
+  },
+  "record_address_mod4": {
+    "baseline": {
+      "e2": {
+        "1": 0,
+        "2": 0
+      },
+      "tx": {
+        "1": 0,
+        "2": 0
+      }
+    },
+    "candidate": {
+      "e2": {
+        "1": 0,
+        "2": 0
+      },
+      "tx": {
+        "1": 0,
+        "2": 0
+      }
+    }
+  },
+  "control_medians_us_per_op": {
+    "e2": {
+      "baseline": {
+        "1": {
+          "sha256_8_blocks": 205.078125,
+          "gcm_decrypt_16384": 12187.5
+        },
+        "2": {
+          "sha256_8_blocks": 205.078125,
+          "gcm_decrypt_16384": 12187.5
+        }
+      },
+      "candidate": {
+        "1": {
+          "sha256_8_blocks": 205.078125,
+          "gcm_decrypt_16384": 12500.0
+        },
+        "2": {
+          "sha256_8_blocks": 205.078125,
+          "gcm_decrypt_16384": 12500.0
+        }
+      }
+    },
+    "tx": {
+      "baseline": {
+        "1": {
+          "sha256_8_blocks": 214.84375,
+          "gcm_decrypt_16384": 11875.0
+        },
+        "2": {
+          "sha256_8_blocks": 214.84375,
+          "gcm_decrypt_16384": 12187.5
+        }
+      },
+      "candidate": {
+        "1": {
+          "sha256_8_blocks": 214.84375,
+          "gcm_decrypt_16384": 12500.0
+        },
+        "2": {
+          "sha256_8_blocks": 214.84375,
+          "gcm_decrypt_16384": 12500.0
+        }
+      }
+    }
+  }
+}
