@@ -124,14 +124,16 @@ for clock in 1 16; do
 done
 ```
 
-The host differential test compares both native paths with the RFC 7748
-reference ladder. It covers published vectors, different masking inputs,
-noncanonical peer encodings, and rejection of all-zero shared secrets.
+The host differential test runs as part of `make check`. It compares both
+native paths with the RFC 7748 reference ladder. It covers all signed
+fixed-base digits, scalar carry boundaries, published vectors, different
+masking inputs, noncanonical peers and rejection of all-zero shared secrets.
 
 ```sh
 python3 library/bench/check-x25519-68k.py
 ```
 
+[Stock m515 X25519 key generation and full handshakes against `05ea6f3`](baselines/2026-12-09-dragonball-x25519-keygen) ·
 [Stock m515 X25519 agreement and full handshakes against `93f7f9e`](baselines/2026-11-21-dragonball-x25519-stock-agreement) ·
 [X25519 multiplication and squaring after the CertificateVerify optimization](baselines/2026-11-21-dragonball-x25519-field-columns) ·
 [X25519 ladder profile and warm handshake comparison](baselines/2026-11-21-dragonball-x25519-ladder) ·

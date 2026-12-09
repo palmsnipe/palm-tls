@@ -136,8 +136,22 @@ def check_peer_multiplier_sources(machine):
     print('# All 192 peer-product MULU sources matched the public coefficients')
 
 
-def check_clamped_tail(machine):
-    vectors = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'bench/check-x25519-68k.py'))
+def check_signed_comb(machine, vectors):
+    out, scalar, scale = (0x101002 + i * 256 for i in range(3))
+    rng = random.Random(25519)
+    for i, private in enumerate(vectors['comb_scalars']()):
+        blind = (1, P - 1, rng.randrange(1, P))[i % 3].to_bytes(32, 'little')
+        machine.cpu.mem_write(scalar, private)
+        machine.cpu.mem_write(scale, blind)
+        machine.cpu.mem_write(out - 2, b'OK' + b'\xa5' * 32 + b'OK')
+        machine.invoke('PalmTlsX25519FixedBase', (out, scalar, scale), False)
+        assert machine.cpu.mem_read(out - 2, 36) == b'OK' + vectors['reference'](private) + b'OK', i
+        assert machine.cpu.mem_read(scalar, 32) == private
+        assert machine.cpu.mem_read(scale, 32) == blind
+    print('# Signed comb digits and scalar carry boundaries passed')
+
+
+def check_clamped_tail(machine, vectors):
     out, scalar, peer, scale, mask = (0x101002 + i * 256 for i in range(5))
     for private, public, expected in vectors['AGREEMENT_VECTORS']:
         machine.cpu.mem_write(peer, public)
@@ -206,7 +220,9 @@ def main():
     print(f'# {verify(candidate)} linked field cases passed')
     check_balanced_multipliers(candidate)
     check_peer_multiplier_sources(candidate)
-    check_clamped_tail(candidate)
+    vectors = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'bench/check-x25519-68k.py'))
+    check_signed_comb(candidate, vectors)
+    check_clamped_tail(candidate, vectors)
     if args.baseline:
         baseline = M68k(args.baseline, args.nm)
         rng = random.Random(68255)

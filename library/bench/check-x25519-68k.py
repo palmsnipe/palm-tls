@@ -49,6 +49,26 @@ def reference(scalar, peer=BASE):
     return (x2 * pow(z2, P - 2, P) % P).to_bytes(32, 'little')
 
 
+def comb_scalars():
+    """Exercise all signed digits in each of the three five-tooth tables."""
+    order = (1 << 252) + 27742317777372353535851937790883648493
+    bias = (1 << 255) - 1 - order
+    # Row 3 avoids the clamped bits. Set all three groups to the same
+    # digit in the biased scalar, then undo the bias before the call.
+    teeth = [4 + 17 * i for i in range(15)]
+    template = ((3 << 253) + bias) & ~sum(1 << bit for bit in teeth)
+    for digit in range(32):
+        encoded = template | sum(((digit >> (i % 5)) & 1) << bit
+                                 for i, bit in enumerate(teeth))
+        scalar = encoded - bias
+        assert (1 << 254) <= scalar < (1 << 255) and scalar % 8 == 0
+        yield scalar.to_bytes(32, 'little')
+    # Straddle a carry into the most significant byte of the biased scalar.
+    boundary = ((3 << 254) - bias) & ~7
+    for scalar in (boundary, boundary + 8):
+        yield scalar.to_bytes(32, 'little')
+
+
 def check(library):
     module = ctypes.CDLL(str(library))
     keygen = module.PalmTlsX25519FixedBase
@@ -61,7 +81,8 @@ def check(library):
     assert reference(ALICE) == ALICE_PUBLIC and reference(BOB) == BOB_PUBLIC
     scalars = [ALICE, BOB, bytes(32), b'\xff' * 32, b'\x55' * 32, b'\xaa' * 32]
     scalars.extend(hashlib.sha256(f'X25519 check {i}'.encode()).digest() for i in range(128))
-    for index, scalar in enumerate(scalars):
+    fixed_scalars = scalars + list(comb_scalars())
+    for index, scalar in enumerate(fixed_scalars):
         expected = reference(scalar)
         seed = hashlib.sha256(b'scale ' + scalar).digest()
         scale = int.from_bytes(seed, 'little') % (P - 1) + 1
@@ -71,7 +92,7 @@ def check(library):
                    buffer.from_buffer_copy(randomizer.to_bytes(32, 'little')))
             if bytes(output) != expected:
                 raise ValueError(f'wrong public key for fixture {index}, scale {randomizer}')
-    print(f'Matched {len(scalars) * 3} fixed-base X25519 outputs')
+    print(f'Matched {len(fixed_scalars) * 3} fixed-base X25519 outputs')
 
     fixtures = list(AGREEMENT_VECTORS)
     for scalar, peer, expected in AGREEMENT_VECTORS:

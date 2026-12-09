@@ -62,6 +62,7 @@ check: host
 	python3 results.py $(BUILD)/host.csv > $(BUILD)/host-summary.csv
 test:
 	python3 -m unittest discover -s . -p 'test_*.py'
+	python3 check-x25519-68k.py
 clean:
 	rm -rf $(BUILD)
 

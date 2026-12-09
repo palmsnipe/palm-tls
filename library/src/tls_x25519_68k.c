@@ -620,9 +620,9 @@ static void Double(EdwardsPoint *point)
     FieldMultiply(&point->t, &e, &h);
 }
 
-/* RFC 8032 §5.1.4 addition with the affine point's terms precomputed. T is
- * next used after doubling, so computing it here would be redundant. */
-static void AddMixed(EdwardsPoint *point, const AffineNiels *q)
+/* Consecutive mixed additions need the extended T coordinate. The
+ * last addition in each row is followed by doubling or conversion. */
+static void AddMixed(EdwardsPoint *point, const AffineNiels *q, bool needT)
 {
     Field a, b, c, d, e, f, g, h;
     FieldSubtract(&a, &point->y, &point->x);
@@ -638,47 +638,89 @@ static void AddMixed(EdwardsPoint *point, const AffineNiels *q)
     FieldMultiply(&point->x, &e, &f);
     FieldMultiply(&point->y, &g, &h);
     FieldMultiply(&point->z, &f, &g);
+    if (needT)
+        FieldMultiply(&point->t, &e, &h);
 }
 
-static void Select(AffineNiels *out, u16 digit)
+static void Select(AffineNiels *out, unsigned group, u16 digit)
 {
-    /* Volatile loads keep the whole table scan, even for the identity. */
-    const volatile AffineNiels *table = kComb;
+    /* A negative top digit selects the complement, then negates the point.
+     * Read every entry of this public group regardless of the digit. */
+    u16 negative = WordMask(1U ^ (digit >> (COMB_WIDTH - 1)));
+    u16 index = (digit ^ negative) & (COMB_ENTRIES - 1U);
+    const volatile AffineNiels *table = kComb[group];
     memset(out, 0, sizeof(*out));
-    for (u16 row = 0; row < (1U << COMB_WIDTH); row++) {
-        u16 difference = row ^ digit;
+    for (u16 row = 0; row < COMB_ENTRIES; row++) {
+        u16 difference = row ^ index;
         u16 mask = (u16)(((u16)(difference | (u16)(0U - difference)) >> 15) - 1U);
+#ifdef __m68k__
+        /* Each entry is three 32-byte fields aligned to a 68000 word. */
+        _Static_assert(sizeof(AffineNiels) == 24 * sizeof(u32), "68K comb entry");
+        const volatile AffineNiels *src = &table[row];
+        AffineNiels *dest = out;
+        u32 word, fullMask = (u32)(int32_t)(int16_t)mask;
+        __asm__ volatile(
+            ".rept 24\n\t"
+            "move.l (%[src])+,%[word]\n\t"
+            "and.l %[mask],%[word]\n\t"
+            "or.l %[word],(%[dest])+\n\t"
+            ".endr"
+            : [src] "+&a"(src), [dest] "+&a"(dest), [word] "=&d"(word)
+            : [mask] "d"(fullMask) : "cc", "memory");
+#else
         for (unsigned i = 0; i < LIMBS; i++) {
             out->plus.limb[i] |= table[row].plus.limb[i] & mask;
             out->minus.limb[i] |= table[row].minus.limb[i] & mask;
             out->xy2d.limb[i] |= table[row].xy2d.limb[i] & mask;
         }
+#endif
     }
+    /* Edwards negation swaps Y+X and Y-X and negates t = 2dXY.
+     * For canonical t, ~t - 37 = 2p - t fits without a borrow. */
+    for (unsigned i = 0; i < LIMBS; ++i) {
+        u16 delta = (out->plus.limb[i] ^ out->minus.limb[i]) & negative;
+        out->plus.limb[i] ^= delta;
+        out->minus.limb[i] ^= delta;
+        out->xy2d.limb[i] ^= negative;
+    }
+    SubtractWord(&out->xy2d, negative & 37U);
 }
 
 void PalmTlsX25519FixedBase(uint8_t output[32], const uint8_t scalar[32],
     const uint8_t projectiveScale[32])
 {
     struct {
-        uint8_t scalar[32];
+        uint8_t scalar[sizeof(kCombBias)];
         EdwardsPoint point;
         AffineNiels addend;
     } work = {0};
 
     ClampScalar(work.scalar, scalar);
-    /* Start at the Edwards identity scaled by the supplied randomizer. */
+    /* If bit i of (k + bias)/2 is b[i], the signed digits contribute
+     * sum((2*b[i]-1)*2^i) = k - order. Clamping makes k even, so the
+     * low bit of the biased scalar is zero. Skip it when gathering bits. */
+    u16 carry = 0;
+    for (unsigned i = 0; i < sizeof(work.scalar); ++i) {
+        carry += work.scalar[i] + kCombBias[i];
+        work.scalar[i] = (uint8_t)carry;
+        carry >>= 8;
+    }
+
+    /* The first doubling of the blinded identity is redundant. */
     DecodeField(&work.point.z, projectiveScale);
     work.point.y = work.point.z;
-    for (int row = COMB_ROWS - 1; row >= 0; row--) {
-        u16 digit = 0;
-        for (unsigned tooth = 0; tooth < COMB_WIDTH; tooth++) {
-            unsigned bit = (unsigned)row + tooth * COMB_ROWS;
-            if (bit < 255)
+    for (int row = COMB_ROWS - 1; row >= 0; --row) {
+        if (row != COMB_ROWS - 1)
+            Double(&work.point);
+        for (unsigned group = 0; group < COMB_GROUPS; ++group) {
+            u16 digit = 0;
+            for (unsigned tooth = 0; tooth < COMB_WIDTH; ++tooth) {
+                unsigned bit = 1U + (unsigned)row + (group * COMB_WIDTH + tooth) * COMB_ROWS;
                 digit |= ((work.scalar[bit / 8] >> (bit % 8)) & 1U) << tooth;
+            }
+            Select(&work.addend, group, digit);
+            AddMixed(&work.point, &work.addend, group + 1U < COMB_GROUPS);
         }
-        Double(&work.point);
-        Select(&work.addend, digit);
-        AddMixed(&work.point, &work.addend);
     }
 
     /* Convert Edwards y = Y/Z to the Montgomery u = (Z+Y)/(Z-Y). */

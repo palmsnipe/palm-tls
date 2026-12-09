@@ -1,5 +1,16 @@
 # PalmTLS performance review
 
+## DragonBall X25519 key generation
+
+Compared with `05ea6f3`, the median warm X25519 key share took 570 ms
+instead of 805 ms on the stock-speed Palm m515 emulator. The warm full
+TLS 1.3 handshake fell from 4.545 to 4.330 s (4.7%) and the cold full
+handshake from 8.310 to 8.070 s (2.9%). Three smaller signed tables
+reduce the number of doublings from 43 to 16 and the table reads from
+264,192 to 78,336 bytes per key. The full 68K PRC shrank by 1,184 bytes.
+Peak stack depth in the linked key generator remained at 1,046 bytes.
+[Stock m515 timings, signed comb and linked traces](bench/baselines/2026-12-09-dragonball-x25519-keygen)
+
 ## ARM SHA-256 and HMAC-SHA256
 
 Compared with `b17cf8e`, median SHA-256 time fell 14.3% for one block

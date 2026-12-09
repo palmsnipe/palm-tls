@@ -1,0 +1,73 @@
+{
+  "baseline_commit": "05ea6f31137ca695a1d261a56b98ea2f96f8e7ff",
+  "platform": "CloudpilotEmu, Palm OS 4.1 m515, stock 1x DragonBall, private session copies and native NetLib redirection to localhost.",
+  "method": "Two runs per build, each with five alternating cold and warm full TLS 1.3 handshakes. Cold purges the engine and context. Warm reuses the trust context with fresh X25519 keys and a live P-256 CertificateVerify. All ten probes per run negotiated X25519, TLS_AES_128_GCM_SHA256 and one ClientHello. Hostname and CA rejection and TLS 1.2 were checked afterward.",
+  "clock": "100 Hz Palm ticks. Total is engine load plus handshake, excluding TCP connection setup and post-handshake time. Each pooled median uses ten individual measurements per case. Keyshare measures client key-share generation. Multiply and map are nested within key agreement. CertificateVerify and issuer verification are nested within signature time.",
+  "fixture": {
+    "trust_anchor_count": 8,
+    "trust_bytes": 4560,
+    "trust_sha256": "956bd2d265a0c780fbe255835dbf6c437b6bed2e6aeb5c6dee799c58fa0673aa",
+    "leaf_sha256": "aea233816457e554350bbd55c4e553891e0a0a553b3fd52ac8458c40b4fe8d8b",
+    "port": 23443,
+    "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+    "tls13_group": "x25519"
+  },
+  "wolfssl": {
+    "version": "5.9.4",
+    "commit": "3c5eead44904df64e6a5a1f4ebdce377d35a849a",
+    "fast_hex": 1,
+    "fingerprint": "a753282046e7748c5ac2181a24c245a7919b85b752fcfe4302690c69160c5198"
+  },
+  "toolchain": "m68k-none-elf-gcc 16.1.0 -m68000 -mshort -Os",
+  "wolfssl_68k_tls13_archive_sha256": "f06199709b74c9e561a8fa67e08bae8ac571faebe5e6df2b3de2d47fceacb2b8",
+  "session_sha256": "5f208009b2a26a044961a876b7461155916446ada671670d8eac0d996c175bb6",
+  "emulator_sha256": "6894c538666df16dfce41b26704a6eb274fad1d621163a961fb8f17d68a7027e",
+  "benchmark_prc_sha256": "40911aa2fe001458f9134db955e81b1db9e4b089fa511a6323407bb9b1bdd61a",
+  "library_validation": "Full 68K PRCs with standard phase counters. Isolated rebuilds matched every resource byte. Only the database creation and modification timestamps may differ. Stripped TLS 1.3 ELFs also matched. The unstripped ELF contains the build path for the generated dispatch assembly.",
+  "builds": {
+    "baseline": {
+      "library_sha256": "c4b61beef75ba7f4ec00379e99d0fe06c7c5d6453dccf120e0ed84b5ccfe8ad7",
+      "library_bytes": 641417,
+      "tls13_elf_sha256": "266336a790da121a63a937f6e8b534c6da1068483df4e8414eee42d93e6ef5ac",
+      "x25519_source_sha256": "f91cdb7b76ad5ec90c082417af0328e91c1fe94ed08685c9ae01b9638954797a",
+      "comb_generator_sha256": "2e9cd47eb85a7b5fb48280a37a80b67c0ea44aabeb60387c1f30a014fd0c8bc1",
+      "generated_comb_sha256": "7b1eac24047c5392f4cf12a9a0437d0a5210cc7e9d27c1973528df316b9a8e0f",
+      "stripped_tls13_elf_sha256": "f3de4fc84976abf1f38aba7a0db84245fa5b92cadf8bd3392e29328ce042d4bb"
+    },
+    "candidate": {
+      "library_sha256": "5e78f2eef4cbbd7ae73a430e8c634f8ebd4836094683fe9daba3559e942d82f3",
+      "library_bytes": 640233,
+      "tls13_elf_sha256": "1168defa074badfd19c6e1a6224e6658b380f240cf1d343d06f1221b3a14c619",
+      "x25519_source_sha256": "e31ecbf70e7743ff6b49769b463b70fababb7b9033a8179a812dc7093e2a822a",
+      "comb_generator_sha256": "3e112186347871476df6c6d700dcb388785c09e169160256d073e9935bb83087",
+      "generated_comb_sha256": "ae96380907c1f123d94cf6044dd28714b98379d1c557e58e4da050533f63a76f",
+      "stripped_tls13_elf_sha256": "110b238fe4abb7fa5b597696c2386731e54be64a19f6bfef6b50fd514930f377"
+    }
+  },
+  "run_order": [
+    {
+      "build": "baseline",
+      "run": 1,
+      "results_csv_sha256": "5fb117f8583fc64d42fea32403833b5893409edcbba79e1111411fd3ba12413f",
+      "server_jsonl_sha256": "070f4b25e3f7557bc2f69c89bdf3c6bc763e927333ebc2a8877f5eab9a6e54bd"
+    },
+    {
+      "build": "baseline",
+      "run": 2,
+      "results_csv_sha256": "76ee90472b0859355ce06a35a2790ed649b4b5d63c9b8fb84188c77b24b5c684",
+      "server_jsonl_sha256": "070f4b25e3f7557bc2f69c89bdf3c6bc763e927333ebc2a8877f5eab9a6e54bd"
+    },
+    {
+      "build": "candidate",
+      "run": 1,
+      "results_csv_sha256": "b1cadf6c910a692c7367fe9c5ed7770ba875b65af193847c8c5ff116abb85775",
+      "server_jsonl_sha256": "070f4b25e3f7557bc2f69c89bdf3c6bc763e927333ebc2a8877f5eab9a6e54bd"
+    },
+    {
+      "build": "candidate",
+      "run": 2,
+      "results_csv_sha256": "8efe234642284285ccffc15f56dc1481b549943295f6d7a328ed3de78e0b6536",
+      "server_jsonl_sha256": "070f4b25e3f7557bc2f69c89bdf3c6bc763e927333ebc2a8877f5eab9a6e54bd"
+    }
+  ]
+}
