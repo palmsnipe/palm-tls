@@ -37,7 +37,7 @@ def check_table_reuse(verifier):
         bases = [peer]
         for _ in range(3):
             bases.append(multiply(1 << 64, bases[-1]))
-        points = bases + [multiply(3, point) for point in bases]
+        points = [multiply(odd, point) for odd in (1, 3, 5, 7) for point in bases]
         return b''.join(encode(coord * radix % P) for point in points for coord in point)
 
     # Identical X and opposite Y must select different public tables.
@@ -53,8 +53,8 @@ def check_table_reuse(verifier):
     verifier.verify(1, (a[0], 0), 1, 1, False, POINT_ERROR)
     if address is not None:
         assert verifier.cpu.mem_read(address, len(tables[0])) == tables[0]
-        # Check all seven normalized entries, including triples of shifted
-        # bases, even when a particular verification does not select them.
+        # Check all fifteen normalized entries, including the fifth and
+        # seventh multiples, even when the signature never selects them.
         rng = random.Random(68193)
         for _ in range(4):
             peer = multiply(rng.randrange(1, N), G)
@@ -75,8 +75,13 @@ def test_vectors(verifier):
     # Exercise each generator comb tooth and carry across each 64-bit peer part.
     for bit in (0, 42, 43, 63, 64, 85, 86, 127, 128, 129, 172, 191, 192, 215, 255):
         vectors.append((1 << bit, G, 1 << bit))
+    # Each odd nibble selects a positive or negative multiple. Exercise
+    # windows spanning a limb boundary and a carry out of each part.
+    words = [*range(1, 16, 2), (1 << 63) + 3, 9 << 60, (1 << 64) - 1]
+    for boundary in (16, 32, 48):
+        words.extend(9 << (boundary - offset) for offset in (1, 2, 3, 4))
     for part in range(4):
-        for word in (3, 5, 7, (1 << 63) + 3, (1 << 64) - 1):
+        for word in words:
             vectors.append((1, G, word << (64 * part)))
     for digit in range(1, 64, 2):
         vectors.extend([(digit, G, 0), (128 - digit, G, 0)])

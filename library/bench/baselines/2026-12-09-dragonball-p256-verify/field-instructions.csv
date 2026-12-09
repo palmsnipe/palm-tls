@@ -1,0 +1,13 @@
+variant,operation,median_instructions,min_instructions,max_instructions
+baseline,multiply,1384,1360,1395
+baseline,square,1243,1233,1257
+baseline,add,216,216,216
+baseline,subtract,135,135,135
+baseline,public_add,95,95,95
+baseline,public_subtract,78,78,87
+candidate,multiply,1284.5,1269,1304
+candidate,square,1015.5,1002,1033
+candidate,add,216,216,216
+candidate,subtract,135,135,135
+candidate,public_add,95,95,95
+candidate,public_subtract,78,78,87

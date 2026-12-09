@@ -316,48 +316,64 @@ static void FeThreeHalvesPublic(Fe256 *out, const Fe256 *x)
     FeAddPublic(out, x, &half);
 }
 
-/* Cancel two 16-bit limbs per round with the 68000's long arithmetic.
- * In radix B=2^32, p=B^8-B^7+B^6+B^3-1. Adding m*p for m=row[0]
- * cancels that digit. Each round adds m at digits 3 and 6, subtracts m
- * at digit 7, and adds m at digit 8. Only public operands reach here. */
+/* Radix B=2^32 gives p=B^8-B^7+B^6+B^3-1. To cancel digit 0,
+ * add it at digits 3, 6 and 8 and subtract it at digit 7. Keep digits
+ * 3..7 in registers and rotate their roles. The first five rounds write
+ * future multipliers back to the scratch product. After that each
+ * retired digit goes directly to the output, least 16-bit word first. */
+#define EMIT_DIGIT(a) \
+    "swap %%" #a "\n\t" \
+    "move.l %%" #a ",(%[dest])+\n\t"
+#define SAVE_DIGIT(a) "move.l %%" #a ",-12(%[low])\n\t"
+#define CANCEL_DIGIT(a,b,c,d,e,store) \
+    "move.l -(%[low]),%[m]\n\t" \
+    "add.l %[m],%%" #a "\n\t" \
+    "addx.l %[zero],%%" #b "\n\t" \
+    "addx.l %[zero],%%" #c "\n\t" \
+    "addx.l %[m],%%" #d "\n\t" \
+    store(a) \
+    "move.l %[m],%%" #a "\n\t" \
+    "subx.l %[zero],%%" #a "\n\t" \
+    "sub.l %%" #a ",%%" #e "\n\t" \
+    "subx.l %[zero],%[m]\n\t" \
+    "lsr.w #1,%[pending]\n\t" \
+    "move.l -32(%[low]),%%" #a "\n\t" \
+    "addx.l %[m],%%" #a "\n\t" \
+    "addx.w %[pending],%[pending]\n\t"
+
 static void ReducePublicProduct(Fe256 *out, u16 *product)
 {
-    u16 *row = product + 2 * FIELD_LIMBS;
-    u16 *dest = out->v;
-    u16 count = 7, pending = 0;
+    u16 *low = product + 2 * FIELD_LIMBS;
+    u16 *dest = out->v, pending = 0;
     u16 high = product[2 * FIELD_LIMBS];
-    u32 m, word;
+    u32 m;
+    /* Carry out of digit 6 implies m != 0, so m-carry fits.
+     * The retired register holds that difference, then digit 8.
+     * Carry out of digit 8 is needed at digit 8 of the next round. */
     __asm__ volatile(
-        "1: move.l -4(%[row]),%[m]\n\t"
-        "add.l %[m],-16(%[row])\n\t"
-        "bcc.s 2f\n\t"
-        "addq.l #1,-20(%[row])\n\t"
-        "bcc.s 2f\n\t"
-        "addq.l #1,-24(%[row])\n\t"
-        "2: move.l -28(%[row]),%[word]\n\t"
-        "addx.l %[m],%[word]\n\t"
-        "move.l %[word],-28(%[row])\n\t"
-        /* A carry out of digit 6 implies m != 0, so m-carry fits. */
-        "move.l %[m],%[word]\n\t"
-        "subx.l %[zero],%[word]\n\t"
-        "sub.l %[word],-32(%[row])\n\t"
-        "subx.l %[zero],%[m]\n\t"
-        /* Carry beyond digit 8 is first needed at digit 8 of the next row. */
-        "lsr.w #1,%[pending]\n\t"
-        "move.l -36(%[row]),%[word]\n\t"
-        "addx.l %[m],%[word]\n\t"
-        "move.l %[word],-36(%[row])\n\t"
-        "addx.w %[pending],%[pending]\n\t"
-        "subq.l #4,%[row]\n\t"
-        "dbra %[count],1b\n\t"
-        ".rept 16\n\t"
-        "move.w -(%[row]),(%[dest])+\n\t"
-        ".endr"
-        : [row] "+&a"(row), [dest] "+&a"(dest), [pending] "+&d"(pending),
-          [count] "+&d"(count), [m] "=&d"(m), [word] "=&d"(word)
-        : [zero] "d"((u32)0) : "cc", "memory");
-    FeReducePublic(out, high + pending);
+        "movem.l -32(%[low]),%%d0-%%d4\n\t"
+        CANCEL_DIGIT(d4,d3,d2,d1,d0,SAVE_DIGIT)
+        CANCEL_DIGIT(d3,d2,d1,d0,d4,SAVE_DIGIT)
+        CANCEL_DIGIT(d2,d1,d0,d4,d3,SAVE_DIGIT)
+        CANCEL_DIGIT(d1,d0,d4,d3,d2,SAVE_DIGIT)
+        CANCEL_DIGIT(d0,d4,d3,d2,d1,SAVE_DIGIT)
+        CANCEL_DIGIT(d4,d3,d2,d1,d0,EMIT_DIGIT)
+        CANCEL_DIGIT(d3,d2,d1,d0,d4,EMIT_DIGIT)
+        CANCEL_DIGIT(d2,d1,d0,d4,d3,EMIT_DIGIT)
+        EMIT_DIGIT(d1) EMIT_DIGIT(d0) EMIT_DIGIT(d4) EMIT_DIGIT(d3) EMIT_DIGIT(d2)
+        "move.l %%d2,%[m]"
+        : [low] "+&a"(low), [dest] "+&a"(dest),
+          [pending] "+&d"(pending), [m] "=&d"(m)
+        : [zero] "d"((u32)0) : "d0", "d1", "d2", "d3", "d4", "cc", "memory");
+    /* The top 32 bits of p are all ones, unchanged by the final SWAP. */
+    high += pending;
+    if (high || m == ~(u32)0)
+        FeReducePublic(out, high);
 }
+
+#undef CANCEL_DIGIT
+#undef SAVE_DIGIT
+#undef EMIT_DIGIT
 
 enum { HALF_LIMBS = FIELD_LIMBS / 2, HALF_PRODUCT_LIMBS = 2 * HALF_LIMBS };
 _Static_assert(HALF_LIMBS == 8, "public Comba kernels use eight-word halves");
@@ -366,32 +382,38 @@ _Static_assert(HALF_LIMBS == 8, "public Comba kernels use eight-word halves");
  * only supplies public coordinates or verification intermediates. */
 static bool HalfDifference(u16 *out, const Fe256 *value)
 {
-    const u16 *low = value->v;
-    const u16 *high = low + HALF_LIMBS;
-    u16 *next = out;
-    u16 word, rhs;
+    u16 borrow;
+    /* Reverse the limb pairs for each long subtraction. The four
+     * differences stay in registers through the optional negation. */
     __asm__ volatile(
-        "move.w (%[low])+,%[word]\n\t"
-        "sub.w (%[high])+,%[word]\n\t"
-        "move.w %[word],(%[next])+\n\t"
-        ".rept 7\n\t"
-        "move.w (%[low])+,%[word]\n\t"
-        "move.w (%[high])+,%[rhs]\n\t"
-        "subx.w %[rhs],%[word]\n\t"
-        "move.w %[word],(%[next])+\n\t"
+        "movem.l (%[value]),%%d0-%%d3\n\t"
+        ".set .Loffset%=,16\n\t"
+        ".irp reg,d0,d1,d2,d3\n\t"
+        "move.l .Loffset%=(%[value]),%%d4\n\t"
+        "swap %%d4\n\t"
+        "swap %%\\reg\n\t"
+        ".if .Loffset%= == 16\n\t"
+        "sub.l %%d4,%%\\reg\n\t"
+        ".else\n\t"
+        "subx.l %%d4,%%\\reg\n\t"
+        ".endif\n\t"
+        ".set .Loffset%=,.Loffset%=+4\n\t"
         ".endr\n\t"
-        "subx.w %[word],%[word]"
-        : [next] "+&a"(next), [low] "+&a"(low), [high] "+&a"(high),
-          [word] "=&d"(word), [rhs] "=&d"(rhs) : : "cc", "memory");
-    if (word) {
-        __asm__ volatile(
-            "neg.w (%[out])+\n\t"
-            ".rept 7\n\t"
-            "negx.w (%[out])+\n\t"
-            ".endr"
-            : [out] "+a"(out) : : "cc", "memory");
-    }
-    return word != 0;
+        "subx.w %[borrow],%[borrow]\n\t"
+        "bcc.s 1f\n\t"
+        "neg.l %%d0\n\t"
+        "negx.l %%d1\n\t"
+        "negx.l %%d2\n\t"
+        "negx.l %%d3\n\t"
+        "1: swap %%d0\n\t"
+        "swap %%d1\n\t"
+        "swap %%d2\n\t"
+        "swap %%d3\n\t"
+        "movem.l %%d0-%%d3,(%[out])"
+        : [borrow] "=&d"(borrow)
+        : [out] "a"(out), [value] "a"(value->v)
+        : "d0", "d1", "d2", "d3", "d4", "cc", "memory");
+    return borrow != 0;
 }
 
 /* Exact Karatsuba products are big-endian, so the 68000 can carry through
@@ -896,10 +918,13 @@ int PalmTlsP256Agree(const mp_int *scalar, const ecc_point *peer,
     return err;
 }
 
-enum { VERIFY_PARTS = 4, PART_LIMBS = FIELD_LIMBS / VERIFY_PARTS, PART_BITS = PART_LIMBS * 16 };
+enum {
+    VERIFY_PARTS = 4, PART_LIMBS = FIELD_LIMBS / VERIFY_PARTS, PART_BITS = PART_LIMBS * 16,
+    VERIFY_ODDS = 4, VERIFY_POINTS = VERIFY_ODDS * VERIFY_PARTS
+};
 typedef struct {
-    /* The four shifted bases, followed by their triples. */
-    Affine256 points[2 * VERIFY_PARTS];
+    /* Four shifted bases, then the same bases times 3, 5 and 7. */
+    Affine256 points[VERIFY_POINTS];
 } VerifyTable;
 
 /* One public table per loaded synchronous 68K engine. Its first affine
@@ -907,50 +932,62 @@ typedef struct {
  * not a curve point. Publish a replacement only after a valid signature. */
 static VerifyTable gVerifyTable;
 
-/* The first doubling in each 64-bit run gives 2P and the coordinates of
- * P at the same Jacobian Z. Add those two points to obtain 3P without
- * normalizing P. A finite P-256 point has prime order, so P and 2P
- * cannot be equal or opposite. */
-static void DoubleAndTriplePublic(Point256 *point, Affine256 *triple, Fe256 *tripleZ)
+/* Generate 3P, 5P and 7P with one doubling and three equal-Z sums.
+ * After each sum retain 2P at the new Z for the next iteration. None
+ * of P, 3P or 5P can equal +/-2P in this prime-order group. Keep the
+ * rescaled 2P for the chain leading to the next shifted base. */
+static void BuildOddMultiples(Point256 *point, VerifyTable *out, Fe256 *z, unsigned part)
 {
     Affine256 original;
     PointDoubleWith(point, FeMultiplyPublic, FeSquarePublic, true, &original);
-    Fe256 h, r, h2, v, w;
-    FeSubtractPublic(&h, &point->x, &original.x);
-    FeSubtractPublic(&r, &point->y, &original.y);
-    FeSquarePublic(&h2, &h);
-    FeMultiplyPublic(&v, &original.x, &h2);
-    FeMultiplyPublic(&w, &point->x, &h2);
-    FeSquarePublic(&triple->x, &r);
-    FeSubtractPublic(&triple->x, &triple->x, &v);
-    FeSubtractPublic(&triple->x, &triple->x, &w);
-    FeSubtractPublic(&w, &w, &v);        /* h^3 */
-    FeMultiplyPublic(&w, &w, &original.y);
-    FeSubtractPublic(&v, &v, &triple->x);
-    FeMultiplyPublic(&triple->y, &r, &v);
-    FeSubtractPublic(&triple->y, &triple->y, &w);
-    FeMultiplyPublic(tripleZ, &point->z, &h);
+    const Fe256 *sharedZ = &point->z;
+    const Affine256 *previous = &original;
+    for (unsigned i = part + VERIFY_PARTS; i < VERIFY_POINTS; i += VERIFY_PARTS) {
+        Affine256 *sum = &out->points[i];
+        Fe256 h, r, h2, w;
+        FeSubtractPublic(&h, &previous->x, &point->x);
+        FeSubtractPublic(&r, &previous->y, &point->y);
+        FeSquarePublic(&h2, &h);
+        /* Rescale 2P by h while computing the new odd multiple. */
+        FeMultiplyPublic(&point->x, &point->x, &h2);
+        FeMultiplyPublic(&w, &previous->x, &h2);
+        FeSquarePublic(&sum->x, &r);
+        FeSubtractPublic(&sum->x, &sum->x, &point->x);
+        FeSubtractPublic(&sum->x, &sum->x, &w);
+        FeSubtractPublic(&w, &w, &point->x);         /* h^3 */
+        FeMultiplyPublic(&point->y, &point->y, &w);
+        FeSubtractPublic(&w, &point->x, &sum->x);
+        FeMultiplyPublic(&sum->y, &r, &w);
+        FeSubtractPublic(&sum->y, &sum->y, &point->y);
+        FeMultiplyPublic(&z[i - 1], sharedZ, &h);
+        sharedZ = &z[i - 1];
+        previous = sum;
+    }
+    point->z = *sharedZ;
 }
 
-/* The input base is already affine. Batch the three shifted bases and
- * the four triples together so the complete table needs one inversion. */
-static int BuildVerifyTable(VerifyTable *out)
+/* The first base is already affine. Normalize the three shifted bases
+ * and the twelve additional odd multiples with one batch inversion.
+ * Keep this workspace off the stack on a cache hit. */
+static __attribute__((noinline)) int BuildVerifyTable(VerifyTable *out)
 {
-    enum { COUNT = 2 * VERIFY_PARTS - 1 };
-    Fe256 z[COUNT], products[COUNT], reciprocal;
-    Point256 point = {out->points[0].x, out->points[0].y, kMontgomeryOne};
-    /* Store X and Y directly in their final slots. z[i] and products[i]
-     * correspond to points[i+1], since the first base is already affine. */
-    for (unsigned i = 0; i < VERIFY_PARTS; ++i) {
-        DoubleAndTriplePublic(&point, &out->points[VERIFY_PARTS + i],
-            &z[VERIFY_PARTS + i - 1]);
-        if (i + 1 < VERIFY_PARTS) {
-            for (unsigned bit = 1; bit < PART_BITS; ++bit)
-                PointDoublePublic(&point);
-            out->points[i + 1] = (Affine256){point.x, point.y};
-            z[i] = point.z;
+    enum { COUNT = VERIFY_POINTS - 1 };
+    Fe256 z[COUNT];
+    {
+        Point256 point = {out->points[0].x, out->points[0].y, kMontgomeryOne};
+        /* Store X and Y directly in their final slots. z[i] and products[i]
+         * correspond to points[i+1], since the first base is already affine. */
+        for (unsigned i = 0; i < VERIFY_PARTS; ++i) {
+            BuildOddMultiples(&point, out, z, i);
+            if (i + 1 < VERIFY_PARTS) {
+                for (unsigned bit = 1; bit < PART_BITS; ++bit)
+                    PointDoublePublic(&point);
+                out->points[i + 1] = (Affine256){point.x, point.y};
+                z[i] = point.z;
+            }
         }
     }
+    Fe256 products[COUNT], reciprocal;
     products[0] = z[0];
     for (unsigned i = 1; i < COUNT; ++i)
         FeMultiplyPublic(&products[i], &products[i - 1], &z[i]);
@@ -965,8 +1002,8 @@ static int BuildVerifyTable(VerifyTable *out)
     return MP_OKAY;
 }
 
-/* Recode exactly one 64-bit part. Its top carry has its own digit and
- * must not consume a bit from the next part. */
+/* Width-four signed digits are +/-1, +/-3, +/-5 or +/-7. Give each
+ * 64-bit part its own carry digit, independent of the next part. */
 static void RecodePublicPart(const u16 *words, signed char digits[PART_BITS + 1])
 {
     unsigned carry = 0;
@@ -974,13 +1011,13 @@ static void RecodePublicPart(const u16 *words, signed char digits[PART_BITS + 1]
     for (unsigned bit = 0; bit <= PART_BITS;) {
         unsigned limb = bit / 16, shift = bit % 16;
         u32 chunk = limb < PART_LIMBS ? words[limb] : 0;
-        if (limb + 1 < PART_LIMBS && shift > 13)
+        if (limb + 1 < PART_LIMBS && shift > 12)
             chunk |= (u32)words[limb + 1] << 16;
-        unsigned word = ((chunk >> shift) & 7U) + carry;
+        unsigned word = ((chunk >> shift) & 15U) + carry;
         if (word & 1U) {
-            carry = word >= 4;
-            digits[bit] = (signed char)((int)word - (int)(8U * carry));
-            bit += 3;
+            carry = word >= 8;
+            digits[bit] = (signed char)((int)word - (int)(16U * carry));
+            bit += 4;
         }
         else {
             ++bit;
@@ -990,8 +1027,9 @@ static void RecodePublicPart(const u16 *words, signed char digits[PART_BITS + 1]
 
 static void AddPublicDigit(Point256 *point, Affine256 digitPoint, int digit)
 {
+    /* A finite P-256 point has nonzero Y, so p-Y is already canonical. */
     if (digit < 0)
-        FeSubtract(&digitPoint.y, &kZero, &digitPoint.y);
+        PalmSubtractWords16(digitPoint.y.v, kPrime.v, digitPoint.y.v);
     if (FeIsZero(&point->z)) {
         *point = (Point256){digitPoint.x, digitPoint.y, kMontgomeryOne};
     }
@@ -1029,28 +1067,12 @@ static int MatchPublicSignature(const Point256 *point, mp_int *r,
     return err;
 }
 
-/* wolfSSL checks r/s and computes both public scalars modulo the group order.
- * The peer is affine and its coordinates are validated before use. */
-int PalmTlsP256Verify(const mp_int *u1, const ecc_point *peer, const mp_int *u2,
-    mp_int *r, mp_int *order, mp_int *modulus, mp_int *scratch, int *verified)
+/* Separate the scalar loop from table preparation so their temporary
+ * arrays never need to be live in the same stack frame. */
+static __attribute__((noinline)) int VerifyWithTable(const mp_int *u1,
+    const VerifyTable *table, const mp_int *u2, mp_int *r, mp_int *order,
+    mp_int *scratch, int *verified)
 {
-    (void)modulus; /* wolfSSL calls this path only for the named P-256 curve. */
-    VerifyTable pending;
-    *verified = 0;
-    PalmTlsSignatureProfileEnter(palmTlsSignaturePeerValidation);
-    int err = LoadPeer(&pending.points[0], peer);
-    PalmTlsSignatureProfileLeave();
-    if (err != MP_OKAY)
-        return err;
-    PalmTlsSignatureProfileEnter(palmTlsSignaturePeerTable);
-    bool cached = memcmp(&pending.points[0], &gVerifyTable.points[0], sizeof(Affine256)) == 0;
-    const VerifyTable *table = cached ? &gVerifyTable : &pending;
-    if (!cached)
-        err = BuildVerifyTable(&pending);
-    PalmTlsSignatureProfileLeave();
-    if (err != MP_OKAY)
-        return err;
-
     signed char digits[VERIFY_PARTS][PART_BITS + 1];
     PalmTlsSignatureProfileEnter(palmTlsSignatureRecode);
     for (unsigned i = 0; i < VERIFY_PARTS; ++i)
@@ -1074,8 +1096,8 @@ int PalmTlsP256Verify(const mp_int *u1, const ecc_point *peer, const mp_int *u2,
         for (unsigned i = 0; i < VERIFY_PARTS; ++i) {
             int digit = digits[i][bit];
             if (digit) {
-                const Affine256 *entry = digit == 1 || digit == -1
-                    ? &table->points[i] : &table->points[VERIFY_PARTS + i];
+                unsigned magnitude = (unsigned)(digit < 0 ? -digit : digit);
+                const Affine256 *entry = &table->points[(magnitude / 2) * VERIFY_PARTS + i];
                 PalmTlsSignatureProfileEnter(palmTlsSignatureAdd);
                 AddPublicDigit(&point, *entry, digit);
                 PalmTlsSignatureProfileLeave();
@@ -1083,9 +1105,45 @@ int PalmTlsP256Verify(const mp_int *u1, const ecc_point *peer, const mp_int *u2,
         }
     }
     PalmTlsSignatureProfileEnter(palmTlsSignatureCompare);
-    err = MatchPublicSignature(&point, r, order, scratch, verified);
+    int err = MatchPublicSignature(&point, r, order, scratch, verified);
     PalmTlsSignatureProfileLeave();
-    if (!cached && err == MP_OKAY && *verified)
+    return err;
+}
+
+/* Reserve the pending table only on a miss. An invalid signature must
+ * leave the last authenticated peer's table intact. */
+static __attribute__((noinline)) int VerifyNewPeer(const mp_int *u1,
+    const Affine256 *base, const mp_int *u2, mp_int *r, mp_int *order,
+    mp_int *scratch, int *verified)
+{
+    VerifyTable pending;
+    pending.points[0] = *base;
+    int err = BuildVerifyTable(&pending);
+    PalmTlsSignatureProfileLeave();
+    if (err != MP_OKAY)
+        return err;
+    err = VerifyWithTable(u1, &pending, u2, r, order, scratch, verified);
+    if (err == MP_OKAY && *verified)
         gVerifyTable = pending;
     return err;
+}
+
+/* wolfSSL checks r/s and computes both public scalars modulo the group order.
+ * The peer is affine and its coordinates are validated before use. */
+int PalmTlsP256Verify(const mp_int *u1, const ecc_point *peer, const mp_int *u2,
+    mp_int *r, mp_int *order, mp_int *modulus, mp_int *scratch, int *verified)
+{
+    (void)modulus; /* wolfSSL calls this path only for the named P-256 curve. */
+    Affine256 base;
+    *verified = 0;
+    PalmTlsSignatureProfileEnter(palmTlsSignaturePeerValidation);
+    int err = LoadPeer(&base, peer);
+    PalmTlsSignatureProfileLeave();
+    if (err != MP_OKAY)
+        return err;
+    PalmTlsSignatureProfileEnter(palmTlsSignaturePeerTable);
+    if (memcmp(&base, &gVerifyTable.points[0], sizeof(base)) != 0)
+        return VerifyNewPeer(u1, &base, u2, r, order, scratch, verified);
+    PalmTlsSignatureProfileLeave();
+    return VerifyWithTable(u1, &gVerifyTable, u2, r, order, scratch, verified);
 }

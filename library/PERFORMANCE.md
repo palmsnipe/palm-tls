@@ -1,5 +1,17 @@
 # PalmTLS performance review
 
+## DragonBall P-256 signature verification
+
+Compared with `7b524a5`, median TLS 1.3 handshake time on the stock-speed
+Palm m515 emulator fell from 7.955 to 7.435 s cold (6.5%) and from 4.195
+to 4.000 s warm (4.6%). The warm P-256 CertificateVerify check took
+1.020 s, down from 1.215 s. Four-bit signed windows reduce the number
+of point additions. Faster field arithmetic also reduced the cost of
+building the larger public table. The cache grew by 512 bytes per loaded
+engine. On the linked verifier fixture, peak stack rose from 1,948 to
+2,936 bytes for a new key and fell to 1,280 bytes for a repeated key.
+[Stock m515 measurements, arithmetic and linked profile](bench/baselines/2026-12-09-dragonball-p256-verify)
+
 ## DragonBall X25519 shared secrets
 
 Compared with `78c6ec4`, median X25519 agreement on the stock-speed Palm

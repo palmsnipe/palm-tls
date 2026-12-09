@@ -50,6 +50,32 @@ def check(cpu, operation, a, b=None, alias=None, trace=False):
     return instructions
 
 
+def check_comba(cpu):
+    # Check the unreduced products directly, including every position of
+    # the cached sign-extended words and the carry into the final long.
+    left, right, out = 0x101002, 0x102002, 0x103002
+    limit = 1 << 128
+    edges = [0, 1, limit - 1, limit - 2]
+    edges.extend(word << (16 * i) for word in (0x8000, 0xffff) for i in range(8))
+    rng = random.Random(68008)
+    pairs = list(itertools.product(edges, repeat=2))
+    pairs.extend((rng.randrange(limit), rng.randrange(limit)) for _ in range(256))
+    for a, b in pairs:
+        y = encode(b)[:16]
+        cpu.cpu.mem_write(right, y)
+        # Combine the two patterns to exercise cross terms in the square.
+        for symbol, value, args, expected in (
+                ('PalmCombaMultiplyPublic8', a, (out, left, right), a * b),
+                ('PalmCombaSquarePublic8', a | b, (out, left), (a | b) ** 2)):
+            x = encode(value)[:16]
+            cpu.cpu.mem_write(left, x)
+            cpu.cpu.mem_write(out - 2, b'OK' + b'\xa5' * 32 + b'OK')
+            cpu.invoke(symbol, args, False)
+            assert cpu.cpu.mem_read(out - 2, 36) == b'OK' + expected.to_bytes(32, 'big') + b'OK'
+            assert cpu.cpu.mem_read(left, 16) == x and cpu.cpu.mem_read(right, 16) == y
+    return 2 * len(pairs)
+
+
 def check_reduction(cpu):
     # With zero low limbs, Montgomery cancellation leaves the high half
     # intact. Exercise the comparison at and around each limb of p.
@@ -136,7 +162,7 @@ def verify(cpu):
     products = list(itertools.product(edges, repeat=2))
     products.extend((rng.randrange(P), rng.randrange(P)) for _ in range(256))
     squares = (*edges, *(rng.randrange(P) for _ in range(256)))
-    count = 0
+    count = check_comba(cpu)
     for a, b in products:
         check(cpu, 'multiply', a, b)
         count += 1

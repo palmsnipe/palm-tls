@@ -1,0 +1,53 @@
+build,run,connection,request,version,cipher,group,client_hellos,resumed,error
+baseline,1,1,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+baseline,1,2,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+baseline,1,3,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+baseline,1,4,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+baseline,1,5,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+baseline,1,6,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+baseline,1,7,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+baseline,1,8,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+baseline,1,9,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+baseline,1,10,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+baseline,1,11,,,,,,,[SSL: SSLV3_ALERT_BAD_CERTIFICATE] ssl/tls alert bad certificate (_ssl.c:1011)
+baseline,1,12,,,,,,,[SSL: TLSV1_ALERT_UNKNOWN_CA] tlsv1 alert unknown ca (_ssl.c:1011)
+baseline,1,13,check,TLSv1.2,ECDHE-ECDSA-AES128-GCM-SHA256,,1,False,
+baseline,2,1,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+baseline,2,2,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+baseline,2,3,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+baseline,2,4,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+baseline,2,5,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+baseline,2,6,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+baseline,2,7,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+baseline,2,8,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+baseline,2,9,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+baseline,2,10,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+baseline,2,11,,,,,,,[SSL: SSLV3_ALERT_BAD_CERTIFICATE] ssl/tls alert bad certificate (_ssl.c:1011)
+baseline,2,12,,,,,,,[SSL: TLSV1_ALERT_UNKNOWN_CA] tlsv1 alert unknown ca (_ssl.c:1011)
+baseline,2,13,check,TLSv1.2,ECDHE-ECDSA-AES128-GCM-SHA256,,1,False,
+candidate,1,1,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+candidate,1,2,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+candidate,1,3,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+candidate,1,4,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+candidate,1,5,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+candidate,1,6,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+candidate,1,7,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+candidate,1,8,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+candidate,1,9,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+candidate,1,10,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+candidate,1,11,,,,,,,[SSL: SSLV3_ALERT_BAD_CERTIFICATE] ssl/tls alert bad certificate (_ssl.c:1011)
+candidate,1,12,,,,,,,[SSL: TLSV1_ALERT_UNKNOWN_CA] tlsv1 alert unknown ca (_ssl.c:1011)
+candidate,1,13,check,TLSv1.2,ECDHE-ECDSA-AES128-GCM-SHA256,,1,False,
+candidate,2,1,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+candidate,2,2,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+candidate,2,3,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+candidate,2,4,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+candidate,2,5,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+candidate,2,6,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+candidate,2,7,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+candidate,2,8,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+candidate,2,9,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+candidate,2,10,probe,TLSv1.3,TLS_AES_128_GCM_SHA256,x25519,1,False,
+candidate,2,11,,,,,,,[SSL: SSLV3_ALERT_BAD_CERTIFICATE] ssl/tls alert bad certificate (_ssl.c:1011)
+candidate,2,12,,,,,,,[SSL: TLSV1_ALERT_UNKNOWN_CA] tlsv1 alert unknown ca (_ssl.c:1011)
+candidate,2,13,check,TLSv1.2,ECDHE-ECDSA-AES128-GCM-SHA256,,1,False,
