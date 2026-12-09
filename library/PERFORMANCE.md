@@ -1,5 +1,17 @@
 # PalmTLS performance review
 
+## PalmTLS 0.1.13 compared with 0.1.12
+
+On the stock-speed m515 emulator, median TLS 1.3 full handshake time
+fell from 12.230 to 7.460 s cold and from 8.460 to 3.990 s warm. On the
+Tungsten E2 and Palm TX emulators at 100 MIPS, median AES-128-GCM
+upload rates rose by 67–70% and download rates by 55–60%. With
+ChaCha20-Poly1305, uploads gained 17% and downloads gained 13%.
+These comparisons use the published 0.1.12 libraries and the 0.1.13
+GitHub Actions build. The sections below cover individual changes
+during development.
+[Measurements and methods](https://github.com/palmsnipe/palm-tls/tree/v0.1.13/library/bench/baselines/2026-12-09-release-0.1.13)
+
 ## DragonBall P-256 signature verification
 
 Compared with `7b524a5`, median TLS 1.3 handshake time on the stock-speed

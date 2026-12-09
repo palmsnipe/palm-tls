@@ -1,0 +1,64 @@
+{
+  "mips": 100,
+  "tick_hz": 100,
+  "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+  "sessions_sha256": {
+    "e2": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+    "tx": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374"
+  },
+  "fixture": {
+    "trust_anchor_count": 8,
+    "trust_bytes": 4560,
+    "trust_sha256": "8cbf846c6f56a1c84bfe1bdfa6ed449e1102a608a4722a5ea7bfd2005ce8381a",
+    "leaf_sha256": "89938ee3285702303239ea68297a822f3798a0fc1346bc9aabc6718adfc0a7b4",
+    "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+    "tls13_group": "p256"
+  },
+  "sample_checks": "OpenSSL verified every upload byte before acknowledgement. Palm verified each download block before saving its timing. Each connection negotiated its expected TLS version and cipher, with a single ClientHello and the expected full or resumed session.",
+  "pooled_KiB_s": "256 KiB times the number of transfers divided by total elapsed Palm seconds per direction.",
+  "change_percent": "100 times the candidate rate divided by the baseline rate, minus 100. Computed before rounding.",
+  "measurement": {
+    "bytes_each_direction": 262144,
+    "samples_per_board_build_suite": 15,
+    "upload": "16 blocks of 16384 bytes. Palm clock starts before first write and stops after OpenSSL verifies all bytes and sends a one-byte acknowledgement.",
+    "download": "Palm clock starts before sending a one-byte request. OpenSSL waits for the request before sending the stream. Palm checks all sixteen blocks during the timed interval.",
+    "throughput": "KiB/s = 256 * reported Palm ticks per second / elapsed ticks; includes cooperative API waits, NetLib and loopback network. Upload and download timers exclude handshake, allocation, and initial payload generation.",
+    "palm_hash_tls13_client_code": "f7571f7d4fe359b27e781110d3ee59fda3ecf57215301a9b8e100ad5b6115879",
+    "server_sha256": "bd8d71643e539a8ebfa6159f0affc79281a2484332621c1a0791a7f7c37a5086",
+    "fixture_patch": "library/bench/baselines/2026-12-03-arm-aes-record/tls-bandwidth-fixture.patch"
+  },
+  "protocol": "TLSv1.3",
+  "boards": {
+    "e2": "Tungsten E2 (PXA255)",
+    "tx": "Palm TX (PXA270)"
+  },
+  "execution": "One CloudpilotEmu cp-uarm at a time, using native networking to a loopback OpenSSL server. Each board, suite and build started from a fresh copy of its saved session. The published 0.1.12 observations were retained from an earlier comparison and checked against the original Palm databases and server logs. Four fresh CI preview runs followed in the same board and suite order. AES ran before ChaCha20 and E2 before TX. Five cold, five warm and five resumed connections per session.",
+  "statistics": "Medians and ranges are per-direction application rates across 15 connections. Individual guest timers resolve 10 ms. These comparisons cover emulated performance only.",
+  "builds": {
+    "0.1.12": {
+      "source": "Published v0.1.12 PalmTLSArm.prc, checked against release-manifest.json",
+      "commit": "fd329d3b444523b749c7f4fb1a83abcd364c554a",
+      "repository": "palmsnipe/palm-tls",
+      "run_id": 44852595456,
+      "run_attempt": 1,
+      "wolfssl_commit": "3c5eead44904df64e6a5a1f4ebdce377d35a849a",
+      "prc_sha256": "33e64a886234e0bc7268d78033010532fbea8732099727a22ee7388e36c11b45",
+      "armc_sha256": "c9225659967eb33146812ed7d712c710df34f67c32d321a9a85d501ba08be196",
+      "armc_bytes": 63444,
+      "bound_client_sha256": "ae8a85d1ca653d2d8df5abc13ebb93c7330855f738be84cf4b7eeb4a40e09d88"
+    },
+    "0.1.13": {
+      "source": "Full 0.1.13 CI preview PalmTLSArm.prc, checked against candidate.json",
+      "commit": "c48c3059264d31735f834252718c727104e7dc82",
+      "manifest_sha256": "56eea0c24eaed555e178b3383f91a4111462a50c215ef6cee8a1a694d6616c0f",
+      "repository": "palmsnipe/palm-tls",
+      "run_id": 48238913704,
+      "run_attempt": 1,
+      "wolfssl_commit": "3c5eead44904df64e6a5a1f4ebdce377d35a849a",
+      "prc_sha256": "a603de45d2c96b79ea46dc8f1918d6b8a20720f7a2ebcefa7cdad0c011ad767d",
+      "armc_sha256": "91c0f2bcb6fd27b80bc4690599f9e575ed15d2c97a04900f20697e46119a2854",
+      "armc_bytes": 56172,
+      "bound_client_sha256": "a9bec3e5c1b27829e370d11300606a1733bdbef440c56b95d7500fc0c3ded809"
+    }
+  }
+}
