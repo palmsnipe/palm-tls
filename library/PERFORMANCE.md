@@ -1,5 +1,17 @@
 # PalmTLS performance review
 
+## ARM P-256 field arithmetic and private table scans
+
+Compared with `8ee0486`, the new ARMlet uses 20.1% fewer instructions for
+fixed-base affine multiplication, 20.6% fewer for general-point affine
+multiplication and 17.4% fewer for the generator-based ECDSA verification
+point operation. At 100 MIPS, mean cold TLS 1.3 open time fell from 235.3
+to 224.7 ms on the Tungsten E2 emulator and from 238 to 228 ms on the Palm
+TX emulator. Resumed opens remained within 80–90 ms on both builds.
+The full ARM library shrank by 1,056 bytes. Peak native stack reservation
+for the measured point operations stayed at 4,600 bytes.
+[Handshake samples, field timings and arithmetic checks](bench/baselines/2026-12-08-arm-p256)
+
 ## ARM ChaCha20-Poly1305 records
 
 Compared with `a99eeae`, median TLS 1.3 upload throughput rose 10.5% on

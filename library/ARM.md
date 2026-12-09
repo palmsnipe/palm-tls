@@ -126,20 +126,21 @@ digit capacity.
 ## Scope
 
 The ARM variant moves each complete P-256 operation across the architecture
-boundary as one call. General points use a constant-time 4-bit window. Standard
-generator multiplication uses three interleaved five-tooth comb tables with
-18 point doublings. Each lookup scans all 31 entries of its table and masks
-the matching coordinates into the result. The first window initializes the
-accumulator with a mask. ECDHE key generation and shared-secret
-calculation therefore use native ARM P-256 math. Field squaring uses a
-shared integrated Montgomery multiplier with equal operands, preserving
-in-place aliases. ECDSA verification dispatches its complete
+boundary as one call. General points use a four-bit window with 15 nonzero
+multiples. Generator multiplication uses three interleaved five-tooth comb
+tables with 31 entries each. The first of 18 windows initializes the
+accumulator, leaving 17 point doublings. Both private lookup paths read
+every row in order and use conditional register moves to retain the
+matching coordinates. The control flow and addresses are independent of
+the private scalar. Operand-dependent multiplier timing on real XScale
+processors remains a separate consideration.
+
+ECDSA verification dispatches its complete
 `u1*G + u2*Q` operation as one native call. Its public scalars share one
 257-doubling schedule. The generator uses width-7 signed digits and a
 precomputed affine table. Other points use width-5 digits and cache Z squared
-and Z cubed for each table entry. The ECDHE single-scalar paths remain constant-time;
-the variable-time verifier is safe here because the signature, digest, and
-public key are not secrets. Keeping the Jacobian additions and final affine
+and Z cubed for each table entry. The variable-time verifier operates on
+the public signature, digest and key. Keeping the Jacobian additions and final affine
 conversion native avoids the generic 68K projective addition and inversion,
 which otherwise trigger hundreds of architecture crossings. When wolfSSL
 requests an unmapped single-scalar result, the ARMlet returns its
@@ -231,15 +232,15 @@ wolfSSL's 68K implementation.
 P-256 field inversion uses a fixed addition chain with 255 squarings and
 12 multiplications, replacing 256 squarings and 128 multiplications. Its
 schedule is independent of the field value and is shared by all ARM CPUs.
-The integrated Montgomery multiplier fully unrolls its eight outer rounds so
-the multiplicand limbs stay in registers; squaring uses the same multiplier.
-This reduces field-multiply instructions by about 15% and the native
-double-scalar operation by about 12% in the emulator, without changing the
-value-independent control/address traces. Fixed-size copy, compare, infinity
-and scalar-window loops in the verification path are also fully unrolled,
-cutting a further 4.9% from the double-scalar instruction count. Generic TFM
-multiplication packs
-pairs of 16-bit digits into 32-bit words before the schoolbook loop, reducing
+The ARMv4T multiplier keeps eight running product words in registers.
+Squaring accumulates each of the 28 off-diagonal products once, doubles
+their sum and adds the eight diagonal squares. Both operations reduce the
+full 512-bit product using the sparse P-256 prime, support in-place results
+and erase the 64-byte product buffer. The separate group-order arithmetic
+is unchanged. [P-256 measurements and reduction details](bench/baselines/2026-12-08-arm-p256)
+
+Generic TFM multiplication packs pairs of 16-bit digits into 32-bit words
+before the schoolbook loop, reducing
 2048-bit multiply time by about 62% while preserving the 16-bit digit ABI.
 
 TLS Tester exposes cold engine-load and handshake timings from the shared

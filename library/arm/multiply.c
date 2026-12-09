@@ -1807,51 +1807,6 @@ static __inline__ __attribute__((always_inline)) void FeFinishProduct(
 #endif
 
 #if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
-/* r1 points to the fixed multiplicand, r2 is the current multiplier,
- * r3 loads each limb, r0 carries between products, and lr stays zero. */
-#define FE_MONT_LIMB(t, offset) \
-    "ldr r3, [r1, #" #offset "]\n\t" \
-    "adds " #t ", " #t ", r0\n\t" \
-    "adc r0, lr, #0\n\t" \
-    "umlal " #t ", r0, r3, r2\n\t"
-
-/* Cancel m=t0 by adding m*p, where p=-1+B^3+B^6-B^7+B^8 for
- * B=2^32. The carry c into limb 7 is zero when m is zero, so m-c
- * fits in one limb. Return the correction for limb 8 in r2. */
-#define FE_MONT_CANCEL_LOW(t0, t3, t4, t5, t6, t7) \
-    "adds " #t3 ", " #t3 ", " #t0 "\n\t" \
-    "adcs " #t4 ", " #t4 ", #0\n\t" \
-    "adcs " #t5 ", " #t5 ", #0\n\t" \
-    "adcs " #t6 ", " #t6 ", " #t0 "\n\t" \
-    "adc r3, lr, #0\n\t" \
-    "sub r3, " #t0 ", r3\n\t" \
-    "subs " #t7 ", " #t7 ", r3\n\t" \
-    "sbc r2, " #t0 ", #0\n\t"
-
-/* Rotate the accumulator registers between multiplication rows.
- * Move the previous top bit into C. Add the two word carries with
- * that bit and put the new top bit in the canceled register. */
-#define FE_MONT_CANCEL(t0, t3, t4, t5, t6, t7, t8) \
-    FE_MONT_CANCEL_LOW(t0, t3, t4, t5, t6, t7) \
-    "lsrs " #t8 ", " #t8 ", #1\n\t" \
-    "adcs " #t8 ", r0, r2\n\t" \
-    "adc " #t0 ", lr, #0\n\t"
-
-/* The low product in each row has no incoming carry. */
-#define FE_MONT_ROW_PRODUCTS(t0, t1, t2, t3, t4, t5, t6, t7) \
-    "ldr r3, [r1]\n\t" \
-    "mov r0, #0\n\t" \
-    "umlal " #t0 ", r0, r3, r2\n\t" \
-    FE_MONT_LIMB(t1, 4) FE_MONT_LIMB(t2, 8) \
-    FE_MONT_LIMB(t3, 12) FE_MONT_LIMB(t4, 16) FE_MONT_LIMB(t5, 20) \
-    FE_MONT_LIMB(t6, 24) FE_MONT_LIMB(t7, 28)
-
-#define FE_MONT_ROW(offset, t0, t1, t2, t3, t4, t5, t6, t7, t8) \
-    "ldr r2, [sp, #4]\n\t" \
-    "ldr r2, [r2, #" #offset "]\n\t" \
-    FE_MONT_ROW_PRODUCTS(t0, t1, t2, t3, t4, t5, t6, t7) \
-    FE_MONT_CANCEL(t0, t3, t4, t5, t6, t7, t8)
-
 /* Reduce r4-r12, least significant limb first. Start the comparison
  * with the three all-ones limbs of p. The accumulator is below
  * 2^256+p, so the high limb and the comparison carry cannot both be
@@ -1878,55 +1833,6 @@ static __inline__ __attribute__((always_inline)) void FeFinishProduct(
     "sbcs r9, r9, #0\n\t" \
     "sbcs r10, r10, r2\n\t" \
     "sbc r11, r11, r1\n\t"
-
-/* The first row starts at zero. The high half of one product and
- * the low half of the next combine through a single carry chain. */
-#define FE_MONT_INITIAL_LIMB(op, word, next, offset) \
-    "ldr r3, [r1, #" #offset "]\n\t" \
-    "umull r0, " #next ", r3, r2\n\t" \
-    #op " " #word ", " #word ", r0\n\t"
-
-/* Fixed ARMv4T multiply and reduction schedule. Keep the accumulator
- * in nine registers and store the result after reading both inputs. */
-__attribute__((naked, noinline))
-static void FeMultiply(Fe256 *resultP, const Fe256 *leftP, const Fe256 *rightP)
-{
-    __asm__ volatile(
-        "push {r0, r2, r4-r11, lr}\n\t"
-        "mov lr, #0\n\t"
-        "ldr r2, [r2]\n\t"
-        "ldr r3, [r1]\n\t"
-        "umull r5, r6, r3, r2\n\t"
-        FE_MONT_INITIAL_LIMB(adds, r6, r7, 4)
-        FE_MONT_INITIAL_LIMB(adcs, r7, r8, 8)
-        FE_MONT_INITIAL_LIMB(adcs, r8, r9, 12)
-        FE_MONT_INITIAL_LIMB(adcs, r9, r10, 16)
-        FE_MONT_INITIAL_LIMB(adcs, r10, r11, 20)
-        FE_MONT_INITIAL_LIMB(adcs, r11, r12, 24)
-        FE_MONT_INITIAL_LIMB(adcs, r12, r4, 28)
-        "adc r0, r4, #0\n\t"
-        "mov r4, #0\n\t"
-        FE_MONT_CANCEL(r5, r8, r9, r10, r11, r12, r4)
-        FE_MONT_ROW(4, r6, r7, r8, r9, r10, r11, r12, r4, r5)
-        FE_MONT_ROW(8, r7, r8, r9, r10, r11, r12, r4, r5, r6)
-        FE_MONT_ROW(12, r8, r9, r10, r11, r12, r4, r5, r6, r7)
-        FE_MONT_ROW(16, r9, r10, r11, r12, r4, r5, r6, r7, r8)
-        FE_MONT_ROW(20, r10, r11, r12, r4, r5, r6, r7, r8, r9)
-        FE_MONT_ROW(24, r11, r12, r4, r5, r6, r7, r8, r9, r10)
-        FE_MONT_ROW(28, r12, r4, r5, r6, r7, r8, r9, r10, r11)
-        /* The starting rotation makes r4-r12 consecutive at the end. */
-        FE_ARM_REDUCE
-        "ldr r0, [sp]\n\t"
-        "stmia r0, {r4-r11}\n\t"
-        "pop {r0, r2, r4-r11, lr}\n\t"
-        "bx lr\n\t"
-    );
-}
-#undef FE_MONT_INITIAL_LIMB
-#undef FE_MONT_ROW
-#undef FE_MONT_ROW_PRODUCTS
-#undef FE_MONT_CANCEL
-#undef FE_MONT_LIMB
 
 /* Add both operands before the masked reduction and the final store. */
 __attribute__((naked, noinline))
@@ -1972,25 +1878,76 @@ static void FeDouble(Fe256 *resultP, const Fe256 *valueP)
     );
 }
 
-/* Read the next upper limb after dropping m. Shift the pending bit
- * into C and add it together with the correction for this limb. */
-#define FE_MONT_WIDE_ROW(offset, t0, t3, t4, t5, t6, t7) \
-    FE_MONT_CANCEL_LOW(t0, t3, t4, t5, t6, t7) \
-    "ldr " #t0 ", [r1, #" #offset "]\n\t" \
+/* For B = 2^32 and R = B^8, write the 512-bit input as H*R + L.
+ * The prime is p = R - B^7 + B^6 + B^3 - 1.
+ * Solve L + m*p = 0 mod R in three carry chains, using
+ * m = L + m*B^3 + m*B^6 - m*B^7 mod R. The first chain computes
+ * m3..m5 before using m3 and m4 to update the last two words.
+ * Save the two addition carries in r12 and use the subtraction
+ * borrow immediately. The quotient before adding H is
+ * m - (m >> 32) + (m >> 64) + (m >> 160) + carries - borrow.
+ * It fits in eight words since (L + m*p)/R is at most p. The first
+ * difference is nonnegative even with the borrow (m=0 implies L=0).
+ * r1 points to the writable product, r4-r11 hold L, and lr is zero.
+ * Reuse the consumed low half for the two shifted copies of m.
+ * Return the unreduced quotient in r4-r12 for FE_ARM_REDUCE. */
+#define FE_MONT_WIDE \
+    "adds r7, r7, r4\n\t" \
+    "adcs r8, r8, r5\n\t" \
+    "adcs r9, r9, r6\n\t" \
+    "adcs r10, r10, r7\n\t" \
+    "adcs r11, r11, r8\n\t" \
+    "adc r12, lr, #0\n\t" \
+    "adds r10, r10, r4\n\t" \
+    "adcs r11, r11, r5\n\t" \
+    "adc r12, r12, r12\n\t" \
+    "subs r11, r11, r4\n\t" \
+    "stmia r1, {r6-r11}\n\t" \
+    /* Subtract m >> 32 and the borrow. */ \
+    "sbcs r4, r4, r5\n\t" \
+    "sbcs r5, r5, r6\n\t" \
+    "sbcs r6, r6, r7\n\t" \
+    "sbcs r7, r7, r8\n\t" \
+    "sbcs r8, r8, r9\n\t" \
+    "sbcs r9, r9, r10\n\t" \
+    "sbcs r10, r10, r11\n\t" \
+    "sbc r11, r11, #0\n\t" \
+    /* Add m >> 64 and the second carry. */ \
     "lsrs r12, r12, #1\n\t" \
-    "adcs " #t0 ", " #t0 ", r2\n\t" \
-    "adc r12, lr, #0\n\t"
-
-/* Eight rotations return the output to r4-r11, with carry in r12. */
-#define FE_MONT_WIDE_ROWS \
-    FE_MONT_WIDE_ROW(32, r4, r7, r8, r9, r10, r11) \
-    FE_MONT_WIDE_ROW(36, r5, r8, r9, r10, r11, r4) \
-    FE_MONT_WIDE_ROW(40, r6, r9, r10, r11, r4, r5) \
-    FE_MONT_WIDE_ROW(44, r7, r10, r11, r4, r5, r6) \
-    FE_MONT_WIDE_ROW(48, r8, r11, r4, r5, r6, r7) \
-    FE_MONT_WIDE_ROW(52, r9, r4, r5, r6, r7, r8) \
-    FE_MONT_WIDE_ROW(56, r10, r5, r6, r7, r8, r9) \
-    FE_MONT_WIDE_ROW(60, r11, r6, r7, r8, r9, r10)
+    "ldmia r1!, {r2, r3, lr}\n\t" \
+    "adcs r4, r4, r2\n\t" \
+    "adcs r5, r5, r3\n\t" \
+    "adcs r6, r6, lr\n\t" \
+    "ldmia r1, {r2, r3, lr}\n\t" \
+    "adcs r7, r7, r2\n\t" \
+    "adcs r8, r8, r3\n\t" \
+    "adcs r9, r9, lr\n\t" \
+    "adcs r10, r10, #0\n\t" \
+    "adc r11, r11, #0\n\t" \
+    /* Add m >> 160 and the first carry. */ \
+    "lsrs r12, r12, #1\n\t" \
+    "adcs r4, r4, r2\n\t" \
+    "adcs r5, r5, r3\n\t" \
+    "adcs r6, r6, lr\n\t" \
+    "adcs r7, r7, #0\n\t" \
+    "adcs r8, r8, #0\n\t" \
+    "adcs r9, r9, #0\n\t" \
+    "adcs r10, r10, #0\n\t" \
+    "adc r11, r11, #0\n\t" \
+    /* r1 advanced by three words. Add H, retaining bit 256. */ \
+    "add r1, r1, #20\n\t" \
+    "ldmia r1!, {r2, r3, lr}\n\t" \
+    "adds r4, r4, r2\n\t" \
+    "adcs r5, r5, r3\n\t" \
+    "adcs r6, r6, lr\n\t" \
+    "ldmia r1!, {r2, r3, lr}\n\t" \
+    "adcs r7, r7, r2\n\t" \
+    "adcs r8, r8, r3\n\t" \
+    "adcs r9, r9, lr\n\t" \
+    "ldmia r1, {r2, r3}\n\t" \
+    "adcs r10, r10, r2\n\t" \
+    "adcs r11, r11, r3\n\t" \
+    "adc r12, r12, #0\n\t"
 
 __attribute__((naked, noinline))
 static void FeReduceWide(Fe256 *resultP, u32 *accumulatorP)
@@ -1999,8 +1956,7 @@ static void FeReduceWide(Fe256 *resultP, u32 *accumulatorP)
         "push {r4-r11, lr}\n\t"
         "ldmia r1, {r4-r11}\n\t"
         "mov lr, #0\n\t"
-        "mov r12, #0\n\t"
-        FE_MONT_WIDE_ROWS
+        FE_MONT_WIDE
         FE_ARM_REDUCE
         "stmia r0, {r4-r11}\n\t"
         "pop {r4-r11, lr}\n\t"
@@ -2008,142 +1964,229 @@ static void FeReduceWide(Fe256 *resultP, u32 *accumulatorP)
     );
 }
 
-/* Keep all eight input limbs in r4-r11. Accumulate a triangular
- * product in memory, counting each off-diagonal term once. */
-/* Alternate the high registers and feed the next low word through
- * the carry flag. UMULL and stores leave that flag intact. */
-#define FE_SQUARE_INITIAL_LIMB(op, src, high, next, offset) \
-    "umull r1, " #next ", r4, " #src "\n\t" \
-    #op " r1, r1, " #high "\n\t" \
-    "str r1, [r0, #" #offset "]\n\t"
-
-/* Later rows add into the existing partial product. */
-#define FE_SQUARE_ROW_FIRST(a, b, offset) \
-    "ldr r1, [r0, #" #offset "]\n\t" \
+/* Both operations finish reading their operands before the store, so
+ * either input can alias the output. Erase all 64 scratch bytes as we
+ * release the stack frame. */
+#define FE_FINISH_PRODUCT \
+    "mov r1, sp\n\t" \
+    "ldr r0, [sp, #64]\n\t" \
+    "ldmia r1, {r4-r11}\n\t" \
+    FE_MONT_WIDE \
+    FE_ARM_REDUCE \
+    "stmia r0, {r4-r11}\n\t" \
+    "mov r1, #0\n\t" \
     "mov r2, #0\n\t" \
-    "umlal r1, r2, " #a ", " #b "\n\t" \
-    "str r1, [r0, #" #offset "]\n\t"
+    "mov r3, #0\n\t" \
+    "mov r12, #0\n\t" \
+    ".rept 4\n\t" \
+    "stmia sp!, {r1-r3, r12}\n\t" \
+    ".endr\n\t" \
+    "pop {r0, r4-r11, lr}\n\t" \
+    "bx lr\n\t"
 
-#define FE_SQUARE_ROW_LIMB(a, b, offset) \
-    "ldr r1, [r0, #" #offset "]\n\t" \
-    "adds r1, r1, r2\n\t" \
-    "adc r2, r3, #0\n\t" \
-    "umlal r1, r2, " #a ", " #b "\n\t" \
-    "str r1, [r0, #" #offset "]\n\t"
+/* Keep eight running product limbs in r4-r11. Each row consumes one
+ * multiplier word, commits its low limb to the stack, and reuses that
+ * register for the new top limb. lr holds zero between products.
+ * (B-1)^2 + 2*(B-1) = B^2-1, so every multiply-add fits in 64 bits. */
+#define FE_PRODUCT_LIMB(word, src, high) \
+    "adds " #word ", " #word ", r0\n\t" \
+    "adc " #high ", lr, #0\n\t" \
+    "umlal " #word ", " #high ", " #src ", r2\n\t"
 
-/* Double an off-diagonal word pair and add a diagonal product.
- * r3 carries the overflow to the next pair. */
-#define FE_SQUARE_DIAGONAL(a) \
-    "umull r1, r2, " #a ", " #a "\n\t" \
-    "ldmia r0, {r12, lr}\n\t" \
-    "adds r1, r1, r3\n\t" \
-    "adc r2, r2, #0\n\t" \
-    "adds r1, r1, r12, lsl #1\n\t" \
-    "adcs r2, r2, lr, lsl #1\n\t" \
-    "mov r3, lr, lsr #31\n\t" \
-    "adc r3, r3, #0\n\t" \
-    "adds r2, r2, r12, lsr #31\n\t" \
-    "adc r3, r3, #0\n\t" \
-    "stmia r0!, {r1-r2}\n\t"
+#define FE_PRODUCT_ROW(offset, t0, t1, t2, t3, t4, t5, t6, t7) \
+    "ldr r2, [sp, #32]\n\t" \
+    "sub r1, r1, #32\n\t" \
+    "ldr r2, [r2, #" #offset "]\n\t" \
+    "ldmia r1!, {r3, r12}\n\t" \
+    "mov r0, #0\n\t" \
+    "umlal " #t0 ", r0, r3, r2\n\t" \
+    "str " #t0 ", [sp, #" #offset "]\n\t" \
+    FE_PRODUCT_LIMB(t1, r12, r0) \
+    "ldmia r1!, {r3, r12}\n\t" \
+    FE_PRODUCT_LIMB(t2, r3, r0) \
+    FE_PRODUCT_LIMB(t3, r12, r0) \
+    "ldmia r1!, {r3, r12}\n\t" \
+    FE_PRODUCT_LIMB(t4, r3, r0) \
+    FE_PRODUCT_LIMB(t5, r12, r0) \
+    "ldmia r1!, {r3, r12}\n\t" \
+    FE_PRODUCT_LIMB(t6, r3, r0) \
+    FE_PRODUCT_LIMB(t7, r12, t0)
 
-/* A square needs eight diagonal and 28 off-diagonal products. Finish
- * collecting the full square before reducing and writing resultP. */
+__attribute__((naked, noinline))
+static void FeMultiply(Fe256 *resultP, const Fe256 *leftP, const Fe256 *rightP)
+{
+    __asm__ volatile(
+        "push {r0, r4-r11, lr}\n\t"
+        "sub sp, sp, #64\n\t"
+        "str r2, [sp, #32]\n\t"
+        "mov lr, #0\n\t"
+        "ldr r2, [r2]\n\t"
+        /* The first row has a single carry chain. */
+        "ldmia r1!, {r3, r12}\n\t"
+        "umull r4, r5, r3, r2\n\t"
+        "umull r0, r6, r12, r2\n\t"
+        "str r4, [sp]\n\t"
+        "adds r5, r5, r0\n\t"
+        "ldmia r1!, {r3, r12}\n\t"
+        "umull r0, r7, r3, r2\n\t"
+        "adcs r6, r6, r0\n\t"
+        "umull r0, r8, r12, r2\n\t"
+        "adcs r7, r7, r0\n\t"
+        "ldmia r1!, {r3, r12}\n\t"
+        "umull r0, r9, r3, r2\n\t"
+        "adcs r8, r8, r0\n\t"
+        "umull r0, r10, r12, r2\n\t"
+        "adcs r9, r9, r0\n\t"
+        "ldmia r1!, {r3, r12}\n\t"
+        "umull r0, r11, r3, r2\n\t"
+        "adcs r10, r10, r0\n\t"
+        "umull r0, r4, r12, r2\n\t"
+        "adcs r11, r11, r0\n\t"
+        "adc r4, r4, #0\n\t"
+
+        FE_PRODUCT_ROW(4, r5, r6, r7, r8, r9, r10, r11, r4)
+        FE_PRODUCT_ROW(8, r6, r7, r8, r9, r10, r11, r4, r5)
+        FE_PRODUCT_ROW(12, r7, r8, r9, r10, r11, r4, r5, r6)
+        FE_PRODUCT_ROW(16, r8, r9, r10, r11, r4, r5, r6, r7)
+        FE_PRODUCT_ROW(20, r9, r10, r11, r4, r5, r6, r7, r8)
+        FE_PRODUCT_ROW(24, r10, r11, r4, r5, r6, r7, r8, r9)
+        FE_PRODUCT_ROW(28, r11, r4, r5, r6, r7, r8, r9, r10)
+        "add r1, sp, #32\n\t"
+        "stmia r1, {r4-r11}\n\t"
+        FE_FINISH_PRODUCT
+    );
+}
+#undef FE_PRODUCT_ROW
+#undef FE_PRODUCT_LIMB
+
+/* Form the 28 off-diagonal products once. Each row finalizes two
+ * low limbs. Recycle the preceding input register as the carry and
+ * then as the next high limb. r12 is zero after storing limb 3. */
+#define FE_SQUARE_FIRST(a, b, low, carry) \
+    "mov " #carry ", #0\n\t" \
+    "umlal " #low ", " #carry ", " #a ", " #b "\n\t"
+
+#define FE_SQUARE_NEXT(a, b, low, carry) \
+    "adds " #low ", " #low ", " #carry "\n\t" \
+    "adc " #carry ", r12, #0\n\t" \
+    "umlal " #low ", " #carry ", " #a ", " #b "\n\t"
+
+/* UMULL preserves the carry from the preceding diagonal pair. */
+#define FE_SQUARE_PAIR(src, low, high) \
+    "umull r12, lr, " #src ", " #src "\n\t" \
+    "adcs " #low ", " #low ", r12\n\t" \
+    "adcs " #high ", " #high ", lr\n\t"
+
 __attribute__((naked, noinline))
 static void FeSquare(Fe256 *resultP, const Fe256 *valueP)
 {
     __asm__ volatile(
         "push {r0, r4-r11, lr}\n\t"
         "sub sp, sp, #64\n\t"
-        "mov r0, sp\n\t"
+        "str r1, [sp]\n\t"
         "ldmia r1, {r4-r11}\n\t"
+        /* Row 0 leaves limbs 3..8 in r12, lr, r0..r3. */
+        "umull r3, r0, r4, r5\n\t"
+        "str r3, [sp, #4]\n\t"
+        "umull r3, r12, r4, r6\n\t"
+        "adds r0, r0, r3\n\t"
+        "str r0, [sp, #8]\n\t"
+        "umull r3, lr, r4, r7\n\t"
+        "adcs r12, r12, r3\n\t"
+        "umull r3, r0, r4, r8\n\t"
+        "adcs lr, lr, r3\n\t"
+        "umull r3, r1, r4, r9\n\t"
+        "adcs r0, r0, r3\n\t"
+        "umull r3, r2, r4, r10\n\t"
+        "adcs r1, r1, r3\n\t"
         "mov r3, #0\n\t"
-        "umull r1, r2, r4, r5\n\t"
-        "str r1, [r0, #4]\n\t"
-        FE_SQUARE_INITIAL_LIMB(adds, r6, r2, r12, 8)
-        FE_SQUARE_INITIAL_LIMB(adcs, r7, r12, r2, 12)
-        FE_SQUARE_INITIAL_LIMB(adcs, r8, r2, r12, 16)
-        FE_SQUARE_INITIAL_LIMB(adcs, r9, r12, r2, 20)
-        FE_SQUARE_INITIAL_LIMB(adcs, r10, r2, r12, 24)
-        FE_SQUARE_INITIAL_LIMB(adcs, r11, r12, r2, 28)
-        "adc r2, r2, #0\n\t"
-        "str r2, [r0, #32]\n\t"
-
-        FE_SQUARE_ROW_FIRST(r5, r6, 12)
-        FE_SQUARE_ROW_LIMB(r5, r7, 16)
-        FE_SQUARE_ROW_LIMB(r5, r8, 20)
-        FE_SQUARE_ROW_LIMB(r5, r9, 24)
-        FE_SQUARE_ROW_LIMB(r5, r10, 28)
-        FE_SQUARE_ROW_LIMB(r5, r11, 32)
-        "str r2, [r0, #36]\n\t"
-
-        FE_SQUARE_ROW_FIRST(r6, r7, 20)
-        FE_SQUARE_ROW_LIMB(r6, r8, 24)
-        FE_SQUARE_ROW_LIMB(r6, r9, 28)
-        FE_SQUARE_ROW_LIMB(r6, r10, 32)
-        FE_SQUARE_ROW_LIMB(r6, r11, 36)
-        "str r2, [r0, #40]\n\t"
-
-        FE_SQUARE_ROW_FIRST(r7, r8, 28)
-        FE_SQUARE_ROW_LIMB(r7, r9, 32)
-        FE_SQUARE_ROW_LIMB(r7, r10, 36)
-        FE_SQUARE_ROW_LIMB(r7, r11, 40)
-        "str r2, [r0, #44]\n\t"
-
-        FE_SQUARE_ROW_FIRST(r8, r9, 36)
-        FE_SQUARE_ROW_LIMB(r8, r10, 40)
-        FE_SQUARE_ROW_LIMB(r8, r11, 44)
-        "str r2, [r0, #48]\n\t"
-
-        FE_SQUARE_ROW_FIRST(r9, r10, 44)
-        FE_SQUARE_ROW_LIMB(r9, r11, 48)
-        "str r2, [r0, #52]\n\t"
-
-        FE_SQUARE_ROW_FIRST(r10, r11, 52)
-        "str r2, [r0, #56]\n\t"
-
-        /* The first pair has no carry or off-diagonal low word. */
-        "umull r1, r2, r4, r4\n\t"
-        "ldr lr, [r0, #4]\n\t"
-        "adds r2, r2, lr, lsl #1\n\t"
-        "mov r3, lr, lsr #31\n\t"
+        "umlal r2, r3, r4, r11\n\t"
+        "adcs r2, r2, #0\n\t"
         "adc r3, r3, #0\n\t"
-        "stmia r0!, {r1-r2}\n\t"
-        FE_SQUARE_DIAGONAL(r5)
-        FE_SQUARE_DIAGONAL(r6)
-        FE_SQUARE_DIAGONAL(r7)
-        FE_SQUARE_DIAGONAL(r8)
-        FE_SQUARE_DIAGONAL(r9)
-        FE_SQUARE_DIAGONAL(r10)
-        /* The last off-diagonal high word is zero. */
-        "umull r1, r2, r11, r11\n\t"
-        "ldr r12, [r0]\n\t"
-        "adds r1, r1, r3\n\t"
-        "adc r2, r2, #0\n\t"
-        "adds r1, r1, r12, lsl #1\n\t"
-        "adc r2, r2, r12, lsr #31\n\t"
-        "stmia r0!, {r1-r2}\n\t"
-        "mov r1, sp\n\t"
-        "ldr r0, [sp, #64]\n\t"
-        "ldmia r1, {r4-r11}\n\t"
-        "mov lr, #0\n\t"
+
+        FE_SQUARE_FIRST(r5, r6, r12, r4)
+        "str r12, [sp, #12]\n\t"
         "mov r12, #0\n\t"
-        FE_MONT_WIDE_ROWS
-        FE_ARM_REDUCE
-        "stmia r0, {r4-r11}\n\t"
-        "add sp, sp, #64\n\t"
-        "pop {r0, r4-r11, lr}\n\t"
-        "bx lr\n\t"
+        FE_SQUARE_NEXT(r5, r7, lr, r4)
+        FE_SQUARE_NEXT(r5, r8, r0, r4)
+        FE_SQUARE_NEXT(r5, r9, r1, r4)
+        FE_SQUARE_NEXT(r5, r10, r2, r4)
+        FE_SQUARE_NEXT(r5, r11, r3, r4)
+        "str lr, [sp, #16]\n\t"
+
+        FE_SQUARE_FIRST(r6, r7, r0, r5)
+        FE_SQUARE_NEXT(r6, r8, r1, r5)
+        FE_SQUARE_NEXT(r6, r9, r2, r5)
+        FE_SQUARE_NEXT(r6, r10, r3, r5)
+        FE_SQUARE_NEXT(r6, r11, r4, r5)
+        "str r0, [sp, #20]\n\t"
+        "str r1, [sp, #24]\n\t"
+
+        FE_SQUARE_FIRST(r7, r8, r2, r6)
+        FE_SQUARE_NEXT(r7, r9, r3, r6)
+        FE_SQUARE_NEXT(r7, r10, r4, r6)
+        FE_SQUARE_NEXT(r7, r11, r5, r6)
+        "str r2, [sp, #28]\n\t"
+
+        FE_SQUARE_FIRST(r8, r9, r4, r7)
+        FE_SQUARE_NEXT(r8, r10, r5, r7)
+        FE_SQUARE_NEXT(r8, r11, r6, r7)
+        FE_SQUARE_FIRST(r9, r10, r6, r8)
+        FE_SQUARE_NEXT(r9, r11, r7, r8)
+        FE_SQUARE_FIRST(r10, r11, r8, r9)
+
+        /* Double limbs 8..14 with the top bit of limb 7. */
+        "movs r2, r2, lsr #32\n\t"
+        "adcs r3, r3, r3\n\t"
+        "adcs r4, r4, r4\n\t"
+        "adcs r5, r5, r5\n\t"
+        "adcs r6, r6, r6\n\t"
+        "adcs r7, r7, r7\n\t"
+        "adcs r8, r8, r8\n\t"
+        "adcs r9, r9, r9\n\t"
+        "adc r10, r12, #0\n\t"
+        "add r0, sp, #32\n\t"
+        "stmia r0, {r3-r10}\n\t"
+
+        /* Double limbs 1..7. Limb 0 still holds the input pointer. */
+        "ldmia sp, {r4-r11}\n\t"
+        "ldmia r4, {r0-r3}\n\t"
+        "adds r5, r5, r5\n\t"
+        "adcs r6, r6, r6\n\t"
+        "adcs r7, r7, r7\n\t"
+        "adcs r8, r8, r8\n\t"
+        "adcs r9, r9, r9\n\t"
+        "adcs r10, r10, r10\n\t"
+        "adc r11, r11, r11\n\t"
+
+        /* Add all eight diagonal squares in one carry chain. */
+        "umull r4, lr, r0, r0\n\t"
+        "adds r5, r5, lr\n\t"
+        FE_SQUARE_PAIR(r1, r6, r7)
+        FE_SQUARE_PAIR(r2, r8, r9)
+        FE_SQUARE_PAIR(r3, r10, r11)
+        "ldr r0, [sp]\n\t"
+        "add r0, r0, #16\n\t"
+        "ldmia r0, {r0-r3}\n\t"
+        "stmia sp, {r4-r11}\n\t"
+        "add r12, sp, #32\n\t"
+        "ldmia r12, {r4-r11}\n\t"
+        FE_SQUARE_PAIR(r0, r4, r5)
+        FE_SQUARE_PAIR(r1, r6, r7)
+        FE_SQUARE_PAIR(r2, r8, r9)
+        FE_SQUARE_PAIR(r3, r10, r11)
+        "add r12, sp, #32\n\t"
+        "stmia r12, {r4-r11}\n\t"
+        "mov lr, #0\n\t"
+        FE_FINISH_PRODUCT
     );
 }
 
-#undef FE_SQUARE_DIAGONAL
-#undef FE_SQUARE_ROW_LIMB
-#undef FE_SQUARE_ROW_FIRST
-#undef FE_SQUARE_INITIAL_LIMB
-
-#undef FE_MONT_WIDE_ROWS
-#undef FE_MONT_WIDE_ROW
-#undef FE_MONT_CANCEL_LOW
+#undef FE_SQUARE_PAIR
+#undef FE_SQUARE_NEXT
+#undef FE_SQUARE_FIRST
+#undef FE_FINISH_PRODUCT
+#undef FE_MONT_WIDE
 
 /* Shift limbs r4-r11 from high to low. The first shifter supplies
  * either zero or the carry above r11. */
@@ -2700,13 +2743,50 @@ static void NormalizeWindowCoordinates(Point256 *tableP)
     }
 }
 
-/* Every table row is read in order. Mask and OR the unique matching
- * coordinate into the accumulator. Volatile loads make non-matching rows
- * observable too. The coordinate selector is public. */
+/* Both callers pass a zero-based, in-range row and a positive public
+ * row count. Load every word from the same addresses. Each working
+ * register is overwritten exactly once, when its row matches. */
+#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
+#define P256_SELECT_PAIR(low, high) \
+    "ldmia r1!, {r0, lr}\n\t" \
+    "moveq " #low ", r0\n\t" \
+    "moveq " #high ", lr\n\t"
+
+__attribute__((naked, noinline))
+static void SelectPrivateCoordinate(Fe256 *resultP, const volatile Fe256 *firstP,
+                                    u32 selection, u32 stride, u32 rows)
+{
+    __asm__ volatile(
+        "push {r0, r4-r11, lr}\n\t"
+        "ldr r12, [sp, #40]\n\t"
+        "rsb r2, r2, r12\n\t"
+        "sub r3, r3, #32\n\t"
+        "1:\n\t"
+        "cmp r2, r12\n\t"
+        P256_SELECT_PAIR(r4, r5) P256_SELECT_PAIR(r6, r7)
+        P256_SELECT_PAIR(r8, r9) P256_SELECT_PAIR(r10, r11)
+        "add r1, r1, r3\n\t"
+        "subs r12, r12, #1\n\t"
+        "bne 1b\n\t"
+        "ldr r0, [sp], #4\n\t"
+        "stmia r0, {r4-r11}\n\t"
+        "pop {r4-r11, lr}\n\t"
+        "bx lr\n\t"
+    );
+}
+#undef P256_SELECT_PAIR
+#endif
+
+/* Read every row in order. The coordinate selector is public. */
 static void SelectGeneratorCoordinate(Fe256 *resultP,
                                       const volatile Affine256 *tableP,
                                       u32 digit, u32 y)
 {
+#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
+    const volatile Fe256 *firstP = y ? &tableP[0].y : &tableP[0].x;
+    SelectPrivateCoordinate(resultP, firstP, digit - 1U, sizeof(Affine256),
+                            P256_COMB_DIGITS);
+#else
     Fe256 selected = {{0}};
     for (u32 index = 1; index <= P256_COMB_DIGITS; index++) {
         u32 mask = 0U - EqualSmall(index, digit);
@@ -2719,6 +2799,7 @@ static void SelectGeneratorCoordinate(Fe256 *resultP,
             selected.v[limb] |= coordP->v[limb] & mask;
     }
     FeCopy(resultP, &selected);
+#endif
 }
 
 static void SelectGeneratorComb(Affine256 *resultP, u32 table, u32 digit)
@@ -2735,6 +2816,10 @@ static void SelectWindowCoordinate(Fe256 *resultP,
                                    const volatile Point256 *tableP,
                                    u32 selection, u32 y)
 {
+#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
+    const volatile Fe256 *firstP = y ? &tableP[0].y : &tableP[0].x;
+    SelectPrivateCoordinate(resultP, firstP, selection, sizeof(Point256), 15U);
+#else
     Fe256 selected = {{0}};
     for (u32 index = 0; index < 15U; index++) {
         u32 mask = 0U - EqualSmall(index, selection);
@@ -2746,6 +2831,7 @@ static void SelectWindowCoordinate(Fe256 *resultP,
             selected.v[limb] |= coordP->v[limb] & mask;
     }
     FeCopy(resultP, &selected);
+#endif
 }
 
 static void ReduceP256Scalar(Order256 *resultP, const volatile u8 *scalarP);

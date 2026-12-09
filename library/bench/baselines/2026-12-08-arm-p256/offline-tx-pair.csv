@@ -1,0 +1,13 @@
+device,case,type,frequency_hz,baseline_median_us,candidate_median_us,less_elapsed_percent,baseline_iterations_per_sample,baseline_ticks_0,baseline_ticks_1,baseline_ticks_2,baseline_ticks_3,baseline_ticks_4,candidate_iterations_per_sample,candidate_ticks_0,candidate_ticks_1,candidate_ticks_2,candidate_ticks_3,candidate_ticks_4
+tx,p256_field_multiply,P-256,100,3.96728515625,3.96728515625,0.0,65536,26,26,26,26,26,65536,25,25,26,29,29
+tx,p256_field_square,P-256,100,3.509521484375,3.0517578125,13.043,65536,23,24,23,24,23,65536,20,20,21,20,21
+tx,p256_field_reduce,P-256,100,2.0599365234375,1.8310546875,11.111,131072,28,27,28,27,27,131072,25,23,23,24,24
+tx,p256_fixed_affine,P-256,100,4687.5,4218.75,10.0,64,31,30,30,30,30,64,27,27,27,27,27
+tx,p256_general_affine,P-256,100,14375.0,13125.0,8.696,16,23,23,22,23,22,16,21,21,21,21,22
+tx,p256_fixed_raw,P-256,100,3750.0,3593.75,4.167,64,24,24,24,24,24,64,23,23,23,23,23
+tx,p256_map,P-256,100,937.5,800.78125,14.583,256,24,24,24,25,25,512,41,41,40,41,41
+tx,p256_mul2add,P-256,100,13125.0,12500.0,4.762,16,21,21,21,21,21,16,20,20,21,20,21
+tx,p256_mul2add_generator,P-256,100,12500.0,12187.5,2.5,32,39,40,39,43,41,32,38,38,41,41,39
+tx,p256_mul2add_generator_right,P-256,100,12500.0,11562.5,7.5,32,38,42,41,40,39,32,36,37,38,37,39
+tx,chacha_encrypt_16384,control,100,2968.75,2968.75,0.0,128,38,38,38,38,38,128,38,38,38,38,38
+tx,gcm_decrypt_16384,control,100,12500.0,12500.0,0.0,16,21,20,20,20,20,32,41,41,40,40,40

@@ -1,0 +1,155 @@
+{
+  "mips": 100,
+  "measurement": "Offline P-256 field and point arithmetic on Palm OS via PceNativeCall.",
+  "baseline_commit": "8ee0486bc4e851cb00de52f2117fb1ce152bcdc0",
+  "clang": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+  "session_sha256": {
+    "e2": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+    "tx": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374"
+  },
+  "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+  "local_arm_build_config": "clang --target=armv4t-none-eabi -mcpu=arm7tdmi -march=armv4t -marm -Os",
+  "builds": {
+    "baseline": {
+      "arm_image_sha256": "3855aa83f5975d01914b715d6bda8ee608a228a207af1367637b87fb6d74ae3a",
+      "arm_image_bytes": 61420,
+      "prc_sha256": "96a9fcace28a677e299be1f79fbb87b355f253ad74adbf8af6736ff8b60e3da1",
+      "library_sha256": "c7e298cd2a4de4ea5d633910e0b815e1fe67e045d5ed29ed7a010d99c1fdda00",
+      "p256_comb_inc_sha256": "742018b6fc397979799516df771c544601c1bc7108db86c12c67eb787d6f9a39",
+      "multiply_c_sha256": "0993c2f7205b01d1f178a67bfc75ee4b251ce88aa49f1f80766e4bf373775bcb",
+      "abi_header_sha256": "e3c9b8ad036cc09379b67e5c47296daf8a22c96b3ffa664dc4f549356f47689c",
+      "generate-p256-comb_mjs_sha256": "df7d6caec51ab3570ee5960e3728dad009eb047f39678372ea80d8ee1e12f528",
+      "p256_inverse_inc_sha256": "f624aa004e9605e6b5771b7fb102f97709799dd798a2ce0b375dadfc58c1c165",
+      "ed25519_field_inc_sha256": "8897f0e2a1b3f7c097206776454f4bbf54388942a898860b38c91846993ec0cb",
+      "bench_c_sha256": "69c2b9423b52b1f1336320baafeb1fed455954e40ae96ccef0243d8bbaa3323c",
+      "bench_h_sha256": "3c6d11eb31bd210a85227d2c5b3f22f7dd59dba9420b1cc635e5a2d410163dc1",
+      "generate-vectors_mjs_sha256": "291c50ad2864a7745463e1484707f03e696a27eaeaef4b9ca03caba1eb6895ed"
+    },
+    "candidate": {
+      "arm_image_sha256": "63894dcc976748728d2c6c21ccded57e9629de386fbc2bb6d460ff59d8b48a4e",
+      "arm_image_bytes": 60364,
+      "prc_sha256": "196243c7b822bba2d0a0cedf0c2df44e68ad6e8c8051d473e77e48b15a42cc07",
+      "library_sha256": "d31566583e4791bb39c66b74f06a80ae34abc87eb4ef319bb9351d9973d4e8fc",
+      "p256_comb_inc_sha256": "742018b6fc397979799516df771c544601c1bc7108db86c12c67eb787d6f9a39",
+      "multiply_c_sha256": "3ffc5352ce44a1f0b1f427a3849e1f9ca107b2cbf17b6f61d5c8d55996fd00e0",
+      "abi_header_sha256": "e3c9b8ad036cc09379b67e5c47296daf8a22c96b3ffa664dc4f549356f47689c",
+      "generate-p256-comb_mjs_sha256": "df7d6caec51ab3570ee5960e3728dad009eb047f39678372ea80d8ee1e12f528",
+      "p256_inverse_inc_sha256": "f624aa004e9605e6b5771b7fb102f97709799dd798a2ce0b375dadfc58c1c165",
+      "ed25519_field_inc_sha256": "8897f0e2a1b3f7c097206776454f4bbf54388942a898860b38c91846993ec0cb",
+      "bench_c_sha256": "69c2b9423b52b1f1336320baafeb1fed455954e40ae96ccef0243d8bbaa3323c",
+      "bench_h_sha256": "3c6d11eb31bd210a85227d2c5b3f22f7dd59dba9420b1cc635e5a2d410163dc1",
+      "generate-vectors_mjs_sha256": "291c50ad2864a7745463e1484707f03e696a27eaeaef4b9ca03caba1eb6895ed"
+    }
+  },
+  "independent_sessions_per_board_and_build": 2,
+  "timer_hz": 100,
+  "pooling": "Median of the ten per-sample elapsed/iterations estimates. Per-run columns each summarize five samples.",
+  "baseline_source": "Four isolated candidate sessions from 2026-12-08-arm-chacha-poly. Re-extracting the original Palm databases reproduced all four CSV hashes and the archived ChaCha rows. Both PRCs, the native image, input vectors, saved sessions and cp-uarm matched the earlier archive and 8ee0486.",
+  "candidate_run_selection": "Two independent sessions per board run serially at a 100 MIPS limit. The E2 sessions ran consecutively before the TX sessions.",
+  "boundary_check": "E2 session 1 had an AES-GCM control of 11875 us, exactly 5% below 12500 us. A floating-point comparison initially flagged this value. Using 20 times the absolute difference <= the reference kept the inclusive 5% limit and both E2 sessions.",
+  "workload": "Each field call chains 128 operations. Iterations count individual operations including an amortized share of setup, loop and native crossing time. Fixed raw results are mapped after timing. The map case starts from a prepared Jacobian point. The three double-scalar cases cover two general points, the generator on the left and the generator on the right. Each batch verifies the result.",
+  "control_cases": "ChaCha20-Poly1305 encryption and AES-128-GCM decryption of 16384-byte records, in microseconds per operation.",
+  "controls": {
+    "reference_us_per_op": {
+      "chacha_encrypt_16384": 2968.75,
+      "gcm_decrypt_16384": 12500.0
+    },
+    "rule": "Before candidate timing, we set a 5% tolerance against the pooled medians of both independent controls across all four baseline sessions. See offline-controls.csv for all trials and their selection reasons.",
+    "excluded_candidate_controls_us_per_op": {
+      "tx-candidate-1-1": {
+        "chacha_encrypt_16384": 2968.75,
+        "gcm_decrypt_16384": 13750.0
+      }
+    }
+  },
+  "results_csv_sha256": {
+    "baseline": {
+      "e2": {
+        "1": "cd50d48e99f56b16cad62039ec30a033944ca41e981672124f8c25a431d99b83",
+        "2": "2c7920d2ed75e1c592266f245047e67bc28933f751d883b2ce46ee9643fac6d3"
+      },
+      "tx": {
+        "1": "a56c03e410c734d4d98f4be97779ff41312442964bdd71546d1887ea8797a22b",
+        "2": "a009a2d8f968b2318292223508c74ede2236c9d5db96dc47a7ab16ddd07a2278"
+      }
+    },
+    "candidate": {
+      "e2": {
+        "1": "7669e155c7d0e06917c8c2439e3fef4e6366aee066d3478c31759908dbe4f311",
+        "2": "0b3f7787222cc09f8697245fad5005029438fb9e37dc3e83b7fdb4242148720d"
+      },
+      "tx": {
+        "1": "8111e6ead9903f53916bcbc23b8c9d9dd65e15034d44483ba5c808dd6424eff7",
+        "2": "58e1c0369c1cd60d92555d977fabb071a5961f8cb12a5b4ba41b6cc4adc856e7"
+      }
+    }
+  },
+  "record_address_mod4": {
+    "baseline": {
+      "e2": {
+        "1": 0,
+        "2": 0
+      },
+      "tx": {
+        "1": 0,
+        "2": 0
+      }
+    },
+    "candidate": {
+      "e2": {
+        "1": 0,
+        "2": 0
+      },
+      "tx": {
+        "1": 0,
+        "2": 0
+      }
+    }
+  },
+  "control_medians_us_per_op": {
+    "e2": {
+      "baseline": {
+        "1": {
+          "chacha_encrypt_16384": 2968.75,
+          "gcm_decrypt_16384": 12500.0
+        },
+        "2": {
+          "chacha_encrypt_16384": 2968.75,
+          "gcm_decrypt_16384": 12500.0
+        }
+      },
+      "candidate": {
+        "1": {
+          "chacha_encrypt_16384": 2968.75,
+          "gcm_decrypt_16384": 11875.0
+        },
+        "2": {
+          "chacha_encrypt_16384": 2968.75,
+          "gcm_decrypt_16384": 12187.5
+        }
+      }
+    },
+    "tx": {
+      "baseline": {
+        "1": {
+          "chacha_encrypt_16384": 2968.75,
+          "gcm_decrypt_16384": 12500.0
+        },
+        "2": {
+          "chacha_encrypt_16384": 2968.75,
+          "gcm_decrypt_16384": 12500.0
+        }
+      },
+      "candidate": {
+        "1": {
+          "chacha_encrypt_16384": 2968.75,
+          "gcm_decrypt_16384": 12500.0
+        },
+        "2": {
+          "chacha_encrypt_16384": 2968.75,
+          "gcm_decrypt_16384": 12500.0
+        }
+      }
+    }
+  }
+}

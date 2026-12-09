@@ -1,0 +1,7 @@
+board,case,baseline_mean_ms,candidate_mean_ms,mean_change_ms,mean_change_pct,baseline_median_ms,candidate_median_ms,median_change_ms,median_change_pct
+e2,cold_full,235.33,224.67,-10.67,-4.53,240,220,-20,-8.33
+e2,warm_full,128.67,118.67,-10.0,-7.77,130,120,-10,-7.69
+e2,resumed,81.33,80.67,-0.67,-0.82,80,80,0,0.0
+tx,cold_full,238,228,-10,-4.2,240,230,-10,-4.17
+tx,warm_full,122.67,118,-4.67,-3.8,120,120,0,0.0
+tx,resumed,87.33,83.33,-4.0,-4.58,90,80,-10,-11.11

@@ -558,6 +558,13 @@ def field_arithmetic(backend):
     pairs = [(a, b) for a in edges[:8] for b in edges[:8]]
     pairs += [(a, edges[(index * 7 + 3) % len(edges)]) for index, a in enumerate(edges)]
     pairs += [(rng.randrange(P), rng.randrange(P)) for _ in range(512)]
+    # Isolate each off-diagonal square product, including those whose
+    # doubling crosses the boundary between the two 256-bit halves.
+    word = (1 << 32) - 1
+    for i in range(8):
+        for j in range(i + 1, 8):
+            high = word if j < 7 else word - 1
+            pairs.append(((word << (32 * i)) | (high << (32 * j)), word << (32 * j)))
     cases = 0
     for operation in range(3):
         vectors = [(a, b, 1) for a, b in pairs]
@@ -566,6 +573,14 @@ def field_arithmetic(backend):
             # T < p*R is the Montgomery reducer's domain; its low half need
             # not be canonical. Include T=p*R-1 and the 256-bit carry edges.
             vectors += [(r - 1, b, 1) for b in (0, 1, P - 1)]
+            # The ARM reducer adds m<<96 and m<<192, then subtracts
+            # m<<224 modulo R. These low halves hit the two carries and
+            # borrow in order from 000 to 111. Check both extremes of H.
+            top = word << 224
+            lows = [0, 1, word << 32, top | word,
+                    top | (1 << 128), top | (word << 192) | 1,
+                    top | (word << 32), (1 << 224) | ((1 << 64) - 1)]
+            vectors += [(low, high, 1) for low in lows for high in (0, P - 1)]
             # Construct T + m*p = target*R to exercise the sparse comparison
             # before the final subtraction, including its exact equality case.
             targets = [P - (1 << 192), P - (1 << 64), P - (1 << 32), P - 1,
@@ -745,6 +760,14 @@ def p256(backend, rng):
     # Above-order inputs must still work, including a zero digit after reduction.
     scalars = [1, 2, 3, N - 1, N + 1, N + 16, N + 30, 2**256 - 1,
                2**252, int('10' * 32, 16)] + [rng.randrange(1, N) for _ in range(12)]
+    # Exercise every row in all three private five-tooth comb tables.
+    # The first four windows fit even the last tooth (bits 252..255).
+    columns = 1 | (1 << 18) | (1 << 36)
+    for start in range(0, 32, 4):
+        scalars.append(sum(columns << (54 * tooth + window)
+                           for window in range(4) for tooth in range(5)
+                           if (start + window) & (1 << tooth)))
+    scalars.append(0xfedcba9876543210)  # All general-point window digits.
     q = multiply(7, G)
     for base in (G, q):
         data = request(1)
