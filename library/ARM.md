@@ -118,10 +118,11 @@ The shared integer implementation uses no ARMv5-only instructions, hardware
 floating point or coprocessor extensions. Compiler flags are checked against
 the packager's instruction-set attribute policy before the ARM image is written.
 
-The ARMlet reads cross-architecture data byte-by-byte because Palm memory uses
-the 68K big-endian representation while native ARM is little-endian. Compile-
-time assertions bind the bridge to the current 16-bit TFM digit size and 264
-digit capacity.
+The ARMlet decodes shared numeric fields in Palm's big-endian byte order.
+Native ARM is little-endian. Aligned inputs can use word loads with explicit
+byte reversal where needed, while unaligned inputs use byte loads. Compile-time
+assertions bind the bridge to the current 16-bit TFM digit size and 264-digit
+capacity.
 
 ## Scope
 
@@ -178,21 +179,25 @@ wolfSSL's software implementation if the native self-test or request fails.
 Groups of eight compression rounds rotate the working-word indices. Separate
 loops process the input words and the expanded schedule.
 
-The standard ARM TLS 1.3 engine uses one native HMAC-SHA256 call for short
-HKDF extracts and single-block expansions. The ARMlet reuses its SHA-256
-compression routine. Longer requests and other digests use wolfSSL's HKDF.
+SHA-256 batches up to eight 64-byte blocks per ARM call. The ARMv4T routine
+keeps the eight working words in registers. It processes the first 16 rounds
+directly, then makes three passes over a 16-word circular schedule for the
+remaining 48 rounds. Each round reuses the previous round's XOR for the
+majority function and folds rotations into additions. The routine erases
+the schedule before returning.
+
+The standard ARM TLS 1.3 engine uses the same routine in a single native
+HMAC-SHA256 call for short HKDF extracts and single-block expansions. It
+copies complete aligned words of the key and message, handles tails one
+byte at a time and clears both the hash state and the padded blocks.
+Keys over 64 bytes, messages over 119 bytes including any expansion counter,
+and other digests use wolfSSL's HKDF.
+[PXA255 and PXA270 measurements](bench/baselines/2026-12-08-arm-sha256)
 
 On a reused trust context, a bounded cache can reuse a successful issuer
 signature check for the same ECDSA/SHA-256 certificate and issuer key.
 Certificate path, dates, hostname, and live CertificateVerify are checked
 on each full handshake.
-
-SHA-256 compression also runs natively, batching as many as eight consecutive
-64-byte blocks into one ARM call. Its 64 rounds are fully unrolled so the
-message schedule uses constant indices and no round-16 branch; the emulator
-measures about 39% fewer compression instructions for eight blocks. Short
-transcript hashes still use a single block, while certificate and
-record-sized inputs avoid most architecture-crossing overhead.
 
 AES-128-GCM and AES-256-GCM use a single `PceNativeCall` per TLS record.
 The 68K bridge passes the addresses of the AAD, input and output, the
@@ -259,7 +264,8 @@ and emulator workflow are documented in [bench/README.md](bench/README.md).
 (including explicit fixed-base and general-path dispatch checks), native P-256
 Jacobian-to-affine mapping, double-scalar-add vectors covering signed digits and
 a bit-256 carry,
-single-block and eight-block SHA-256 compression vectors, NIST AES-GCM encrypt
+SHA-256 batches of one through eight blocks and chained requests, HMAC-SHA256
+padding and alignment cases, NIST AES-GCM encrypt
 and decrypt vectors, a multi-update AES-GCM vector with AAD, RFC 8439's
 ChaCha20-Poly1305 example, a 1,300-byte ChaCha20-Poly1305 record at odd
 addresses checked against OpenSSL, the rejection of a changed tag, ciphertext

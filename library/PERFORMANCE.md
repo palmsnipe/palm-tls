@@ -1,5 +1,17 @@
 # PalmTLS performance review
 
+## ARM SHA-256 and HMAC-SHA256
+
+Compared with `b17cf8e`, median SHA-256 time fell 14.3% for one block
+on both Palm emulators at 100 MIPS. Eight blocks took 16.7% less time
+on the Tungsten E2 (PXA255) and 20.5% less on the Palm TX (PXA270).
+Across all supported key and message lengths, native HMAC-SHA256 used
+17.0–22.3% fewer instructions. Both commands reserved 128 fewer bytes
+of native stack, and the ARM image shrank by 4,184 bytes.
+Median cold, warm and resumed TLS 1.3 open times were unchanged on
+both boards. The largest shift in a mean was 1.33 ms with a 10 ms clock.
+[Hash timings, instruction counts and TLS opens](bench/baselines/2026-12-08-arm-sha256)
+
 ## ARM P-256 field arithmetic and private table scans
 
 Compared with `8ee0486`, the new ARMlet uses 20.1% fewer instructions for

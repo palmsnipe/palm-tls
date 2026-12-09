@@ -121,6 +121,42 @@ def request(command):
     return data
 
 
+def sha256(backend, rng):
+    iv = bytes.fromhex('6a09e667 bb67ae85 3c6ef372 a54ff53a '
+                       '510e527f 9b05688c 1f83d9ab 5be0cd19')
+    count = 0
+    # Hit each batch size, both sides of the padding boundary and messages
+    # that carry a non-IV chaining state across multiple maximum-size calls.
+    sizes = [64 * n + 55 for n in range(8)] + [0, 1, 3, 56, 63, 64, 65, 504, 512, 1025]
+    for size in sizes:
+        message = bytes(rng.getrandbits(8) for _ in range(size))
+        padded = (message + b'\x80' + bytes((55 - size) % 64) +
+                  (size * 8).to_bytes(8, 'big'))
+        for skew in range(4):
+            state = iv
+            for start in range(0, len(padded), 512):
+                chunk = padded[start:start + 512]
+                data = request(2)
+                data[2] = len(chunk) // 64
+                data[LEFT:LEFT + 32] = state
+                data[RIGHT:RIGHT + len(chunk)] = chunk
+                data[OUTPUT:] = b'\xa5' * (REQUEST_SIZE - OUTPUT)
+                before = data[:]
+                assert backend.invoke(data, skew) == SUCCESS
+                state = data[OUTPUT:OUTPUT + 32]
+                before[OUTPUT:OUTPUT + 32] = state
+                assert data == before, (size, skew, start)
+            assert state == hashlib.sha256(message).digest(), (size, skew)
+            count += 1
+    for blocks in (0, 9, 255):
+        data = request(2)
+        data[2] = blocks
+        data[OUTPUT:] = b'\xa5' * (REQUEST_SIZE - OUTPUT)
+        before = data[:]
+        assert backend.invoke(data) == ERROR and data == before
+    return count
+
+
 def sha512_family(backend, rng):
     variants = (
         (hashlib.sha512, '6a09e667f3bcc908 bb67ae8584caa73b 3c6ef372fe94f82b a54ff53a5f1d36f1 '
@@ -158,16 +194,22 @@ def sha512_family(backend, rng):
 
 def hmac_sha256(backend, rng):
     count = 0
-    for key_size in (0, 1, 20, 32, 63, 64):
+    edges = [(k, n) for k in (0, 1, 20, 32, 63, 64)
+             for n in (0, 1, 8, 32, 55, 56, 63, 64, 118, 119)]
+    # Exercise each key and message length through both word and byte copies.
+    for key_size, size in edges + [(n % 65, n) for n in range(120)]:
         key = bytes(rng.getrandbits(8) for _ in range(key_size))
-        for size in (0, 1, 8, 32, 55, 56, 63, 64, 118, 119):
-            message = bytes(rng.getrandbits(8) for _ in range(size))
+        message = bytes(rng.getrandbits(8) for _ in range(size))
+        for skew in range(4):
             data = request(15)
             data[1], data[2] = key_size, size
+            data[LEFT:] = b'\xa5' * (REQUEST_SIZE - LEFT)
             data[LEFT:LEFT + key_size] = key
             data[RIGHT:RIGHT + size] = message
-            assert backend.invoke(data, count % 4) == SUCCESS
-            assert data[OUTPUT:OUTPUT + 32] == hmac.digest(key, message, 'sha256')
+            expected = data[:]
+            expected[OUTPUT:OUTPUT + 32] = hmac.digest(key, message, 'sha256')
+            assert backend.invoke(data, skew) == SUCCESS
+            assert data == expected, (key_size, size, skew)
             count += 1
     for key_size, size in ((65, 0), (1, 120)):
         data = request(15)
@@ -1170,6 +1212,7 @@ def main():
     fields = field_arithmetic(backend)
     ed_fields = ed25519_field(backend, rng)
     public_cases = public_arithmetic(backend, random.Random(4096))
+    sha256_cases = sha256(backend, random.Random(256))
     sha_cases = sha512_family(backend, random.Random(384))
     hmac_cases = hmac_sha256(backend, random.Random(5869))
     inverses, multiplies, verifies = p256(backend, rng)
@@ -1183,7 +1226,8 @@ def main():
           f'{multiplies} scalar products, {verifies} double-scalar cases, '
           f'{orders} order preparations, {validations} point validations, '
           f'{signatures} ECDSA valid/tampered cases, {ed_fields} Ed25519 field cases, '
-          f'{public_cases} public-key arithmetic cases, {sha_cases} SHA-384/512 vectors, '
+          f'{public_cases} public-key arithmetic cases, {sha256_cases} SHA-256 vectors, '
+          f'{sha_cases} SHA-384/512 vectors, '
           f'{hmac_cases} HMAC-SHA256 vectors; '
           'alignment offsets 0..3')
 

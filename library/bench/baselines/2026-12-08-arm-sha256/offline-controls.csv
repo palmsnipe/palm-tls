@@ -1,0 +1,9 @@
+device,build,run,attempt,series,included,reason,outside_5_percent,sha256_1_block_us,sha256_8_blocks_us,gcm_decrypt_16384_us,chacha_encrypt_16384_us
+e2,baseline,1,1,archived,yes,Full matched baseline series,,39.0625,205.078125,11875.0,2968.75
+e2,baseline,2,1,archived,yes,Full matched baseline series,,37.841796875,205.078125,12187.5,2968.75
+tx,baseline,1,1,archived,yes,Full matched baseline series,,37.841796875,214.84375,12500.0,2968.75
+tx,baseline,2,1,archived,yes,Full matched baseline series,,39.0625,214.84375,12500.0,2968.75
+e2,candidate,1,1,measured,yes,Passed both control checks,,32.958984375,170.8984375,12187.5,2968.75
+e2,candidate,2,1,measured,yes,Passed both control checks,,32.958984375,170.8984375,12500.0,2968.75
+tx,candidate,1,1,measured,yes,Passed both control checks,,32.958984375,170.8984375,12500.0,2968.75
+tx,candidate,2,1,measured,yes,Passed both control checks,,32.958984375,170.8984375,12500.0,2968.75

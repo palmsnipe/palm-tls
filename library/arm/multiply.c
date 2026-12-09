@@ -9,6 +9,18 @@ typedef unsigned char u8;
 typedef signed char s8;
 typedef unsigned int u32;
 typedef unsigned long long u64;
+typedef u32 __attribute__((may_alias)) AliasU32;
+
+/* In host tests, record addresses are offsets into a supplied buffer. */
+#ifdef PALM_ARMLET_HOST_TEST
+u8 *PalmTlsArmletHostMemory;
+#define ARMLET_POINTER(address) (PalmTlsArmletHostMemory + (address))
+#define ARMLET_ALIGNED(pointer) \
+    ((((unsigned long)(pointer)) & 3UL) == 0UL)
+#else
+#define ARMLET_POINTER(address) ((u8 *)(address))
+#define ARMLET_ALIGNED(pointer) ((((u32)(pointer)) & 3U) == 0U)
+#endif
 
 #ifdef PALM_ARMLET_HOST_TEST
 #define ARMLET_ENTRY_ATTRIBUTES
@@ -220,6 +232,155 @@ static __inline__ u32 RotateRight(u32 value, u32 count)
 
 static void ClearSecret(volatile void *pointerP, u32 length);
 
+#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
+/* The assembler resolves all offsets in the 16-word circular schedule.
+ * r0 supplies W[t]. The spare majority register holds the small sigmas. */
+#define SHA256_SLOT(i) "[sp, #(((" #i ") & 15) * 4)]"
+#define SHA256_LOAD(i, tmp) \
+    "ldr r0, " SHA256_SLOT(i) "\n\t"
+#define SHA256_EXPAND(i, tmp) \
+    "ldr r1, " SHA256_SLOT(i + 1) "\n\t" \
+    "ldr r2, " SHA256_SLOT(i + 14) "\n\t" \
+    SHA256_LOAD(i, tmp) \
+    "mov " #tmp ", r1, ror #7\n\t" \
+    "eor " #tmp ", " #tmp ", r1, ror #18\n\t" \
+    "eor " #tmp ", " #tmp ", r1, lsr #3\n\t" \
+    "ldr r1, " SHA256_SLOT(i + 9) "\n\t" \
+    "add r0, r0, " #tmp "\n\t" \
+    "mov " #tmp ", r2, ror #17\n\t" \
+    "eor " #tmp ", " #tmp ", r2, ror #19\n\t" \
+    "add r0, r0, r1\n\t" \
+    "eor " #tmp ", " #tmp ", r2, lsr #10\n\t" \
+    "add r0, r0, " #tmp "\n\t" \
+    "str r0, " SHA256_SLOT(i) "\n\t"
+
+/* Rotate the register names each round. Factor the last rotation of
+ * each big sigma into its ADD. For Maj = b ^ ((b ^ c) & (a ^ b)),
+ * this round's a ^ b is the next round's b ^ c. */
+#define SHA256_ROUND(word, i, a, b, c, d, e, f, g, h, prev, next) \
+    word(i, next) \
+    "ldr r1, [r12], #4\n\t" \
+    "add " #h ", " #h ", r0\n\t" \
+    "eor r0, " #e ", " #e ", ror #5\n\t" \
+    "add " #h ", " #h ", r1\n\t" \
+    "eor r0, r0, " #e ", ror #19\n\t" \
+    "and r1, " #e ", " #f "\n\t" \
+    "bic r2, " #g ", " #e "\n\t" \
+    "orr r1, r1, r2\n\t" \
+    "add " #h ", " #h ", r0, ror #6\n\t" \
+    "add " #h ", " #h ", r1\n\t" \
+    "eor r0, " #a ", " #a ", ror #11\n\t" \
+    "eor " #next ", " #a ", " #b "\n\t" \
+    "eor r0, r0, " #a ", ror #20\n\t" \
+    "and " #prev ", " #prev ", " #next "\n\t" \
+    "add " #d ", " #d ", " #h "\n\t" \
+    "eor " #prev ", " #prev ", " #b "\n\t" \
+    "add " #h ", " #h ", r0, ror #2\n\t" \
+    "add " #h ", " #h ", " #prev "\n\t"
+#define SHA256_EIGHT(word, i) \
+    SHA256_ROUND(word, i+0, r4, r5, r6, r7, r8, r9, r10,r11, lr,r3) \
+    SHA256_ROUND(word, i+1, r11,r4, r5, r6, r7, r8, r9, r10, r3,lr) \
+    SHA256_ROUND(word, i+2, r10,r11,r4, r5, r6, r7, r8, r9,  lr,r3) \
+    SHA256_ROUND(word, i+3, r9, r10,r11,r4, r5, r6, r7, r8,  r3,lr) \
+    SHA256_ROUND(word, i+4, r8, r9, r10,r11,r4, r5, r6, r7,  lr,r3) \
+    SHA256_ROUND(word, i+5, r7, r8, r9, r10,r11,r4, r5, r6,  r3,lr) \
+    SHA256_ROUND(word, i+6, r6, r7, r8, r9, r10,r11,r4, r5,  lr,r3) \
+    SHA256_ROUND(word, i+7, r5, r6, r7, r8, r9, r10,r11,r4,  r3,lr)
+
+/* r4-r11 hold a-h and r12 walks K. The saved arguments follow the
+ * schedule at sp+64. Only the caller's byte input can be unaligned. */
+__attribute__((naked, noinline))
+static void Sha256BlocksArm(u32 state[8], const volatile u8 *blockP,
+                            u32 blockCount, const u32 *constants)
+{
+    __asm__ volatile(
+        "push {r0-r12, lr}\n\t"
+        "sub sp, sp, #64\n\t"
+        "1:\n\t"
+        "mov r2, sp\n\t"
+        "tst r1, #3\n\t"
+        "bne 2f\n\t"
+        /* Reverse each little-endian word without ARMv6 REV. */
+        ".rept 2\n\t"
+        "ldmia r1!, {r4-r11}\n\t"
+        ".irp reg, r4,r5,r6,r7,r8,r9,r10,r11\n\t"
+        "eor r0, \\reg, \\reg, ror #16\n\t"
+        "bic r0, r0, #0x00ff0000\n\t"
+        "mov \\reg, \\reg, ror #8\n\t"
+        "eor \\reg, \\reg, r0, lsr #8\n\t"
+        ".endr\n\t"
+        "stmia r2!, {r4-r11}\n\t"
+        ".endr\n\t"
+        "b 4f\n\t"
+        "2:\n\t"
+        "add r3, r1, #64\n\t"
+        "3:\n\t"
+        ".rept 4\n\t"
+        "ldrb r4, [r1, #0]\n\t"
+        "ldrb r5, [r1, #1]\n\t"
+        "ldrb r6, [r1, #2]\n\t"
+        "ldrb r7, [r1, #3]\n\t"
+        "add r1, r1, #4\n\t"
+        "orr r5, r5, r4, lsl #8\n\t"
+        "orr r7, r7, r6, lsl #8\n\t"
+        "orr r7, r7, r5, lsl #16\n\t"
+        "str r7, [r2], #4\n\t"
+        ".endr\n\t"
+        "cmp r1, r3\n\t"
+        "bne 3b\n\t"
+        "4:\n\t"
+        "str r1, [sp, #68]\n\t"
+        "ldr r0, [sp, #64]\n\t"
+        "ldr r12, [sp, #76]\n\t"
+        "ldmia r0, {r4-r11}\n\t"
+        "eor lr, r5, r6\n\t"
+        SHA256_EIGHT(SHA256_LOAD, 0)
+        SHA256_EIGHT(SHA256_LOAD, 8)
+        /* Three passes over the ring consume K[16..63]. */
+        "5:\n\t"
+        SHA256_EIGHT(SHA256_EXPAND, 0)
+        SHA256_EIGHT(SHA256_EXPAND, 8)
+        "ldr r0, [sp, #76]\n\t"
+        "sub r1, r12, #256\n\t"
+        "cmp r1, r0\n\t"
+        "bne 5b\n\t"
+        "ldr r12, [sp, #64]\n\t"
+        "ldmia r12, {r0-r3}\n\t"
+        "add r4, r4, r0\n\t"
+        "add r5, r5, r1\n\t"
+        "add r6, r6, r2\n\t"
+        "add r7, r7, r3\n\t"
+        "stmia r12!, {r4-r7}\n\t"
+        "ldmia r12, {r0-r3}\n\t"
+        "add r8, r8, r0\n\t"
+        "add r9, r9, r1\n\t"
+        "add r10, r10, r2\n\t"
+        "add r11, r11, r3\n\t"
+        "stmia r12, {r8-r11}\n\t"
+        "ldr r0, [sp, #72]\n\t"
+        "ldr r1, [sp, #68]\n\t"
+        "subs r0, r0, #1\n\t"
+        "str r0, [sp, #72]\n\t"
+        "bne 1b\n\t"
+        /* Wipe all 16 schedule words before restoring the registers. */
+        "mov r0, #0\n\t"
+        "mov r1, #0\n\t"
+        "mov r2, #0\n\t"
+        "mov r3, #0\n\t"
+        ".rept 4\n\t"
+        "stmia sp!, {r0-r3}\n\t"
+        ".endr\n\t"
+        "pop {r0-r12, lr}\n\t"
+        "bx lr\n\t"
+    );
+}
+#undef SHA256_EIGHT
+#undef SHA256_ROUND
+#undef SHA256_EXPAND
+#undef SHA256_LOAD
+#undef SHA256_SLOT
+#endif
+
 static __attribute__((noinline))
 void Sha256Blocks(u32 state[8], const volatile u8 *blockP, u32 blockCount)
 {
@@ -241,6 +402,9 @@ void Sha256Blocks(u32 state[8], const volatile u8 *blockP, u32 blockCount)
         0x748f82eeU, 0x78a5636fU, 0x84c87814U, 0x8cc70208U,
         0x90befffaU, 0xa4506cebU, 0xbef9a3f7U, 0xc67178f2U
     };
+#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
+    Sha256BlocksArm(state, blockP, blockCount, constants);
+#else
     u32 words[16];
     u32 block;
     u32 round;
@@ -285,6 +449,16 @@ void Sha256Blocks(u32 state[8], const volatile u8 *blockP, u32 blockCount)
         state[4] += e; state[5] += f; state[6] += g; state[7] += h;
     }
     ClearSecret(words, sizeof(words));
+#endif
+}
+
+static void Sha256WriteState(volatile u8 *outputP, const u32 state[8])
+{
+#if defined(__clang__)
+#pragma clang loop unroll(full)
+#endif
+    for (u32 i = 0; i < 8U; i++)
+        WriteBigEndian32(outputP + i * 4U, state[i]);
 }
 
 static u32 Sha256Transform(const volatile u8 *stateP, const volatile u8 *blockP,
@@ -293,23 +467,34 @@ static u32 Sha256Transform(const volatile u8 *stateP, const volatile u8 *blockP,
     u32 state[8];
     if (blockCount == 0U || blockCount > PALM_TLS_ARMLET_SHA256_MAX_BLOCKS)
         return PALM_TLS_ARMLET_ERROR;
+#if defined(__clang__)
+#pragma clang loop unroll(full)
+#endif
     for (u32 i = 0; i < 8U; i++)
         state[i] = ReadBigEndian32(stateP + i * 4U);
     Sha256Blocks(state, blockP, blockCount);
-    for (u32 i = 0; i < 8U; i++)
-        WriteBigEndian32(outputP + i * 4U, state[i]);
+    Sha256WriteState(outputP, state);
     ClearSecret(state, sizeof(state));
     return PALM_TLS_ARMLET_SUCCESS;
+}
+
+static void Sha256Init(u32 state[8])
+{
+    static const u32 iv[8] = {
+        0x6a09e667U, 0xbb67ae85U, 0x3c6ef372U, 0xa54ff53aU,
+        0x510e527fU, 0x9b05688cU, 0x1f83d9abU, 0x5be0cd19U
+    };
+#if defined(__clang__)
+#pragma clang loop unroll(full)
+#endif
+    for (u32 i = 0; i < 8U; i++)
+        state[i] = iv[i];
 }
 
 static u32 HmacSha256(const volatile u8 *keyP, u32 keyLength,
                       const volatile u8 *messageP, u32 length,
                       volatile u8 *outputP)
 {
-    static const u32 iv[8] = {
-        0x6a09e667U, 0xbb67ae85U, 0x3c6ef372U, 0xa54ff53aU,
-        0x510e527fU, 0x9b05688cU, 0x1f83d9abU, 0x5be0cd19U
-    };
     u32 state[8], blockWords[48];
     u8 *blocks = (u8 *)blockWords;
     if (keyLength > PALM_TLS_ARMLET_HMAC_KEY_MAX ||
@@ -319,35 +504,45 @@ static u32 HmacSha256(const volatile u8 *keyP, u32 keyLength,
     /* The inner hash starts with a full key-pad block. The message
      * length chooses whether its padding needs a third block. */
     u32 innerSize = length <= 55U ? 128U : 192U;
-    /* Fill the pad a word at a time, then mix in the possibly unaligned key. */
-    for (u32 i = 0; i < 16U; i++)
+    /* Both request fields share the same alignment. Copy complete words
+     * when possible, leaving the tails and unaligned inputs to byte loads. */
+    u32 keyBytes = 0, messageBytes = 0;
+    if (ARMLET_ALIGNED(keyP) && ARMLET_ALIGNED(messageP)) {
+        const volatile AliasU32 *key = (const volatile AliasU32 *)keyP;
+        const volatile AliasU32 *message = (const volatile AliasU32 *)messageP;
+        keyBytes = keyLength & ~3U;
+        messageBytes = length & ~3U;
+        for (u32 i = 0; i < keyBytes / 4U; i++)
+            blockWords[i] = key[i] ^ 0x36363636U;
+        for (u32 i = 0; i < messageBytes / 4U; i++)
+            blockWords[16U + i] = message[i];
+    }
+    for (u32 i = keyBytes / 4U; i < 16U; i++)
         blockWords[i] = 0x36363636U;
-    for (u32 i = 0; i < keyLength; i++)
+    for (u32 i = keyBytes; i < keyLength; i++)
         blocks[i] ^= keyP[i];
-    for (u32 i = 0; i < length; i++)
+    /* Clear from the word containing the padding bit. Any message
+     * bytes sharing that word are copied by the byte loop below. */
+    for (u32 i = 16U + length / 4U; i < innerSize / 4U - 1U; i++)
+        blockWords[i] = 0;
+    for (u32 i = messageBytes; i < length; i++)
         blocks[64U + i] = messageP[i];
     blocks[64U + length] = 0x80U;
-    for (u32 i = 65U + length; i < innerSize - 4U; i++)
-        blocks[i] = 0;
     WriteBigEndian32(blocks + innerSize - 4U, (64U + length) * 8U);
-    for (u32 i = 0; i < 8U; i++)
-        state[i] = iv[i];
+    Sha256Init(state);
     Sha256Blocks(state, blocks, innerSize / 64U);
 
     /* Reuse the pad and write the inner digest as the outer message. */
     for (u32 i = 0; i < 16U; i++)
         blockWords[i] ^= 0x36363636U ^ 0x5c5c5c5cU;
-    for (u32 i = 0; i < 8U; i++) {
-        WriteBigEndian32(blocks + 64U + i * 4U, state[i]);
-        state[i] = iv[i];
-    }
+    Sha256WriteState(blocks + 64U, state);
+    Sha256Init(state);
+    for (u32 i = 24U; i < 31U; i++)
+        blockWords[i] = 0;
     blocks[96] = 0x80U;
-    for (u32 i = 97U; i < 124U; i++)
-        blocks[i] = 0;
     WriteBigEndian32(blocks + 124U, 96U * 8U);
     Sha256Blocks(state, blocks, 2);
-    for (u32 i = 0; i < 8U; i++)
-        WriteBigEndian32(outputP + i * 4U, state[i]);
+    Sha256WriteState(outputP, state);
     ClearSecret(state, sizeof(state));
     ClearSecret(blockWords, sizeof(blockWords));
     return PALM_TLS_ARMLET_SUCCESS;
@@ -536,8 +731,6 @@ static u32 Sha512Transform(const volatile u8 *stateP, const volatile u8 *blockP,
 #undef SHA512_EIGHT_ROUNDS
 #undef SHA512_ROUND
 
-typedef u32 __attribute__((may_alias)) AliasU32;
-
 static void AesExpand(const volatile u8 *keyP, AliasU32 *words,
                       u32 keyLength, u32 rounds)
 {
@@ -559,18 +752,6 @@ static void AesExpand(const volatile u8 *keyP, AliasU32 *words,
         if (++position == keyWords) position = 0;
     }
 }
-
-/* Aligned record data is read and written a word at a time. On the host
- * test, addresses are offsets into a buffer the test provides. */
-#ifdef PALM_ARMLET_HOST_TEST
-u8 *PalmTlsArmletHostMemory;
-#define ARMLET_POINTER(address) (PalmTlsArmletHostMemory + (address))
-#define ARMLET_ALIGNED(pointer) \
-    ((((unsigned long)(pointer)) & 3UL) == 0UL)
-#else
-#define ARMLET_POINTER(address) ((u8 *)(address))
-#define ARMLET_ALIGNED(pointer) ((((u32)(pointer)) & 3U) == 0U)
-#endif
 
 /* Select the bytes of one AES column after SubBytes and ShiftRows. */
 static __inline__ u32 AesSubShiftColumn(u32 s0, u32 s1, u32 s2, u32 s3)

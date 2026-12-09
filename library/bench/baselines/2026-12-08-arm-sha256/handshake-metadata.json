@@ -1,0 +1,68 @@
+{
+  "baseline_commit": "b17cf8e5b9aa2eaa1566e651b39b7a7bce773c6a",
+  "baseline_provenance": "Reused the 90 candidate connections from the P-256 study. Rechecked the original Palm databases and OpenSSL logs, matched every baseline timing to the archived samples and verified identical library PRC, native image, release client, server, emulator and session hashes.",
+  "prior_metadata": "../2026-12-08-arm-p256/handshake-metadata.json",
+  "prior_metadata_sha256": "2aae464497deee33c22ec6ccf1562c60ddedba4311cc11a9db74911f5cf96095",
+  "prior_samples": "../2026-12-08-arm-p256/handshake-samples.csv",
+  "prior_samples_sha256": "0348fbaadfc66480133c1e24237f3a89c2b4a6ef5817c6a3d2b375fcd64ce07a",
+  "execution": "One cp-uarm process at a time, with a fresh loopback OpenSSL server and a copy of the same board session for each run. Three independent runs per board and build.",
+  "run_order": {
+    "baseline": [
+      "tx",
+      "e2",
+      "e2",
+      "tx",
+      "tx",
+      "e2"
+    ],
+    "candidate": [
+      "e2",
+      "tx",
+      "tx",
+      "e2",
+      "e2",
+      "tx"
+    ]
+  },
+  "boards": {
+    "e2": "Tungsten E2 (PXA255)",
+    "tx": "Palm TX (PXA270)"
+  },
+  "mips": 100,
+  "tick_hz": 100,
+  "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+  "sessions_sha256": {
+    "e2": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+    "tx": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374"
+  },
+  "builds": {
+    "baseline": {
+      "prc_sha256": "d31566583e4791bb39c66b74f06a80ae34abc87eb4ef319bb9351d9973d4e8fc",
+      "armc_sha256": "63894dcc976748728d2c6c21ccded57e9629de386fbc2bb6d460ff59d8b48a4e",
+      "armc_bytes": 60364,
+      "bound_benchmark_prc_sha256": "31e45f5ad62bd431d5b0319ecdd48bbd326e4ddff213faeb2f0239f86b58fb47"
+    },
+    "candidate": {
+      "prc_sha256": "3a9fab32edbd3e4760d2c3f0bacfcb987d9369835b22c5efd7751507dd0d827c",
+      "armc_sha256": "358429f99a3496e78338d98db26195d80c28b877b3756328ca2227edfd404ad1",
+      "armc_bytes": 56180,
+      "bound_benchmark_prc_sha256": "2729eee8c7ab8f50d7e2a5e6891447496987785fe87799426019fd87916efabb"
+    }
+  },
+  "fixture": {
+    "trust_anchor_count": 8,
+    "trust_bytes": 4560,
+    "trust_sha256": "8cbf846c6f56a1c84bfe1bdfa6ed449e1102a608a4722a5ea7bfd2005ce8381a",
+    "leaf_sha256": "89938ee3285702303239ea68297a822f3798a0fc1346bc9aabc6718adfc0a7b4",
+    "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+    "tls13_group": "p256"
+  },
+  "tls": "TLSv1.3",
+  "cipher": "TLS_CHACHA20_POLY1305_SHA256",
+  "fixture_source": "Unprofiled public ABI release.c and handshake-server.py. The client uses cooperative I/O with CA verification for localhost and the same eight trust anchors in every run.",
+  "release_code_sha256": "bf145630c7f6520f69221dd15d978c61aed8219a9cd61b639673f379985e582b",
+  "server_sha256": "bd5d1b1f4fc2c0af45ea74a49c3410c49c544270d73b22f048a100a6ab6d30de",
+  "sample_checks": "Each set of three samples started with a cache purge. The Palm client and OpenSSL agreed on cold full, warm full and resumed state in that order, five times per run. OpenSSL confirmed one ClientHello and a P-256 server key share per connection. Palm wrote the 14-byte release probe and verified a three-byte OK response. Each session closed successfully.",
+  "timing_scope": "Elapsed guest time from SessionOpen through handshake completion, including lazy engine loading, context and trust setup, key generation and cooperative waits. Excludes TCP setup, the release probe and response, ticket receipt and cleanup. Load and reported handshake counters are also retained in the samples.",
+  "statistics": "All times in the summaries are from open_ticks. Each board, build and case pools 15 observations across three runs. Mean and median changes use unrounded values relative to the baseline. Negative values mean lower latency. One guest tick is 10 ms. These emulator results do not measure hardware cycles."
+}
