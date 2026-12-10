@@ -4,6 +4,7 @@ import argparse
 import ctypes
 import hashlib
 import hmac
+import itertools
 import json
 import random
 import subprocess
@@ -165,30 +166,39 @@ def sha512_family(backend, rng):
          '67332667ffc00b31 8eb44a8768581511 db0c2e0d64f98fa7 47b5481dbefa4fa4'),
     )
     count = 0
+    # Exercise both sides of the padding boundary in each block, then
+    # carry the full state across requests at every batch size and alignment.
+    sizes = (0, 1, 3, 111, 112, 127, 128, 129, 239, 240, 367, 368, 495, 496,
+             511, 512, 513, 1025)
     for digest, initial in variants:
-        for size in (0, 1, 3, 111, 112, 127, 128, 129, 511, 512, 513, 1025):
+        for size in sizes:
             message = bytes(rng.getrandbits(8) for _ in range(size))
             padded = (message + b'\x80' + bytes((111 - size) % 128) +
                       (size * 8).to_bytes(16, 'big'))
-            for blocks in (1, 4):
+            expected = digest(message).digest()
+            batches = range(1, min(4, len(padded) // 128) + 1)
+            for blocks, skew in itertools.product(batches, range(4)):
                 state = bytes.fromhex(initial)
                 for start in range(0, len(padded), blocks * 128):
                     chunk = padded[start:start + blocks * 128]
                     data = request(14)
                     data[2] = len(chunk) // 128
+                    data[LEFT:] = b'\xa5' * (REQUEST_SIZE - LEFT)
                     data[LEFT:LEFT + 64] = state
                     data[RIGHT:RIGHT + len(chunk)] = chunk
-                    assert backend.invoke(data, count % 4) == SUCCESS
+                    before = data[:]
+                    assert backend.invoke(data, skew) == SUCCESS
                     state = data[OUTPUT:OUTPUT + 64]
-                expected = digest(message).digest()
-                assert state[:len(expected)] == expected, (digest.__name__, size, blocks)
+                    before[OUTPUT:OUTPUT + 64] = state
+                    assert data == before, (size, blocks, skew, start)
+                assert state[:len(expected)] == expected, (digest.__name__, size, blocks, skew)
                 count += 1
-    for blocks in (0, 5):
+    for blocks in (0, 5, 255):
         data = request(14)
         data[2] = blocks
-        data[OUTPUT:OUTPUT + 64] = b'\xa5' * 64
-        assert backend.invoke(data) == ERROR
-        assert data[OUTPUT:OUTPUT + 64] == b'\xa5' * 64
+        data[OUTPUT:] = b'\xa5' * (REQUEST_SIZE - OUTPUT)
+        before = data[:]
+        assert backend.invoke(data) == ERROR and data == before
     return count
 
 

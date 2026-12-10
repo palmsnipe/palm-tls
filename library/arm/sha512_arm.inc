@@ -1,0 +1,224 @@
+/* SHA-384 and SHA-512 share this ARMv4T compression function. Register
+ * pairs are low half first. For rotations past 32 bits swap the input
+ * halves and rotate by the remaining bits. Sigmas go in r2:r3. */
+#define SHA512_ROR(lo, hi, n) \
+    "mov r2, " #lo ", lsr #" #n "\n\t" \
+    "mov r3, " #hi ", lsr #" #n "\n\t" \
+    "eor r2, r2, " #hi ", lsl #(32-" #n ")\n\t" \
+    "eor r3, r3, " #lo ", lsl #(32-" #n ")\n\t"
+#define SHA512_XOR_SHR(lo, hi, n) \
+    "eor r2, r2, " #lo ", lsr #" #n "\n\t" \
+    "eor r3, r3, " #hi ", lsr #" #n "\n\t" \
+    "eor r2, r2, " #hi ", lsl #(32-" #n ")\n\t"
+#define SHA512_XOR_ROR(lo, hi, n) \
+    SHA512_XOR_SHR(lo, hi, n) \
+    "eor r3, r3, " #lo ", lsl #(32-" #n ")\n\t"
+#define SHA512_ACCUMULATE \
+    "adds r0, r0, r2\n\t" \
+    "adc r1, r1, r3\n\t"
+
+/* W[t-16] is in r4:r5. Read W[t-15] and W[t-7] ahead of the write
+ * cursor. Alternate r6:r7 and r8:r9 for W[t-2], replacing it with W[t]. */
+#define SHA512_NEXT(y, yh) \
+    "ldmia r10!, {r0,r1}\n\t" \
+    "adds r0, r0, r4\n\t" \
+    "adc r1, r1, r5\n\t" \
+    "ldmia r11!, {r4,r5}\n\t" \
+    SHA512_ROR(r4, r5, 1) \
+    SHA512_XOR_ROR(r4, r5, 8) \
+    SHA512_XOR_SHR(r4, r5, 7) \
+    SHA512_ACCUMULATE \
+    SHA512_ROR(y, yh, 19) \
+    SHA512_XOR_ROR(yh, y, 29) \
+    SHA512_XOR_SHR(y, yh, 6) \
+    "adds " #y ", r0, r2\n\t" \
+    "adc " #yh ", r1, r3\n\t" \
+    "stmia r12!, {" #y "," #yh "}\n\t"
+
+#define SHA512_GET(lo, hi, slot) \
+    "ldr " #lo ", [sp, #(" #slot ")]\n\t" \
+    "ldr " #hi ", [sp, #(" #slot "+4)]\n\t"
+#define SHA512_PUT(lo, hi, slot) \
+    "str " #lo ", [sp, #(" #slot ")]\n\t" \
+    "str " #hi ", [sp, #(" #slot "+4)]\n\t"
+
+/* Keep a, b, e and f in registers. Save b over d and f over h after
+ * reading the old values. They become c and g on the next round, while
+ * the vacated register pairs receive the new a and e. */
+#define SHA512_STEP(a, ah, b, bh, e, eh, f, fh, c, d) \
+    "ldmia lr!, {r0,r1}\n\t" \
+    "ldmia r12!, {r2,r3}\n\t" \
+    SHA512_ACCUMULATE \
+    SHA512_GET(r2, r3, d+16) \
+    SHA512_PUT(f, fh, d+16) \
+    SHA512_ACCUMULATE \
+    SHA512_GET(r2, r3, c+16) \
+    "and " #f ", " #e ", " #f "\n\t" \
+    "and " #fh ", " #eh ", " #fh "\n\t" \
+    "bic r2, r2, " #e "\n\t" \
+    "bic r3, r3, " #eh "\n\t" \
+    "orr r2, r2, " #f "\n\t" \
+    "orr r3, r3, " #fh "\n\t" \
+    SHA512_ACCUMULATE \
+    SHA512_ROR(e, eh, 14) \
+    SHA512_XOR_ROR(e, eh, 18) \
+    SHA512_XOR_ROR(eh, e, 9) \
+    SHA512_ACCUMULATE \
+    SHA512_GET(f, fh, d) \
+    SHA512_PUT(b, bh, d) \
+    "adds " #f ", " #f ", r0\n\t" \
+    "adc " #fh ", " #fh ", r1\n\t" \
+    SHA512_ROR(a, ah, 28) \
+    SHA512_XOR_ROR(ah, a, 2) \
+    SHA512_XOR_ROR(ah, a, 7) \
+    SHA512_ACCUMULATE \
+    SHA512_GET(r2, r3, c) \
+    /* Maj = a ^ ((a ^ b) & (a ^ c)). */ \
+    "eor " #b ", " #b ", " #a "\n\t" \
+    "eor " #bh ", " #bh ", " #ah "\n\t" \
+    "eor r2, r2, " #a "\n\t" \
+    "eor r3, r3, " #ah "\n\t" \
+    "and " #b ", " #b ", r2\n\t" \
+    "and " #bh ", " #bh ", r3\n\t" \
+    "eor " #b ", " #b ", " #a "\n\t" \
+    "eor " #bh ", " #bh ", " #ah "\n\t" \
+    "adds " #b ", " #b ", r0\n\t" \
+    "adc " #bh ", " #bh ", r1\n\t"
+
+#define SHA512_FEED(x, xh, y, yh) \
+    "ldmia r12, {r0-r3}\n\t" \
+    "adds r0, r0, " #x "\n\t" \
+    "adc r1, r1, " #xh "\n\t" \
+    "adds r2, r2, " #y "\n\t" \
+    "adc r3, r3, " #yh "\n\t" \
+    "stmia r12!, {r0-r3}\n\t"
+
+/* The 192-byte frame holds a,b,e,f during expansion, then c,d,g,h at
+ * offset 32 and the 16-word schedule at offset 64. Saved arguments start
+ * at offset 192. Only the caller's block pointer can be unaligned. */
+__attribute__((naked, noinline))
+static void Sha512BlocksArm(u64 state[8], const volatile u8 *blockP,
+                            u32 blockCount, const u64 *constants)
+{
+    __asm__ volatile(
+        "push {r0-r12, lr}\n\t"
+        "sub sp, sp, #192\n\t"
+        "1:\n\t"
+        "add r2, sp, #64\n\t"
+        "add r3, r1, #128\n\t"
+        "tst r1, #3\n\t"
+        "bne 3f\n\t"
+        /* Load low halves first and reverse bytes without ARMv6 REV. */
+        "2:\n\t"
+        "ldr r4, [r1, #4]\n\t"
+        "ldr r5, [r1, #0]\n\t"
+        "ldr r6, [r1, #12]\n\t"
+        "ldr r7, [r1, #8]\n\t"
+        "add r1, r1, #16\n\t"
+        ".irp reg, r4,r5,r6,r7\n\t"
+        "eor r0, \\reg, \\reg, ror #16\n\t"
+        "bic r0, r0, #0x00ff0000\n\t"
+        "mov \\reg, \\reg, ror #8\n\t"
+        "eor \\reg, \\reg, r0, lsr #8\n\t"
+        ".endr\n\t"
+        "stmia r2!, {r4-r7}\n\t"
+        "cmp r1, r3\n\t"
+        "bne 2b\n\t"
+        "b 4f\n\t"
+        "3:\n\t"
+        ".irp reg, r9,r8\n\t"
+        "ldrb r4, [r1, #0]\n\t"
+        "ldrb r5, [r1, #1]\n\t"
+        "ldrb r6, [r1, #2]\n\t"
+        "ldrb r7, [r1, #3]\n\t"
+        "add r1, r1, #4\n\t"
+        "orr r5, r5, r4, lsl #8\n\t"
+        "orr r7, r7, r6, lsl #8\n\t"
+        "orr \\reg, r7, r5, lsl #16\n\t"
+        ".endr\n\t"
+        "stmia r2!, {r8,r9}\n\t"
+        "cmp r1, r3\n\t"
+        "bne 3b\n\t"
+        "4:\n\t"
+        "str r1, [sp, #196]\n\t"
+        "ldr r12, [sp, #192]\n\t"
+        "ldr lr, [sp, #204]\n\t"
+        "add r1, sp, #32\n\t"
+        "ldmia r12!, {r4-r7}\n\t"
+        "ldmia r12!, {r8-r11}\n\t"
+        "stmia r1!, {r8-r11}\n\t"
+        "ldmia r12!, {r8-r11}\n\t"
+        "ldmia r12, {r0,r2,r3,r12}\n\t"
+        "stmia r1, {r0,r2,r3,r12}\n\t"
+        /* Each pass consumes 16 words. lr walks all 80 constants. */
+        "5:\n\t"
+        "add r12, sp, #64\n\t"
+        "6:\n\t"
+        SHA512_STEP(r4,r5, r6,r7, r8,r9, r10,r11, 32,40)
+        SHA512_STEP(r6,r7, r4,r5, r10,r11, r8,r9, 40,32)
+        "add r0, sp, #192\n\t"
+        "cmp r12, r0\n\t"
+        "bne 6b\n\t"
+        "ldr r0, [sp, #204]\n\t"
+        "sub r1, lr, #640\n\t"
+        "cmp r1, r0\n\t"
+        "beq 8f\n\t"
+        /* Expand 16 words in place. Both readers start at odd indices, */
+        /* so only the first word in each pair can wrap a read cursor. */
+        "stmia sp, {r4-r11}\n\t"
+        "add r12, sp, #64\n\t"
+        "ldmia r12, {r4,r5}\n\t"
+        "add r10, r12, #112\n\t"
+        "ldmia r10, {r6-r9}\n\t"
+        "add r10, r12, #72\n\t"
+        "add r11, r12, #8\n\t"
+        "7:\n\t"
+        SHA512_NEXT(r6, r7)
+        "add r2, sp, #192\n\t"
+        "cmp r10, r2\n\t"
+        "subeq r10, r10, #128\n\t"
+        "cmp r11, r2\n\t"
+        "subeq r11, r11, #128\n\t"
+        SHA512_NEXT(r8, r9)
+        "add r2, sp, #192\n\t"
+        "cmp r12, r2\n\t"
+        "bne 7b\n\t"
+        "ldmia sp, {r4-r11}\n\t"
+        "b 5b\n\t"
+        "8:\n\t"
+        "ldr r12, [sp, #192]\n\t"
+        SHA512_FEED(r4,r5, r6,r7)
+        "add r0, sp, #32\n\t"
+        "ldmia r0, {r4-r7}\n\t"
+        SHA512_FEED(r4,r5, r6,r7)
+        SHA512_FEED(r8,r9, r10,r11)
+        "add r0, sp, #48\n\t"
+        "ldmia r0, {r4-r7}\n\t"
+        SHA512_FEED(r4,r5, r6,r7)
+        "ldr r0, [sp, #200]\n\t"
+        "ldr r1, [sp, #196]\n\t"
+        "subs r0, r0, #1\n\t"
+        "str r0, [sp, #200]\n\t"
+        "bne 1b\n\t"
+        /* Erase the working state and schedule before restoring registers. */
+        "mov r0, #0\n\t"
+        "mov r1, #0\n\t"
+        "mov r2, #0\n\t"
+        "mov r3, #0\n\t"
+        ".rept 12\n\t"
+        "stmia sp!, {r0-r3}\n\t"
+        ".endr\n\t"
+        "pop {r0-r12, lr}\n\t"
+        "bx lr\n\t"
+    );
+}
+
+#undef SHA512_FEED
+#undef SHA512_STEP
+#undef SHA512_PUT
+#undef SHA512_GET
+#undef SHA512_NEXT
+#undef SHA512_ACCUMULATE
+#undef SHA512_XOR_ROR
+#undef SHA512_XOR_SHR
+#undef SHA512_ROR

@@ -1,0 +1,134 @@
+--- a/library/bench/bench.c
++++ b/library/bench/bench.c
+@@ -24,33 +24,9 @@
+ __attribute__((section(".text.bench_cases")))
+ #endif
+ const BenchCase BenchCases[] = {
+-    {"multiply_256", multiply, 16},
+-    {"multiply_2048", multiply, 128},
+-    {"p256_field_multiply", field, PALM_TLS_ARMLET_FIELD_MULTIPLY},
+-    {"p256_field_square", field, PALM_TLS_ARMLET_FIELD_SQUARE},
+-    {"p256_field_reduce", field, PALM_TLS_ARMLET_FIELD_REDUCE},
+-    {"p256_fixed_affine", fixed, 0},
+-    {"p256_general_affine", general, 0},
+-    {"p256_fixed_raw", raw, 0},
+-    {"p256_map", mapping, 0},
+-    {"p256_mul2add", verify, 0},
+-    {"p256_mul2add_generator", verify, 1},
+-    {"p256_mul2add_generator_right", verify, 2},
+-    {"sha256_1_block", sha, 1},
+-    {"sha256_8_blocks", sha, 8},
+-    {"gcm_encrypt_16", encrypt, 16},
+-    {"gcm_encrypt_512", encrypt, 512},
+-    {"gcm_encrypt_4096", encrypt, 4096},
+-    {"gcm_encrypt_16384", encrypt, 16384},
+-    {"gcm_decrypt_16", decrypt, 16},
+-    {"gcm_decrypt_512", decrypt, 512},
+-    {"gcm_decrypt_4096", decrypt, 4096},
++    {"sha512_1_block", sha, 1},
++    {"sha512_4_blocks", sha, 4},
+     {"gcm_decrypt_16384", decrypt, 16384},
+-    {"gcm_first_encrypt_16", firstEncrypt, 16},
+-    {"gcm_first_decrypt_16", firstDecrypt, 16},
+-    {"chacha_encrypt_16", chacha, 16},
+-    {"chacha_encrypt_512", chacha, 512},
+-    {"chacha_encrypt_4096", chacha, 4096},
+     {"chacha_encrypt_16384", chacha, 16384}
+ };
+ const unsigned short BenchCaseCount = sizeof(BenchCases) / sizeof(BenchCases[0]);
+@@ -67,7 +43,8 @@
+     "2388ee990c93c4bb757203225b7786d69950d2f0de43cdf23dc71f5efaa169c8"
+     "405565c3bf59e951c7193b9937f92b47ae91b304e082e9c8fef0e87c9391b61d";
+ static const char kInitial[] =
+-    "6a09e667bb67ae853c6ef372a54ff53a510e527f9b05688c1f83d9ab5be0cd19";
++    "6a09e667f3bcc908bb67ae8584caa73b3c6ef372fe94f82ba54ff53a5f1d36f1"
++    "510e527fade682d19b05688c2b3e6c1f1f83d9abfb41bd6b5be0cd19137e2179";
+
+ static unsigned char Nibble(char ch)
+ {
+@@ -154,12 +131,12 @@
+         for (i = 0; i < test->size * 2; i++) left[i] = right[i] = 255;
+         break;
+     case sha:
+-        r[3] = PALM_TLS_ARMLET_COMMAND_SHA256_TRANSFORM;
++        r[3] = PALM_TLS_ARMLET_COMMAND_SHA512_TRANSFORM;
+         r[2] = (unsigned char)test->size;
+-        Hex(left, kInitial, 32);
++        Hex(left, kInitial, 64);
+         if (test->size == 1) {
+             right[0] = 'a'; right[1] = 'b'; right[2] = 'c';
+-            right[3] = 128; right[63] = 24;
++            right[3] = 128; right[127] = 24;
+         }
+         break;
+     case chacha: {
+@@ -285,18 +262,20 @@
+             CMP(context->gcmTag, kGcmVectors[RecordVector(test->size)].encrypt, 16) == 0;
+     }
+     if (test->kind == sha) {
+-        if (test->size == 8) {
+-            COPY(r + PALM_TLS_ARMLET_LEFT_OFFSET, output, 32);
++        if (test->size == 4) {
++            COPY(r + PALM_TLS_ARMLET_LEFT_OFFSET, output, 64);
+             ZERO(r + PALM_TLS_ARMLET_RIGHT_OFFSET, 512);
+             r[2] = 1;
+             r[PALM_TLS_ARMLET_RIGHT_OFFSET] = 128;
+-            r[PALM_TLS_ARMLET_RIGHT_OFFSET + 62] = 16;
++            r[PALM_TLS_ARMLET_RIGHT_OFFSET + 126] = 16;
+             if (context->invoke(context) != PALM_TLS_ARMLET_SUCCESS) return 0;
+         }
+         Hex(expected, test->size == 1 ?
+-            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" :
+-            "076a27c79e5ace2a3d47f9dd2e83e4ff6ea8872b3c2218f66c92b89b55f36560", 32);
+-        return CMP(output, expected, 32) == 0;
++            "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a"
++            "2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f" :
++            "df40d4a774e0b453a5b87c00d6f0ef5d753143454e88ee5f7b607134598294c7"
++            "905ccbcf94bbc46e474db6eb44e56a6dbb6d9a1be9d4fb5d1b5f2d0c6ed34bfe", 64);
++        return CMP(output, expected, 64) == 0;
+     }
+     if (test->kind == raw) {
+         COPY(r + PALM_TLS_ARMLET_RIGHT_OFFSET, output, 96);
+@@ -336,7 +315,7 @@
+              int (*emit)(void *, const char *), void *output)
+ {
+     BenchWord count = 1, elapsed, sample;
+-    BenchWord bytes = test->kind == sha ? (BenchWord)test->size * 64 :
++    BenchWord bytes = test->kind == sha ? (BenchWord)test->size * 128 :
+         test->kind == encrypt || test->kind == decrypt || test->kind == firstEncrypt ||
+         test->kind == firstDecrypt || test->kind == chacha ? test->size : 0;
+     char row[160];
+--- a/library/bench/palm.c
++++ b/library/bench/palm.c
+@@ -112,7 +112,7 @@
+     return 1;
+ }
+
+-static int Engines(DmOpenRef database)
++static int __attribute__((unused)) Engines(DmOpenRef database)
+ {
+     UInt16 refNum, sample;
+     UInt32 capabilities = 0;
+@@ -217,8 +217,6 @@
+         if (!BenchRun(context, &BenchCases[i], SysTicksPerSecond(),
+             SysTicksPerSecond() / 5, Emit, database)) goto done;
+     }
+-    Show("TLS engine benchmarks");
+-    if (!Engines(database)) goto done;
+     success = Emit(database, "# complete v1\n");
+ done:
+     if (database) {
+--- a/library/bench/results.py
++++ b/library/bench/results.py
+@@ -8,10 +8,7 @@
+ from pathlib import Path
+
+ EXPECTED_CASES = {
+-    'multiply_256', 'multiply_2048', 'p256_fixed_affine', 'p256_general_affine',
+-    'p256_fixed_raw', 'p256_map', 'p256_mul2add', 'sha256_1_block', 'sha256_8_blocks',
+-    *(f'gcm_{direction}_{size}' for direction in ('encrypt', 'decrypt')
+-      for size in (16, 512, 4096, 16384)),
++    'sha512_1_block', 'sha512_4_blocks', 'gcm_decrypt_16384', 'chacha_encrypt_16384',
+ }
+ VERIFY_PHASES = ('other', 'signature', 'range', 'curve', 'hex', 'order', 'point', 'final')
+ PROFILE_CASES = {f'{protocol}_verify_phase_{phase}'

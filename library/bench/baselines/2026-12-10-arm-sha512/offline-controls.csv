@@ -1,0 +1,9 @@
+device,build,run,gcm_decrypt_16384_us,chacha_encrypt_16384_us,within_5_percent
+e2,baseline,1,12187.5,2968.75,yes
+e2,baseline,2,12500.0,2968.75,yes
+tx,baseline,1,12500.0,2968.75,yes
+tx,baseline,2,12500.0,2968.75,yes
+e2,candidate,1,11875.0,2968.75,yes
+e2,candidate,2,11875.0,2968.75,yes
+tx,candidate,1,12500.0,2968.75,yes
+tx,candidate,2,12500.0,2968.75,yes

@@ -1,0 +1,5 @@
+device,case,baseline_1_median_us,baseline_2_median_us,candidate_1_median_us,candidate_2_median_us,baseline_pooled_median_us,candidate_pooled_median_us,less_elapsed_percent
+e2,sha512_1_block,126.953125,126.953125,97.65625,97.65625,126.953125,97.65625,23.077
+e2,sha512_4_blocks,449.21875,449.21875,332.03125,332.03125,449.21875,332.03125,26.087
+tx,sha512_1_block,126.953125,131.8359375,95.21484375,97.65625,131.8359375,95.21484375,27.778
+tx,sha512_4_blocks,468.75,488.28125,332.03125,332.03125,488.28125,332.03125,32.000

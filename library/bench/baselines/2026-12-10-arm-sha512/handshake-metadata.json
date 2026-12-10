@@ -1,0 +1,167 @@
+{
+  "baseline_commit": "a7139e34c8b1ca4d2e860ceb720aac15b3ba218e",
+  "baseline_provenance_sha256": "46b4ee7fa46c57dbe75c2d63929281b8a0e44d0f39af845b03ca4b8a9cc27256",
+  "baseline_samples_sha256": "73b01ddb3dbe8ff29fac1fb3fab446c4ca842af13ea25cb15b619976a9be85b4",
+  "execution": "Fresh CloudpilotEmu sessions at 100 MIPS with native loopback NetLib redirection and a fresh OpenSSL instance per run. Three runs per board and build, one cp-uarm process at a time.",
+  "order": [
+    "baseline",
+    "candidate"
+  ],
+  "board_order_per_build": [
+    "e2",
+    "tx",
+    "tx",
+    "e2",
+    "e2",
+    "tx"
+  ],
+  "boards": {
+    "e2": "Tungsten E2 (PXA255)",
+    "tx": "Palm TX (PXA270)"
+  },
+  "mips": 100,
+  "tick_hz": 100,
+  "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+  "sessions_sha256": {
+    "e2": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+    "tx": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374"
+  },
+  "tls": "TLSv1.3",
+  "cipher": "TLS_AES_256_GCM_SHA384",
+  "fixture": {
+    "trust_anchor_count": 8,
+    "trust_bytes": 4560,
+    "trust_sha256": "8cbf846c6f56a1c84bfe1bdfa6ed449e1102a608a4722a5ea7bfd2005ce8381a",
+    "leaf_sha256": "89938ee3285702303239ea68297a822f3798a0fc1346bc9aabc6718adfc0a7b4",
+    "port": 19443,
+    "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+    "tls13_group": "p256"
+  },
+  "client_code_sha256": "bf145630c7f6520f69221dd15d978c61aed8219a9cd61b639673f379985e582b",
+  "server_sha256": "bd5d1b1f4fc2c0af45ea74a49c3410c49c544270d73b22f048a100a6ab6d30de",
+  "client": "Unprofiled PalmTLS release benchmark. CA-store and hostname verification for localhost against the same eight roots. Each triple starts with a cache purge. The client asserts the expected session reuse, writes release-probe, checks the OK reply and closes successfully.",
+  "measurement": "Each run uses five cold full, warm full and resumed handshakes in that order. Timing starts after TCP connect immediately before session open and ends after successful handshake. Cold full includes engine load. Application writes, reads and close are outside the timer.",
+  "statistics": "Each board, build and case pools 15 individual open_ticks observations from three independent sessions. Reductions are reference minus candidate, calculated on unrounded values.",
+  "builds": {
+    "baseline": {
+      "source": "Full ARM library from the a7139e3 HKDF-SHA384 benchmark. All six session databases, client and server logs, timing rows and binary hashes were rechecked.",
+      "prc_sha256": "1183ed78557df8060c62618631e4fcca494fd66f71e6517dfd02cc9e5acf0c79",
+      "prc_bytes": 707147,
+      "armc_sha256": "2c8e0933f01e25e6c59a34af7298eff93c7b441e440a7ba73cb2a069df10251d",
+      "armc_bytes": 56980,
+      "bound_benchmark_prc_sha256": "af1d0ca547aff835c68081fbfd3cd6cabd393160adb3bd49f96066e0c8c62976"
+    },
+    "candidate": {
+      "source": "Full ARM library with optimized SHA-384 and SHA-512 compression.",
+      "prc_sha256": "183ed399d76333b55c8f331e1ea96aeb541e2b30bc213ff679d905e3d688101e",
+      "prc_bytes": 700651,
+      "armc_sha256": "8d2ff366b251a87a979ba21fcd440eceee133f12d15ec9e5b5b28aef8adb4dc2",
+      "armc_bytes": 50484,
+      "bound_benchmark_prc_sha256": "8e2e0fc160f1b86a495233f65599b802294be6a7fb8d946bb2a9a6ac51a11418"
+    }
+  },
+  "runs": [
+    {
+      "board": "e2",
+      "build": "baseline",
+      "run": 1,
+      "results_sha256": "a523c754920788e47197f6fe30d0f2c662e0bb9958ec8649a449430a36d7c6f3",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "2a8c9e96efa29f4b23a1d76fdd00a439eef28ac1a125e142a9c619fed598860e"
+    },
+    {
+      "board": "e2",
+      "build": "baseline",
+      "run": 2,
+      "results_sha256": "55b3749af9a0f76eb1695312f993d1f99d830220d020f62ecfaf102eb6734c48",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "ce4bfd0ed063b78fbdb5ef8af3d57cfdd9fc682db24f9042c1231d36c8b9c1c5"
+    },
+    {
+      "board": "e2",
+      "build": "baseline",
+      "run": 3,
+      "results_sha256": "5f4b616a30fc471fa48a8ad390f05c3605519f4ef7416675af26c93f087d8b86",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "ca4509217468705fceeea186271e0733aa0b69b6889e5416f774db5223d77da5"
+    },
+    {
+      "board": "tx",
+      "build": "baseline",
+      "run": 1,
+      "results_sha256": "f87f44222f67657fc5cf4e0f4b33c501c8faf3aa3fe48f70c7ba2e9f7e9c6141",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "7848f2b8db50e6f449f4a7b129c42ea16938d0360a95ef32bb73c690f16618c0"
+    },
+    {
+      "board": "tx",
+      "build": "baseline",
+      "run": 2,
+      "results_sha256": "48106680c933afa489f5189f276bd57f8ef7c2e3aa6b532c5f8fa74b7cd0d927",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "45854044c24861397f82c8e4ff846773caefa3966342025b3a152ad3d4648215"
+    },
+    {
+      "board": "tx",
+      "build": "baseline",
+      "run": 3,
+      "results_sha256": "876250544ddc127119525b4bf307c96130b2b5083a4b0619d462ef45496e3043",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "674c7fcf2db973f9fba0a76a7d3b832a3ab98ff8cfe3fd101560d34fb360048d"
+    },
+    {
+      "board": "e2",
+      "build": "candidate",
+      "run": 1,
+      "results_sha256": "31cf148a2ec7ef06c655daf9081121421e9c353eb6f0c4cf789498a90f879428",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "2696b15a97f81587f7c37f43bb770b5517715b39db103faf1abab5fa9bb2ff71"
+    },
+    {
+      "board": "e2",
+      "build": "candidate",
+      "run": 2,
+      "results_sha256": "b406eaa8fe724312368f47d7c02f13f99f006f85cd67ed1290bf7f10a6247d4f",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "cb3bd796b115f71ad3d78cb01494b9485840a368360029fd4eaa53570213282f"
+    },
+    {
+      "board": "e2",
+      "build": "candidate",
+      "run": 3,
+      "results_sha256": "f2fb7d7780d411d66fe6623c624e636be542f750b28d9f7695992f4b1b91f30a",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "f87e14cc41f607cedd9ddaca5aff77d0d2e336bad6cde6b490e57c5438a9d3e1"
+    },
+    {
+      "board": "tx",
+      "build": "candidate",
+      "run": 1,
+      "results_sha256": "5401f825022dfaa03ab4a70720d4800f901087cd651f6de5742adeb03682c40f",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "7c0e29e3e44d5448480a32fd263890b879d83aeb41cd1840c86fb6f471c2cf46"
+    },
+    {
+      "board": "tx",
+      "build": "candidate",
+      "run": 2,
+      "results_sha256": "afd7709a4f707fab76859dacba5467514635445bbade12ab506882b5b5e94230",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "0def90683af6f630a9b342bb7fc5e05280d76e37bd9aa757345756dcffb7497b"
+    },
+    {
+      "board": "tx",
+      "build": "candidate",
+      "run": 3,
+      "results_sha256": "1bf31ae4c3cb5bafd8464e288d285d5f1e329453d79695fc615117083dcf3960",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "4f3fc56c1911b6c95a3638b86616714b9520807fb2a8e7645981ab2796ca8d3f"
+    }
+  ],
+  "library_resources": "Compared all 20 resources in both full libraries. Only armc:1 changed. The remaining 19 resources were byte-identical.",
+  "files_sha256": {
+    "handshake-samples.csv": "ae12f268950536e2cf4cf8860670f039a8409b486dbba89a3163e2fb6ce038e0",
+    "handshake-summary.csv": "51c4ed3ccd0097eac99917cbedde3888511b81943789a6ffa670faa0d4c120d1",
+    "handshake-comparison.csv": "d10987f40b014f0bf875885dd988c20ae8b70764dd4abca2ba0fead7aa4e3fe2"
+  }
+}

@@ -1,5 +1,16 @@
 # PalmTLS performance review
 
+## ARM SHA-384 and SHA-512 compression
+
+Compared with `a7139e3`, the new ARMv4T loop reduced median time for
+four SHA-512 blocks from 449 to 332 µs on the Tungsten E2 (PXA255) and
+from 488 to 332 µs on the Palm TX (PXA270) in CloudpilotEmu at 100 MIPS.
+HMAC-SHA384 used 25.0–25.6% fewer native instructions and its peak stack
+reservation fell from 936 to 720 bytes. The ARM image shrank by 6,496 bytes.
+Mean AES-256-GCM TLS 1.3 open times fell by 2.0–5.3 ms. Five of the six
+medians stayed unchanged at the Palm clock's 10 ms resolution.
+[Timings, native measurements and reproduction](bench/baselines/2026-12-10-arm-sha512)
+
 ## ARM TLS 1.3 key derivation with SHA-384
 
 With AES-256-GCM and P-256, median session open time fell from 260 to

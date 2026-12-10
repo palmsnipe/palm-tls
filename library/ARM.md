@@ -176,8 +176,13 @@ the final ServerHello. It keeps both hashes through negotiation, including
 HelloRetryRequest and ticket binders. The SHA-384 and SHA-512 compression
 path batches up to four 128-byte blocks per native call and falls back to
 wolfSSL's software implementation if the native self-test or request fails.
-Groups of eight compression rounds rotate the working-word indices. Separate
-loops process the input words and the expanded schedule.
+The [ARMv4T compression loop](arm/sha512_arm.inc) keeps four 64-bit working
+words in register pairs. Two rounds swap their roles and restore the
+original register layout. After each group of 16 rounds, the routine either
+finishes the block or expands the next 16 words in place. Unaligned input
+uses byte loads. The routine clears its 192-byte workspace before returning.
+The same loop handles the inner and outer hashes in HMAC-SHA384.
+[Compression timings and stack use](bench/baselines/2026-12-10-arm-sha512)
 
 SHA-256 batches up to eight 64-byte blocks per ARM call. The ARMv4T routine
 keeps the eight working words in registers. It processes the first 16 rounds

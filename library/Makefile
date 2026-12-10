@@ -270,7 +270,7 @@ $(PALM_BUILD)/armlet-config: FORCE | $(PALM_BUILD)
 	@printf '%s\n' '$(ARM_CC) --target=armv4t-none-eabi $(ARM_CPU_FLAGS) -march=armv4t -marm $(ARM_OPT_FLAGS)' > $@.tmp
 	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
 
-$(ARMLET_OBJECT): arm/multiply.c arm/armlet_abi.h arm/ed25519_field.inc $(P256_INVERSE) $(P256_COMB) $(PALM_BUILD)/armlet-config Makefile | $(PALM_BUILD)
+$(ARMLET_OBJECT): arm/multiply.c arm/armlet_abi.h arm/ed25519_field.inc arm/sha512_arm.inc $(P256_INVERSE) $(P256_COMB) $(PALM_BUILD)/armlet-config Makefile | $(PALM_BUILD)
 	$(ARM_CC) --target=armv4t-none-eabi $(ARM_CPU_FLAGS) -march=armv4t -marm $(ARM_OPT_FLAGS) \
 		-ffreestanding -fno-builtin -fno-stack-protector -fomit-frame-pointer \
 		-fpic -ffunction-sections -fdata-sections -I$(GENERATED) \

@@ -608,15 +608,18 @@ static void ClearSecret(volatile void *pointerP, u32 length)
     }
 }
 
+static u64 ReadBigEndian64(const volatile u8 *bytesP)
+{
+    return ((u64)ReadBigEndian32(bytesP) << 32) | ReadBigEndian32(bytesP + 4U);
+}
+
+#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
+#include "sha512_arm.inc"
+#else
 static __inline__ __attribute__((always_inline))
 u64 RotateRight64(u64 value, u32 count)
 {
     return (value >> count) | (value << (64U - count));
-}
-
-static u64 ReadBigEndian64(const volatile u8 *bytesP)
-{
-    return ((u64)ReadBigEndian32(bytesP) << 32) | ReadBigEndian32(bytesP + 4U);
 }
 
 static __inline__ __attribute__((always_inline))
@@ -662,6 +665,7 @@ u64 Sha512Schedule(u64 words[16], u32 round)
     SHA512_ROUND(v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[0], \
                  round + 7U, word(round + 7U)); \
 } while (0)
+#endif
 
 static void Sha512Blocks(u64 state[8], const volatile u8 *blockP, u32 blockCount)
 {
@@ -707,6 +711,9 @@ static void Sha512Blocks(u64 state[8], const volatile u8 *blockP, u32 blockCount
         0x4cc5d4becb3e42b6ULL, 0x597f299cfc657e2aULL,
         0x5fcb6fab3ad6faecULL, 0x6c44198c4a475817ULL
     };
+#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
+    Sha512BlocksArm(state, blockP, blockCount, constants);
+#else
     u64 words[16], v[8];
     u32 round, block;
     for (block = 0; block < blockCount; block++) {
@@ -727,6 +734,7 @@ static void Sha512Blocks(u64 state[8], const volatile u8 *blockP, u32 blockCount
     }
     ClearSecret(words, sizeof(words));
     ClearSecret(v, sizeof(v));
+#endif
 }
 #undef SHA512_EIGHT_ROUNDS
 #undef SHA512_ROUND

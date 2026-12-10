@@ -1,0 +1,67 @@
+{
+  "measurement": "SHA-512 compression via one PceNativeCall per operation on CloudpilotEmu.",
+  "baseline_commit": "a7139e34c8b1ca4d2e860ceb720aac15b3ba218e",
+  "mips": 100,
+  "timer_hz": 100,
+  "independent_sessions_per_board_and_build": 2,
+  "session_sha256": {
+    "e2": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+    "tx": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374"
+  },
+  "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+  "clang": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+  "local_arm_build_config": "clang --target=armv4t-none-eabi -mcpu=arm7tdmi -march=armv4t -marm -Os",
+  "workload": "The SHA-512 IV and input blocks are prepared before timing. One block is padded abc. Four blocks are 512 zero bytes, followed by an extra padding block after timing. Each warm-up, calibration and measured batch checks all 64 digest bytes.",
+  "sampling": "Each board and build used two fresh copies of the same saved session. Each run used one warm-up and adaptive calibration to at least 20 guest ticks, then five timed batches. Sessions were serial in E2, TX, TX, E2 order per build. Each pooled median uses all ten batch times per operation.",
+  "controls": {
+    "reference_us_per_op": {
+      "chacha_encrypt_16384": 2968.75,
+      "gcm_decrypt_16384": 12343.75
+    },
+    "source": "2026-12-08-arm-sha256/offline-metadata.json",
+    "rule": "Each session median for each 16 KiB control must be within 5% of the historical reference."
+  },
+  "benchmark_patch_sha256": "58344cf4f99a833275fd6b123af67b5ec1d6af98ea73cd4f6c27392a8eebaecd",
+  "benchmark_code_sha256": "e01834a781a8a558154541db9061b636190cd6a14a01591869f2063396c31cc8",
+  "builds": {
+    "baseline": {
+      "prc_sha256": "2fcd96c966718ad26d9e622783d2ea5dacf989c7c7c94996a4c9fd275e9ee18a",
+      "library_sha256": "1183ed78557df8060c62618631e4fcca494fd66f71e6517dfd02cc9e5acf0c79",
+      "arm_image_sha256": "2c8e0933f01e25e6c59a34af7298eff93c7b441e440a7ba73cb2a069df10251d",
+      "arm_image_bytes": 56980,
+      "multiply_c_sha256": "a31278cbe0fa9af82b40fc4356d870aabe8a4413fbeb384bd4769e0d7a340dd8",
+      "abi_header_sha256": "e749fd11a8a257a51f0d3345fd7dcc79187798b63f68ee780f7824d497ace96d"
+    },
+    "candidate": {
+      "prc_sha256": "a4bdc978878063d60c420e560ad36e17f0b806b665534cae62ec31f64edefae2",
+      "library_sha256": "183ed399d76333b55c8f331e1ea96aeb541e2b30bc213ff679d905e3d688101e",
+      "arm_image_sha256": "8d2ff366b251a87a979ba21fcd440eceee133f12d15ec9e5b5b28aef8adb4dc2",
+      "arm_image_bytes": 50484,
+      "multiply_c_sha256": "7479a5109811a1248e00e7bdd8a7e2917e0c9663c4aaf29c0a2683ccfcbf0a72",
+      "abi_header_sha256": "e749fd11a8a257a51f0d3345fd7dcc79187798b63f68ee780f7824d497ace96d",
+      "sha512_arm_inc_sha256": "c5255926ef0a92339d3eb29fe82d8940794436d8d6bc8fc5ac1dbd8d0b8b08bc"
+    }
+  },
+  "results_csv_sha256": {
+    "baseline": {
+      "e2": {
+        "1": "95c2ecb4226fc31aa3ba7b242d57e1fa5859edc185e2f3511533c52980bddd88",
+        "2": "951decfe1fcf532fa44c4b66ad731c9fea9ab30317f3c5cad09a264efba5600f"
+      },
+      "tx": {
+        "1": "d56ca32620f8e9327b9fa48bbadbd9d9be467c3290a628bc8a3663133c34e548",
+        "2": "5332005019f6f999355d7ef8348cefc68cd96e7d518c444ca228d21bd2ec3bf8"
+      }
+    },
+    "candidate": {
+      "e2": {
+        "1": "1057b3d7d27234fed5b30c9571f05791cf63749d6fd79a89c8341563f3ceaf28",
+        "2": "1a235fd2f47cbbb5aa818c41ff5ffeeaded6d64b83b33e982f8e1979cfa39652"
+      },
+      "tx": {
+        "1": "350836188c8221c02091b57195eb07eac16d47764d79e282431fcd8183581acf",
+        "2": "eb64d57df21ddf36d7f1381695bf92b90be42028475253580fde250cfb56cfaf"
+      }
+    }
+  }
+}
