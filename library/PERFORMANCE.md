@@ -1,5 +1,13 @@
 # PalmTLS performance review
 
+## 0.1.14 compared with published 0.1.13
+
+On the stock-speed m515 emulator, median repeat full handshake time fell
+from 13.865 s to 5.580 s (59.8%) for TLS 1.2 with P-256 and from
+4.000 s to 3.635 s (9.1%) for TLS 1.3 with X25519. Each connection
+used fresh ephemeral keys and verified the server identity.
+[Cold and repeat timings, individual samples and build details](bench/baselines/2026-12-10-release-0.1.14)
+
 ## 68K P-256 signer tables
 
 Retaining the two most recently verified P-256 public keys cut the median
