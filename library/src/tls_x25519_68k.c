@@ -288,6 +288,15 @@ static inline __attribute__((always_inline)) void CombineQuarterProducts(
     u32 mask = 0UL - (1U ^ addDifference);
     __asm__ volatile(
         "movem.l (%[mid]),%%d1-%%d4\n\t"
+        /* A square always subtracts its difference square. The assembler
+         * selects this shorter prefix when the caller supplies constant zero. */
+        ".if %c[alwaysSubtract]\n\t"
+        "neg.l %%d4\n\t"
+        "negx.l %%d3\n\t"
+        "negx.l %%d2\n\t"
+        "negx.l %%d1\n\t"
+        "subx.l %[high],%[high]\n\t"
+        ".else\n\t"
         "move.l %[sign],%[high]\n\t"
         "move.l %[sign],%[tmp]\n\t"
         "lsr.w #1,%[tmp]\n\t"
@@ -296,6 +305,7 @@ static inline __attribute__((always_inline)) void CombineQuarterProducts(
         "addx.l %[zero],%%\\reg\n\t"
         ".endr\n\t"
         "addx.l %[zero],%[high]\n\t"
+        ".endif\n\t"
         /* Add the low product, high product, then the destination span. */
         ".irp offset,16,0,8\n\t"
         "add.l (\\offset+12)(%[out]),%%d4\n\t"
@@ -315,7 +325,8 @@ static inline __attribute__((always_inline)) void CombineQuarterProducts(
         "move.l %[tmp],(%[out])"
         : [high] "=&d"(high), [tmp] "=&d"(tmp)
         : [out] "a"(out), [mid] "a"(middle),
-          [sign] "d"(mask), [zero] "d"((u32)0)
+          [sign] "d"(mask), [zero] "d"((u32)0),
+          [alwaysSubtract] "i"(__builtin_constant_p(addDifference) && addDifference == 0)
         : "d1", "d2", "d3", "d4", "cc", "memory");
 }
 
@@ -334,114 +345,110 @@ static void MultiplyHalf(u16 *out, const u16 *left, const u16 *right)
     CombineQuarterProducts(out, middle, leftNegative ^ rightNegative);
 }
 
-/* Accumulate even and odd columns together. Complementary MULU sources
- * produce x[i]*x[j] and (~x[i])*x[j+1]. Precompute 65535*x[j+1] so the
- * latter contributes to the odd column with a single subtraction.
- * Four x[7] terms are paired separately, in their final output slots.
- * The first term in each column initializes the accumulator directly. */
+/* For a,b,c,d in base 2^16, the cross terms have odd columns ab,
+ * ad+bc, cd and even columns ac, bd. Generate all ten products in five
+ * pairs with complementary MULU sources. Only b and d multiply a
+ * complemented source, so 65535*b and 65535*d undo every complement. */
+static inline __attribute__((always_inline)) void SquarePrivate64(
+    u16 *out, const u16 *value)
+{
+    u32 bCorrection, dCorrection, ac;
+    __asm__ volatile(
+        /* D4..D7 start as a,b,c,d. Keep both corrections in address registers. */
+        "movem.w (%[x]),%%d4-%%d7\n\t"
+        "moveq #0,%%d0\n\t"
+        "move.w %%d5,%%d0\n\t"
+        "move.l %%d0,%%d1\n\t"
+        "swap %%d1\n\t"
+        "sub.l %%d0,%%d1\n\t"
+        "movea.l %%d1,%[bCorrection]\n\t"
+        "move.w %%d7,%%d0\n\t"
+        "move.l %%d0,%%d1\n\t"
+        "swap %%d1\n\t"
+        "sub.l %%d0,%%d1\n\t"
+        "movea.l %%d1,%[dCorrection]\n\t"
+        /* Save ac and start the middle odd column with ad. */
+        "move.w %%d6,%%d0\n\t"
+        "mulu.w %%d4,%%d0\n\t"
+        "movea.l %%d0,%[ac]\n\t"
+        "not.w %%d4\n\t"
+        "move.w %%d7,%%d0\n\t"
+        "mulu.w %%d4,%%d0\n\t"
+        "move.l %[dCorrection],%%d2\n\t"
+        "sub.l %%d0,%%d2\n\t"
+        /* Keep the first odd column ab in D3 and the diagonal a^2 in D4. */
+        "move.w %%d5,%%d0\n\t"
+        "mulu.w %%d4,%%d0\n\t"
+        "not.w %%d4\n\t"
+        "mulu.w %%d4,%%d4\n\t"
+        "move.l %[bCorrection],%%d3\n\t"
+        "sub.l %%d0,%%d3\n\t"
+        /* Keep the last odd column cd in D1 and the diagonal c^2 in D6. */
+        "not.w %%d6\n\t"
+        "move.w %%d7,%%d0\n\t"
+        "mulu.w %%d6,%%d0\n\t"
+        "not.w %%d6\n\t"
+        "mulu.w %%d6,%%d6\n\t"
+        "move.l %[dCorrection],%%d1\n\t"
+        "sub.l %%d0,%%d1\n\t"
+        /* Finish the middle odd column ad+bc, passing its overflow to cd. */
+        "move.w 4(%[x]),%%d0\n\t"
+        "mulu.w %%d5,%%d0\n\t"
+        "add.l %%d0,%%d2\n\t"
+        "moveq #0,%%d0\n\t"
+        "addx.l %%d0,%%d1\n\t"
+        "move.w %%d5,%%d0\n\t"
+        "not.w %%d5\n\t"
+        "mulu.w %%d5,%%d0\n\t"
+        "move.l %[bCorrection],%%d5\n\t"
+        "sub.l %%d0,%%d5\n\t"
+        /* Reuse the b correction register for a^2. D4 is now free for bd. */
+        "movea.l %%d4,%[bCorrection]\n\t"
+        "move.w 2(%[x]),%%d4\n\t"
+        "mulu.w %%d7,%%d4\n\t"
+        "move.w %%d7,%%d0\n\t"
+        "not.w %%d7\n\t"
+        "mulu.w %%d7,%%d0\n\t"
+        "move.l %[dCorrection],%%d7\n\t"
+        "sub.l %%d0,%%d7\n\t"
+        /* Shift the three odd columns left by one limb, then add ac and bd. */
+        "moveq #0,%%d0\n\t"
+        "swap %%d3\n\t"
+        "swap %%d2\n\t"
+        "swap %%d1\n\t"
+        "move.w %%d1,%%d0\n\t"
+        "move.w %%d2,%%d1\n\t"
+        "move.w %%d3,%%d2\n\t"
+        "clr.w %%d3\n\t"
+        "add.l %[ac],%%d2\n\t"
+        "addx.l %%d4,%%d1\n\t"
+        "moveq #0,%%d4\n\t"
+        "addx.l %%d4,%%d0\n\t"
+        /* Double the cross terms, then add all four diagonals. */
+        "add.l %%d3,%%d3\n\t"
+        "addx.l %%d2,%%d2\n\t"
+        "addx.l %%d1,%%d1\n\t"
+        "addx.l %%d0,%%d0\n\t"
+        "add.l %[bCorrection],%%d3\n\t"
+        "addx.l %%d5,%%d2\n\t"
+        "addx.l %%d6,%%d1\n\t"
+        "addx.l %%d7,%%d0\n\t"
+        "movem.l %%d0-%%d3,(%[out])"
+        : [bCorrection] "=&a"(bCorrection), [dCorrection] "=&a"(dCorrection),
+          [ac] "=&a"(ac)
+        : [out] "a"(out), [x] "a"(value)
+        : "d0", "d1", "d2", "d3", "d4", "d5", "d6", "d7", "cc", "memory");
+}
+
+/* 2*low*high = low^2 + high^2 - (low-high)^2. */
 static void SquareHalf(u16 *out, const u16 *value)
 {
-    u32 correction[HALF_LIMBS];
-    u32 carry, even, odd, term, paired, source;
-    u16 evenHigh, oddHigh;
-    out += LIMBS;
-    __asm__ volatile(
-        /* Precompute the seven correction terms without a loop or MULU. */
-        ".set .Li%=,1\n\t"
-        "moveq #0,%[term]\n\t"
-        ".rept 7\n\t"
-        "move.w (2*.Li%=)(%[x]),%[term]\n\t"
-        "move.l %[term],%[source]\n\t"
-        "swap %[source]\n\t"
-        "sub.l %[term],%[source]\n\t"
-        "move.l %[source],(4*.Li%=)(%[correction])\n\t"
-        ".set .Li%=,.Li%=+1\n\t"
-        ".endr\n\t"
-        /* Seed columns 8, 10, 12 and 14 with x[7] times x[1,3,5,7].
-         * A column reads its seed before overwriting the same slot. */
-        ".set .Li%=,1\n\t"
-        ".rept 2\n\t"
-        "move.w 14(%[x]),%[source]\n\t"
-        "move.w (2*.Li%=)(%[x]),%[term]\n\t"
-        "mulu.w %[source],%[term]\n\t"
-        "not.w %[source]\n\t"
-        "move.w (2*.Li%=+4)(%[x]),%[paired]\n\t"
-        "mulu.w %[source],%[paired]\n\t"
-        "move.l (4*.Li%=+8)(%[correction]),%[source]\n\t"
-        "sub.l %[paired],%[source]\n\t"
-        "move.l %[term],(-18-2*.Li%=)(%[out])\n\t"
-        "move.l %[source],(-22-2*.Li%=)(%[out])\n\t"
-        ".set .Li%=,.Li%=+4\n\t"
-        ".endr\n\t"
-        ".set .Lk%=,0\n\t"
-        ".rept 7\n\t"
-        "moveq #0,%[evenHigh]\n\t"
-        "moveq #0,%[oddHigh]\n\t"
-        ".set .Li%=,0\n\t"
-        ".rept .Lk%=/2+1\n\t"
-        ".set .Lj%=,.Lk%=-.Li%=\n\t"
-        ".if .Lj%= < 8\n\t"
-        /* Double the even off-diagonal sum before adding the diagonal. */
-        ".if .Li%= == .Lj%= && .Lk%= > 0\n\t"
-        "add.l %[even],%[even]\n\t"
-        "addx.w %[evenHigh],%[evenHigh]\n\t"
-        ".endif\n\t"
-        ".if .Lj%= == 7\n\t"
-        "move.l -4(%[out]),%[even]\n\t"
-        ".else\n\t"
-        "move.w (2*.Li%=)(%[x]),%[source]\n\t"
-        ".if .Li%= == 0\n\t"
-        "move.w (2*.Lj%=)(%[x]),%[even]\n\t"
-        "mulu.w %[source],%[even]\n\t"
-        ".else\n\t"
-        "move.w (2*.Lj%=)(%[x]),%[term]\n\t"
-        "mulu.w %[source],%[term]\n\t"
-        "add.l %[term],%[even]\n\t"
-        "addx.w %[zero],%[evenHigh]\n\t"
-        ".endif\n\t"
-        "not.w %[source]\n\t"
-        "move.w (2*.Lj%=+2)(%[x]),%[paired]\n\t"
-        "mulu.w %[source],%[paired]\n\t"
-        /* The first odd term has i == 0 in rising columns and j == 6
-         * in falling columns. Use + for OR since | starts a comment. */
-        ".if (.Li%= == 0) + (.Lj%= == 6)\n\t"
-        "move.l (4*.Lj%=+4)(%[correction]),%[odd]\n\t"
-        "sub.l %[paired],%[odd]\n\t"
-        ".else\n\t"
-        "move.l (4*.Lj%=+4)(%[correction]),%[source]\n\t"
-        "sub.l %[paired],%[source]\n\t"
-        "add.l %[source],%[odd]\n\t"
-        "addx.w %[zero],%[oddHigh]\n\t"
-        ".endif\n\t"
-        ".endif\n\t"
-        ".endif\n\t"
-        ".set .Li%=,.Li%=+1\n\t"
-        ".endr\n\t"
-        "add.l %[odd],%[odd]\n\t"
-        "addx.w %[oddHigh],%[oddHigh]\n\t"
-        ".if .Lk%= > 0\n\t"
-        "add.l %[carry],%[even]\n\t"
-        "addx.w %[zero],%[evenHigh]\n\t"
-        ".endif\n\t"
-        "move.w %[even],-(%[out])\n\t"
-        "move.w %[evenHigh],%[even]\n\t"
-        "swap %[even]\n\t"
-        "add.l %[even],%[odd]\n\t"
-        "addx.w %[zero],%[oddHigh]\n\t"
-        "move.w %[odd],-(%[out])\n\t"
-        "move.w %[oddHigh],%[odd]\n\t"
-        "swap %[odd]\n\t"
-        ".if .Lk%= < 12\n\t"
-        "movea.l %[odd],%[carry]\n\t"
-        ".endif\n\t"
-        ".set .Lk%=,.Lk%=+2\n\t"
-        ".endr\n\t"
-        /* x[7]^2 is already in place. The exact square fits in 256 bits. */
-        "add.l %[odd],-4(%[out])"
-        : [out] "+&a"(out), [carry] "=&a"(carry), [even] "=&d"(even), [odd] "=&d"(odd),
-          [evenHigh] "=&d"(evenHigh), [oddHigh] "=&d"(oddHigh), [term] "=&d"(term),
-          [paired] "=&d"(paired), [source] "=&d"(source)
-        : [x] "a"(value), [correction] "a"(correction), [zero] "d"((u16)0) : "cc", "memory");
+    u16 difference[4], middle[8];
+    QuarterDifference(difference, value);
+    SquarePrivate64(out + 8, value);
+    SquarePrivate64(out, value + 4);
+    SquarePrivate64(middle, difference);
+    CombineQuarterProducts(out, middle, 0);
 }
 
 #else

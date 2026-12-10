@@ -85,9 +85,31 @@ def check_doubling(machine, pairs):
     return count
 
 
+def check_exact_half(machine, operation, a, b=None):
+    # Both kernels take eight low-first limbs and write the exact product
+    # most significant word first, before field reduction.
+    left, right, output = 0x101002, 0x102002, 0x103002
+    cpu = machine.cpu
+    left_bytes = b'OK' + encode(a)[:16] + b'OK'
+    cpu.mem_write(left - 2, left_bytes)
+    cpu.mem_write(output - 2, b'OK' + b'\xa5' * 32 + b'OK')
+    if b is None:
+        args = (output, left)
+        expected = a * a
+    else:
+        right_bytes = b'OK' + encode(b)[:16] + b'OK'
+        cpu.mem_write(right - 2, right_bytes)
+        args = (output, left, right)
+        expected = a * b
+    _, trace = machine.invoke(operation, args, True)
+    assert cpu.mem_read(output - 2, 36) == b'OK' + expected.to_bytes(32, 'big') + b'OK', (a, b)
+    assert cpu.mem_read(left - 2, 20) == left_bytes
+    if b is not None:
+        assert cpu.mem_read(right - 2, 20) == right_bytes
+    return trace
+
+
 def check_half_products(machine):
-    # MultiplyHalf consumes eight low-first limbs and writes the exact
-    # 256-bit product most significant word first, before field reduction.
     quarter = 1 << 64
     limit = quarter * quarter
     edges = (0, 1, quarter - 1, quarter, quarter + 1,
@@ -95,23 +117,18 @@ def check_half_products(machine):
     rng = random.Random(68128)
     pairs = list(itertools.product(edges, repeat=2))
     pairs.extend((rng.randrange(limit), rng.randrange(limit)) for _ in range(128))
-    left, right, output = 0x101002, 0x102002, 0x103002
-    cpu = machine.cpu
-    traces = set()
-    for a, b in pairs:
-        left_bytes = b'OK' + encode(a)[:16] + b'OK'
-        right_bytes = b'OK' + encode(b)[:16] + b'OK'
-        cpu.mem_write(left - 2, left_bytes)
-        cpu.mem_write(right - 2, right_bytes)
-        cpu.mem_write(output - 2, b'OK' + b'\xa5' * 32 + b'OK')
-        _, trace = machine.invoke('MultiplyHalf', (output, left, right), True)
-        traces.add(trace)
-        assert cpu.mem_read(output - 2, 36) == b'OK' + (a * b).to_bytes(32, 'big') + b'OK', (a, b)
-        assert cpu.mem_read(left - 2, 20) == left_bytes
-        assert cpu.mem_read(right - 2, 20) == right_bytes
+    traces = {check_exact_half(machine, 'MultiplyHalf', a, b) for a, b in pairs}
     assert len(traces) == 1, 'half multiply has input-dependent traces'
-    print(f'# {len(pairs)} exact half products with identical traces')
-    return len(pairs)
+
+    # Isolate each square and cross term, also across the 64-bit split.
+    # The dense edge cases carry between consecutive columns and quarters.
+    limbs = [0xffff << (16 * i) for i in range(8)]
+    squares = [*edges, *(a | b for a, b in itertools.combinations_with_replacement(limbs, 2)),
+               *(rng.randrange(limit) for _ in range(128))]
+    traces = {check_exact_half(machine, 'SquareHalf', a) for a in squares}
+    assert len(traces) == 1, 'half square has input-dependent traces'
+    print(f'# {len(pairs)} exact half products and {len(squares)} exact half squares with fixed traces')
+    return len(pairs) + len(squares)
 
 
 def check_balanced_multipliers(machine):
@@ -126,10 +143,12 @@ def check_balanced_multipliers(machine):
             assert (opcode & 0x38) == 0, 'expected a data-register source'
             sources.append(cpu.reg_read(data_regs[opcode & 7]) & 0xffff)
 
-    # The two private Karatsuba levels leave nine 4x4 products. Squaring
-    # uses three symmetric 8-limb products, with 36 terms apiece.
-    fixtures = ((0, 0), (LIMIT - 1, LIMIT - 1), (rng.randrange(LIMIT), rng.randrange(LIMIT)))
-    for operation, expected_count in (('multiply', 9 * 16), ('square', 3 * 36)):
+    # Both private kernels split twice. Each of the nine 4-limb products
+    # uses 16 word multiplies, or ten when symmetry combines cross terms.
+    alternating = int('ffff0000' * 8, 16)
+    fixtures = ((0, 0), (LIMIT - 1, LIMIT - 1), (alternating, (LIMIT - 1) ^ alternating),
+                (rng.randrange(LIMIT), rng.randrange(LIMIT)))
+    for operation, expected_count in (('multiply', 9 * 16), ('square', 9 * 10)):
         sources = []
         machine.cpu.ctl_flush_tb()
         hook = machine.cpu.hook_add(UC_HOOK_CODE, record)
