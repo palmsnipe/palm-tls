@@ -1,0 +1,121 @@
+{
+  "platform": "CloudpilotEmu, Palm OS 4.1 m515, stock 1x DragonBall, private session copies and native NetLib redirection to localhost.",
+  "method": "Two runs per build, each with five alternating cold and warm full TLS 1.3 handshakes. Cold purges the engine and context. Warm reuses the trust context with fresh X25519 keys and a live P-256 CertificateVerify. All ten probes per run negotiated X25519, TLS_AES_128_GCM_SHA256 and one ClientHello. Hostname and CA rejection and TLS 1.2 were checked afterward.",
+  "clock": "100 Hz Palm ticks. Total is engine load plus handshake, excluding TCP connection setup and post-handshake time. Each pooled median uses ten individual measurements per case. Keyshare measures client key-share generation. Multiply measures the Montgomery ladder phase including setup, and map measures affine conversion. Both are nested within key agreement. CertificateVerify and issuer verification are nested within signature time.",
+  "verification": "Each handshake records one issuer signature check and one fresh CertificateVerify. Warm issuer times include the cached result lookup. The signature source columns and the seven signature phase columns each partition signature_ticks separately. Peer table covers lookup and any construction. Double and add count the main verification loop, excluding work in table construction. The other phase includes verification work outside the six timed P-256 subphases. Live signatures vary across connections. Medians of phases may not sum to medians of totals.",
+  "fixture": {
+    "trust_anchor_count": 8,
+    "trust_bytes": 4560,
+    "trust_sha256": "956bd2d265a0c780fbe255835dbf6c437b6bed2e6aeb5c6dee799c58fa0673aa",
+    "leaf_sha256": "aea233816457e554350bbd55c4e553891e0a0a553b3fd52ac8458c40b4fe8d8b",
+    "port": 23443,
+    "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+    "tls13_group": "x25519"
+  },
+  "session_sha256": "5f208009b2a26a044961a876b7461155916446ada671670d8eac0d996c175bb6",
+  "emulator_sha256": "6894c538666df16dfce41b26704a6eb274fad1d621163a961fb8f17d68a7027e",
+  "benchmark_prc_sha256": "40911aa2fe001458f9134db955e81b1db9e4b089fa511a6323407bb9b1bdd61a",
+  "scope": "Emulated Palm OS timing with a loopback TLS server. Actual hardware and network latency may differ. Both cases measure full handshakes with fresh traffic keys.",
+  "records": "Samples are in Palm ticks and medians are in milliseconds. Runs are numbered independently within each build. Each run alternates cache_full_cold and cache_full_warm for sample numbers 0 through 4. Connections 1 through 10 are those timed probes in order. Connections 11 and 12 are expected hostname and trust failures. Connection 13 checks TLS 1.2.",
+  "device": "m515",
+  "library": "PalmTLS68K.prc",
+  "wolfssl_commit": "3c5eead44904df64e6a5a1f4ebdce377d35a849a",
+  "builds": {
+    "baseline": {
+      "source": "Full 68K development build measured from the frozen PRC.",
+      "base_commit": "3510d4865a602c77ff36b692c204921c5385f28d",
+      "version": "0.1.13",
+      "library_sha256": "eebfb6d5f746609d1efba8b312accba6f872095a79c3ae3779db2a5d89f8258a",
+      "library_bytes": 642681,
+      "source_sha256": {
+        "library/src/tls_p256_68k.c": "a7ebb3ee9254dd972aa293b65d940a8317cb626454e24c115cff72a1a48fee3c"
+      },
+      "commit": "d3f498e477416fb47fd7e9203d51bea30eae4ae2"
+    },
+    "candidate": {
+      "source": "Full 68K development build measured from the frozen PRC.",
+      "base_commit": "d3f498e477416fb47fd7e9203d51bea30eae4ae2",
+      "version": "0.1.13",
+      "library_sha256": "3c5bb6385dcd7ff7e1bd14cf9a6ff9ba6d2cb76d826d3523cbd819cdff783d36",
+      "library_bytes": 642481,
+      "source_sha256": {
+        "library/src/tls_p256_68k.c": "5e6d7384f3d3771d2249d1bc3d281abec396d7cde1ffec63d4a1e5d70a73fd78"
+      }
+    }
+  },
+  "collection": "The two d3f498e baseline sessions were re-extracted from the Palm databases underlying the 2026-12-09 P-256 field-products benchmark. Two new candidate sessions used private copies of the same reference m515 image, the same fixed server certificates and port, and the same benchmark PRC and timing controls.",
+  "previous_benchmark": "2026-12-09-dragonball-p256-products",
+  "previous_benchmark_provenance_sha256": "d1baa3ad7fd4e46e2ffa824a952ed003534042a7c3a8b2bf155867743ea5bc13",
+  "sessions": [
+    {
+      "build": "baseline",
+      "run": 1,
+      "results_csv_sha256": "3cf4f2da3668c0262f1e5e4bd08c1aedde7696ab3c71b269b9b9577c3ae839c4",
+      "server_jsonl_sha256": "070f4b25e3f7557bc2f69c89bdf3c6bc763e927333ebc2a8877f5eab9a6e54bd"
+    },
+    {
+      "build": "baseline",
+      "run": 2,
+      "results_csv_sha256": "73c3f8a18b04f809f6a3db6e8197ff5087342b090dc8ce7777391e207985e916",
+      "server_jsonl_sha256": "070f4b25e3f7557bc2f69c89bdf3c6bc763e927333ebc2a8877f5eab9a6e54bd"
+    },
+    {
+      "build": "candidate",
+      "run": 1,
+      "results_csv_sha256": "8809c3ee3fe4d31581f3e6a18340065aeefb5661e660932e4fa1d7eb586dbadf",
+      "server_jsonl_sha256": "070f4b25e3f7557bc2f69c89bdf3c6bc763e927333ebc2a8877f5eab9a6e54bd"
+    },
+    {
+      "build": "candidate",
+      "run": 2,
+      "results_csv_sha256": "efe7feb73e22990c4ce4288c7d704a09cbe7bc63d907064969db4b592415e98a",
+      "server_jsonl_sha256": "070f4b25e3f7557bc2f69c89bdf3c6bc763e927333ebc2a8877f5eab9a6e54bd"
+    }
+  ],
+  "files_sha256": {
+    "connections.csv": "851f4f802c4c3669cd0ee8d7895490db6d864b2882aec292de19f2bb40f6e561",
+    "medians.csv": "cd38d99d5aa4c226340eae38330c7a145910b9cd4664f33b70a52c202a6680e3",
+    "samples.csv": "d4e26a2933661877889e641fadf1ef5f560a8a9ab7d8e1743545c61903fd8812",
+    "release-comparison.csv": "431c3fbcb7d36e77e0ac763cde11d2ab61cb435dfb0f40a71ca9b2b6c6a364da"
+  },
+  "published_comparison": {
+    "source": {
+      "commit": "3510d4865a602c77ff36b692c204921c5385f28d",
+      "version": "0.1.13",
+      "run_id": 48239813401,
+      "run_attempt": 1,
+      "toolchain_image": "ghcr.io/palmsnipe/palm-toolchain-sdk@sha256:2c441bfa432785cf90e34fb5f4efe241c07a9e3666ee475119d856f96db3299f",
+      "repository": "palmsnipe/palm-tls",
+      "wolfssl_commit": "3c5eead44904df64e6a5a1f4ebdce377d35a849a",
+      "source": "Published PalmTLS 0.1.13, full 68K library.",
+      "library_sha256": "f902e0194aa45f95fe34d0ad13123b8cf8a4fe8524ebf9180cc76d0de1d0bae0",
+      "library_bytes": 641707,
+      "release_manifest_sha256": "4242c7e050d3fa0f4efa4bd4eeb08de5f1725c63aa37722fcd9e101e4a491950"
+    },
+    "method": "release-comparison.csv reports medians from ten individual samples per build and cache condition. Reductions are reference time minus candidate time. Positive percentages indicate less elapsed time. A zero reference time leaves the percentage empty.",
+    "sessions": [
+      {
+        "build": "baseline",
+        "run": 1,
+        "results_csv_sha256": "a6783d26a778820ddcb048cfb1b837c393f24cebe95495a666b1be877b44c9b1",
+        "server_jsonl_sha256": "070f4b25e3f7557bc2f69c89bdf3c6bc763e927333ebc2a8877f5eab9a6e54bd"
+      },
+      {
+        "build": "baseline",
+        "run": 2,
+        "results_csv_sha256": "f23354d1619ae902c979057a45d51e40d2774903d682dc2811822d78a09ec469",
+        "server_jsonl_sha256": "070f4b25e3f7557bc2f69c89bdf3c6bc763e927333ebc2a8877f5eab9a6e54bd"
+      }
+    ]
+  },
+  "final_source_check": {
+    "method": "After removing the superseded square helper and its header dependency, all 18 resource types, IDs and payloads in the rebuilt full 68K PRC matched the timed candidate.",
+    "source_sha256": {
+      "library/Makefile": "48806dc6c7512ac8ab634b8f9b992c00d0b9a62cbda23facd051a31a00a306aa",
+      "library/src/tls_p256_68k.c": "3e4608ce90ec0b43704343440fff65dfe5f9c759b019a11606ef19e78a0983d4",
+      "library/src/palm_comba_68k.c": "43b7b8831e747a9abf2a1703767c5795f419d9445ae5a3c8254bebd99dc334ea",
+      "library/src/palm_comba_68k.h": "37a237d15d32db20940fef79c6ccf7ce919ce4184326df1bdb9691085c7c69a6"
+    },
+    "resource_count": 18
+  }
+}

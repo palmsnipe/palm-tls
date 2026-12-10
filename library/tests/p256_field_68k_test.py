@@ -59,18 +59,23 @@ def check_comba(cpu):
     edges = [0, 1, limit - 1, limit - 2, half - 1, half, half + 1,
              (half - 1) * half, limit - half - 1, (half // 2) * (half + 1)]
     edges.extend(word << (16 * i) for word in (0x8000, 0xffff) for i in range(8))
+    # Exercise doubled cross-term carries and a zero difference between halves.
+    edges.extend((0xffff0001ffff0001, 0xfffefffefffefffe,
+                  0xffffffff0000ffff * (half + 1)))
     rng = random.Random(68008)
     pairs = list(itertools.product(edges, repeat=2))
     pairs.extend((rng.randrange(limit), rng.randrange(limit)) for _ in range(256))
     multipliers = [name for name in ('MultiplyPublic128', 'PalmCombaMultiplyPublic8')
                    if name in cpu.symbols]
-    assert multipliers
+    squares = [name for name in ('SquarePublic128', 'PalmCombaSquarePublic8')
+               if name in cpu.symbols]
+    assert multipliers and squares
     for a, b in pairs:
         y = encode(b)[:16]
         cpu.cpu.mem_write(right, y)
         # Combine the two patterns to exercise cross terms in the square.
         cases = [(symbol, a, (out, left, right), a * b) for symbol in multipliers]
-        cases.append(('PalmCombaSquarePublic8', a | b, (out, left), (a | b) ** 2))
+        cases.extend((symbol, a | b, (out, left), (a | b) ** 2) for symbol in squares)
         for symbol, value, args, expected in cases:
             x = encode(value)[:16]
             cpu.cpu.mem_write(left, x)
@@ -78,7 +83,7 @@ def check_comba(cpu):
             cpu.invoke(symbol, args, False)
             assert cpu.cpu.mem_read(out - 2, 36) == b'OK' + expected.to_bytes(32, 'big') + b'OK'
             assert cpu.cpu.mem_read(left, 16) == x and cpu.cpu.mem_read(right, 16) == y
-    return (len(multipliers) + 1) * len(pairs)
+    return (len(multipliers) + len(squares)) * len(pairs)
 
 
 def check_reduction(cpu):

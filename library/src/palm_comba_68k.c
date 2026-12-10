@@ -83,31 +83,3 @@ void PalmCombaMultiplyPublic8(void *product, const void *lhs, const void *rhs)
         : [out] "+&a"(out), [low] "=&d"(low), [high] "=&d"(high), [term] "=&d"(term)
         : [left] "a"(lhs), [right] "a"(rhs), [zero] "d"((uint16_t)0) : COMBA_CLOBBERS);
 }
-
-void PalmCombaSquarePublic8(void *product, const void *input)
-{
-    CombaWord *out = (CombaWord *)product + 16;
-    uint32_t low, carry, term;
-    uint16_t high;
-    __asm__ volatile(
-        COMBA_BEGIN
-        /* Every interior column has at least one off-diagonal term.
-         * Initialize the accumulator with it, then double only the
-         * off-diagonal sum before adding the carry and any diagonal. */
-        "movea.l %[low],%[carry]\n\t"
-        COMBA_TERM("%[low]")
-        ".rept (.Lk%= + 1)/2 - .Li%=\n\t"
-        COMBA_ADD_TERM
-        ".endr\n\t"
-        "add.l %[low],%[low]\n\t"
-        "addx.w %[high],%[high]\n\t"
-        "add.l %[carry],%[low]\n\t"
-        "addx.w %[zero],%[high]\n\t"
-        ".if (.Lk%= & 1) == 0\n\t"
-        COMBA_ADD_TERM
-        ".endif\n\t"
-        COMBA_END
-        : [out] "+&a"(out), [low] "=&d"(low), [high] "=&d"(high),
-          [term] "=&d"(term), [carry] "=&a"(carry)
-        : [left] "a"(input), [right] "a"(input), [zero] "d"((uint16_t)0) : COMBA_CLOBBERS);
-}

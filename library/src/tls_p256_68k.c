@@ -5,7 +5,6 @@
 #include <wolfssl/wolfcrypt/ecc.h>
 #include <wolfssl/wolfcrypt/error-crypt.h>
 
-#include "palm_comba_68k.h"
 #include "palm_word_chain_68k.h"
 #include "tls_handshake_profile.h"
 
@@ -376,7 +375,7 @@ static void ReducePublicProduct(Fe256 *out, u16 *product)
 #undef EMIT_DIGIT
 
 enum { HALF_LIMBS = FIELD_LIMBS / 2, HALF_PRODUCT_LIMBS = 2 * HALF_LIMBS };
-_Static_assert(HALF_LIMBS == 8, "public Comba kernels use eight-word halves");
+_Static_assert(HALF_LIMBS == 8, "public Karatsuba kernels use eight-word halves");
 
 /* Return the sign of low - high and write its magnitude. The caller
  * only supplies public coordinates or verification intermediates. */
@@ -563,18 +562,10 @@ static inline __attribute__((always_inline)) bool QuarterDifference(
     return sign != 0;
 }
 
-/* With B=2^64, multiply each end and the signed differences. The middle
- * coefficient is lowProduct + highProduct - (lowA-highA)*(lowB-highB).
- * Its carries continue into the top quarter of the 256-bit result. */
-static void MultiplyPublic128(u16 *out, const u16 *left, const u16 *right)
+/* Add lowProduct + highProduct +/- the difference product at bit 64. */
+static inline __attribute__((always_inline)) void CombineQuarterProducts(
+    u16 *out, const u16 *middle, bool addDifference)
 {
-    u16 middle[8], leftDiff[4], rightDiff[4];
-    bool leftNegative = QuarterDifference(leftDiff, left);
-    bool rightNegative = QuarterDifference(rightDiff, right);
-    MultiplyPublic64(out + 8, left, right);
-    MultiplyPublic64(out, left + 4, right + 4);
-    MultiplyPublic64(middle, leftDiff, rightDiff);
-
     u32 high, tmp;
     __asm__ volatile(
         "movem.l (%[mid]),%%d1-%%d4\n\t"
@@ -618,8 +609,85 @@ static void MultiplyPublic128(u16 *out, const u16 *left, const u16 *right)
         "2:"
         : [high] "=&d"(high), [tmp] "=&d"(tmp)
         : [out] "a"(out), [mid] "a"(middle),
-          [sign] "d"((u16)(leftNegative != rightNegative)), [zero] "d"((u32)0)
+          [sign] "d"((u16)addDifference), [zero] "d"((u32)0)
         : "d1", "d2", "d3", "d4", "cc", "memory");
+}
+
+/* With B=2^64, multiply each end and the signed differences. The middle
+ * coefficient is lowProduct + highProduct - (lowA-highA)*(lowB-highB).
+ * Its carries continue into the top quarter of the 256-bit result. */
+static void MultiplyPublic128(u16 *out, const u16 *left, const u16 *right)
+{
+    u16 middle[8], leftDiff[4], rightDiff[4];
+    bool leftNegative = QuarterDifference(leftDiff, left);
+    bool rightNegative = QuarterDifference(rightDiff, right);
+    MultiplyPublic64(out + 8, left, right);
+    MultiplyPublic64(out, left + 4, right + 4);
+    MultiplyPublic64(middle, leftDiff, rightDiff);
+
+    CombineQuarterProducts(out, middle, leftNegative != rightNegative);
+}
+
+/* For 16-bit limbs a,b,c,d and L=2^32, the cross terms sum to
+ * 2^16*(ab + (ad+bc)*L + cd*L^2) + ac*L + bd*L^2.
+ * Double this sum once, then add a^2, b^2, c^2 and d^2. */
+static inline __attribute__((always_inline)) void SquarePublic64(
+    u16 *out, const u16 *value)
+{
+    __asm__ volatile(
+        "movem.w (%[value]),%%d4-%%d7\n\t"
+        "move.w %%d4,%%d3\n\t"
+        "mulu.w %%d5,%%d3\n\t"
+        "move.w %%d4,%%d2\n\t"
+        "mulu.w %%d7,%%d2\n\t"
+        "move.w %%d6,%%d1\n\t"
+        "mulu.w %%d7,%%d1\n\t"
+        "move.w %%d5,%%d0\n\t"
+        "mulu.w %%d6,%%d0\n\t"
+        "add.l %%d0,%%d2\n\t"
+        "moveq #0,%%d0\n\t"
+        "addx.l %%d0,%%d1\n\t"
+        /* Shift the three odd columns left by 16 bits. */
+        "swap %%d3\n\t"
+        "swap %%d2\n\t"
+        "swap %%d1\n\t"
+        "move.w %%d1,%%d0\n\t"
+        "move.w %%d2,%%d1\n\t"
+        "move.w %%d3,%%d2\n\t"
+        "clr.w %%d3\n\t"
+        /* Add the even columns before doubling the cross terms. */
+        "mulu.w %%d6,%%d4\n\t"
+        "mulu.w %%d7,%%d5\n\t"
+        "add.l %%d4,%%d2\n\t"
+        "addx.l %%d5,%%d1\n\t"
+        "moveq #0,%%d4\n\t"
+        "addx.l %%d4,%%d0\n\t"
+        "add.l %%d3,%%d3\n\t"
+        "addx.l %%d2,%%d2\n\t"
+        "addx.l %%d1,%%d1\n\t"
+        "addx.l %%d0,%%d0\n\t"
+        "movem.w (%[value]),%%d4-%%d5\n\t"
+        "mulu.w %%d4,%%d4\n\t"
+        "mulu.w %%d5,%%d5\n\t"
+        "mulu.w %%d6,%%d6\n\t"
+        "mulu.w %%d7,%%d7\n\t"
+        "add.l %%d4,%%d3\n\t"
+        "addx.l %%d5,%%d2\n\t"
+        "addx.l %%d6,%%d1\n\t"
+        "addx.l %%d7,%%d0\n\t"
+        "movem.l %%d0-%%d3,(%[out])"
+        : : [value] "a"(value), [out] "a"(out)
+        : "d0", "d1", "d2", "d3", "d4", "d5", "d6", "d7", "cc", "memory");
+}
+
+static void SquarePublic128(u16 *out, const u16 *value)
+{
+    u16 middle[8], difference[4];
+    QuarterDifference(difference, value);
+    SquarePublic64(out + 8, value);
+    SquarePublic64(out, value + 4);
+    SquarePublic64(middle, difference);
+    CombineQuarterProducts(out, middle, false);
 }
 
 static void FeMultiplyPublic(Fe256 *out, const Fe256 *left, const Fe256 *right)
@@ -641,9 +709,9 @@ static void FeSquarePublic(Fe256 *out, const Fe256 *value)
     u16 product[2 * FIELD_LIMBS + 1], middle[HALF_PRODUCT_LIMBS];
     u16 difference[HALF_LIMBS];
     HalfDifference(difference, value);
-    PalmCombaSquarePublic8(product + FIELD_LIMBS, value->v);
-    PalmCombaSquarePublic8(product, value->v + HALF_LIMBS);
-    PalmCombaSquarePublic8(middle, difference);
+    SquarePublic128(product + FIELD_LIMBS, value->v);
+    SquarePublic128(product, value->v + HALF_LIMBS);
+    SquarePublic128(middle, difference);
     product[2 * FIELD_LIMBS] = 0;
     CombineHalfProducts(product, middle, true);
     ReducePublicProduct(out, product);

@@ -1,5 +1,17 @@
 # PalmTLS performance review
 
+## 68K P-256 field squaring
+
+On the stock-speed m515 emulator, 4,096 public P-256 field squares took
+1.430 s, down from 1.660 s (13.9%) against commit `d3f498e`.
+Cold TLS 1.3 handshakes fell from 7.155 to 7.000 s (2.2%) and warm
+handshakes from 3.910 to 3.875 s (0.9%). Warm CertificateVerify fell
+from 940 to 895 ms (4.8%). Together with the preceding multiplication
+change, full handshakes took 6.2% less time cold and 3.0% less time warm
+than published v0.1.13. The full 68K library shrank by 200 bytes against
+`d3f498e`.
+[Sample ranges, field timings and linked profiles](bench/baselines/2026-12-09-dragonball-p256-squares)
+
 ## 68K P-256 field multiplication
 
 Median full TLS 1.3 handshake time on the stock-speed m515 emulator fell
