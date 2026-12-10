@@ -1,0 +1,9 @@
+build,sequence,signer,table_builds,instructions,peak_stack_bytes
+baseline,0,issuer,1,4243944,2984
+baseline,1,server,1,4325216,2984
+baseline,2,issuer,1,4294032,2984
+baseline,3,server,1,4310639,2984
+candidate,0,issuer,1,4244016,2990
+candidate,1,server,1,4325288,2990
+candidate,2,issuer,0,2076385,1332
+candidate,3,server,0,2090655,1332

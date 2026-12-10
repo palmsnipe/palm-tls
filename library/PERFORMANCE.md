@@ -1,5 +1,16 @@
 # PalmTLS performance review
 
+## 68K P-256 signer tables
+
+Retaining the two most recently verified P-256 public keys cut the median
+repeat full TLS 1.2 handshake on the stock-speed m515 emulator from
+7.290 s to 5.550 s (23.9%) against `51d4765`. The fixture used an ECDSA
+issuer and server. A TLS 1.3 connection to a second hostname with a different
+leaf signed by the same issuer fell from 6.520 s to 5.670 s (13.0%).
+Cold TLS 1.2 took 7.420 s, and same-host TLS 1.3 repeats took 3.620 s. The extra table and index use 1,026 bytes per loaded 68K
+TLS 1.2 or 1.3 engine. The full 68K PRC grew by 2,312 bytes.
+[Stock m515 measurements, cache checks and linked profile](bench/baselines/2026-12-10-dragonball-signer-tables)
+
 ## 68K private P-256 key exchange
 
 Against `f7f4755`, median full TLS 1.2 handshake time on the stock-speed

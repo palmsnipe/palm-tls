@@ -1,0 +1,121 @@
+{
+  "base_commit": "51d4765",
+  "baseline_provenance_sha256": "3e2382aa75bc96cc7444a6bda841131de47b40404ac0aa682f7d3724dc26be10",
+  "input": {
+    "emulator_sha256": "6894c538666df16dfce41b26704a6eb274fad1d621163a961fb8f17d68a7027e",
+    "session_sha256": "5f208009b2a26a044961a876b7461155916446ada671670d8eac0d996c175bb6",
+    "prc_sha256": "093b70ac6a2a0b7de127915488fa150540078e4b4a92f2a68211dd17e3e4156a",
+    "dragonball_overclock": 1
+  },
+  "fixture": {
+    "trust_anchor_count": 8,
+    "trust_bytes": 4560,
+    "trust_sha256": "956bd2d265a0c780fbe255835dbf6c437b6bed2e6aeb5c6dee799c58fa0673aa",
+    "leaf_sha256": "aea233816457e554350bbd55c4e553891e0a0a553b3fd52ac8458c40b4fe8d8b",
+    "port": 23443,
+    "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+    "tls13_group": "x25519"
+  },
+  "runs": [
+    {
+      "build": "51d4765",
+      "run": 1,
+      "library_bytes": 644613,
+      "library_sha256": "77fb6faae1d49574e0055923868881cd07e31a71482947660f1bf094bc5e6bf1",
+      "palm_backup_sha256": "51f991293856429d92ce6585a1394207a659e76b46430e9e39a4253827daa2e3",
+      "results_sha256": "f5b221ee642006290e4ab60164e6984cbcde130594029503a1b0adc8fd46c4fb",
+      "server_log_sha256": "72fbec517df939d5428ce8ee3e041a70056be5ba58e91a05f5d5672025e8da8e"
+    },
+    {
+      "build": "51d4765",
+      "run": 2,
+      "library_bytes": 644613,
+      "library_sha256": "77fb6faae1d49574e0055923868881cd07e31a71482947660f1bf094bc5e6bf1",
+      "palm_backup_sha256": "bba0e22cb9ce053c45034f9a319c02e400e1a732a9ac918b0c73c5ce604e5f69",
+      "results_sha256": "1d1aa53ac3930cdca38bf4dc063250b47b2742e5e153fbb602989ebf5c36e86d",
+      "server_log_sha256": "72fbec517df939d5428ce8ee3e041a70056be5ba58e91a05f5d5672025e8da8e"
+    },
+    {
+      "build": "v0.1.13",
+      "run": 1,
+      "library_bytes": 641707,
+      "library_sha256": "f902e0194aa45f95fe34d0ad13123b8cf8a4fe8524ebf9180cc76d0de1d0bae0",
+      "palm_backup_sha256": "c88e95dd5e0d7d5ff8e34ed75defe5fe31ecce4616456e9f9c0e3ec7fa1c0b4e",
+      "results_sha256": "ec450d9c477c69a4e9beb98622d74eba7e4323ad6b56f04bc8fc42112eb8ff6b",
+      "server_log_sha256": "72fbec517df939d5428ce8ee3e041a70056be5ba58e91a05f5d5672025e8da8e"
+    },
+    {
+      "build": "candidate",
+      "run": 1,
+      "library_bytes": 646925,
+      "library_sha256": "528ec5d3bc1c6f8fc2e131e4014e5dcda1168f61658e6cf1c7a263a38a92e5b0",
+      "palm_backup_sha256": "ce33c6949adc0a9ce7dee87f72a3e43c8e75c055ec61db88915df78a465e1c9b",
+      "results_sha256": "65c545bbd23e101370ef7f75f7e5cf6031370cba21d6dc03211892ef740292f7",
+      "server_log_sha256": "72fbec517df939d5428ce8ee3e041a70056be5ba58e91a05f5d5672025e8da8e"
+    },
+    {
+      "build": "candidate",
+      "run": 2,
+      "library_bytes": 646925,
+      "library_sha256": "528ec5d3bc1c6f8fc2e131e4014e5dcda1168f61658e6cf1c7a263a38a92e5b0",
+      "palm_backup_sha256": "ca9ba6aa297f4972e92f774977d2dd37022174c9ffaf520192fd3eafb6fc50ef",
+      "results_sha256": "66124025887ef691e1aecc6e0acb2db97b8155f2c1ca7609283f6a4e0932aec2",
+      "server_log_sha256": "72fbec517df939d5428ce8ee3e041a70056be5ba58e91a05f5d5672025e8da8e"
+    }
+  ],
+  "published_release": {
+    "commit": "3510d4865a602c77ff36b692c204921c5385f28d",
+    "version": "0.1.13",
+    "run_id": 48239813401,
+    "run_attempt": 1,
+    "toolchain_image": "ghcr.io/palmsnipe/palm-toolchain-sdk@sha256:2c441bfa432785cf90e34fb5f4efe241c07a9e3666ee475119d856f96db3299f",
+    "repository": "palmsnipe/palm-tls",
+    "wolfssl_commit": "3c5eead44904df64e6a5a1f4ebdce377d35a849a",
+    "source": "Published PalmTLS 0.1.13, full 68K library.",
+    "library_sha256": "f902e0194aa45f95fe34d0ad13123b8cf8a4fe8524ebf9180cc76d0de1d0bae0",
+    "library_bytes": 641707,
+    "release_manifest_sha256": "4242c7e050d3fa0f4efa4bd4eeb08de5f1725c63aa37722fcd9e101e4a491950"
+  },
+  "candidate_source_sha256": {
+    "library/src/tls_p256_68k.c": "a50c808250fdd7065ccf9d19a7a78cf925ad0e84fa23b3c0dfd897fee84f41f3"
+  },
+  "host_switch": {
+    "baseline": {
+      "session_sha256": "5f208009b2a26a044961a876b7461155916446ada671670d8eac0d996c175bb6",
+      "emulator_sha256": "6894c538666df16dfce41b26704a6eb274fad1d621163a961fb8f17d68a7027e",
+      "prc_sha256": "423426728e26b983f7af08c810cf7e6d84c232a5785c7a687bd72e46d3cf681c",
+      "library_sha256": "77fb6faae1d49574e0055923868881cd07e31a71482947660f1bf094bc5e6bf1",
+      "dragonball_overclock": 1,
+      "client_export_sha256": "8b425e9ff94fd7a0f479505612342d7a66997bb5ad7789819753ba0588a6f793",
+      "server_log_sha256": "fbcfe005aec4bd56b106094a09b57fede0a93fc0f93b14728e37fc7e48d36f0d"
+    },
+    "candidate": {
+      "session_sha256": "5f208009b2a26a044961a876b7461155916446ada671670d8eac0d996c175bb6",
+      "emulator_sha256": "6894c538666df16dfce41b26704a6eb274fad1d621163a961fb8f17d68a7027e",
+      "prc_sha256": "423426728e26b983f7af08c810cf7e6d84c232a5785c7a687bd72e46d3cf681c",
+      "library_sha256": "528ec5d3bc1c6f8fc2e131e4014e5dcda1168f61658e6cf1c7a263a38a92e5b0",
+      "dragonball_overclock": 1,
+      "client_export_sha256": "67ed62ce4e0317b227caa328ed555b4c532c67efe2ff1f65f3d9e73683e375dc",
+      "server_log_sha256": "fbcfe005aec4bd56b106094a09b57fede0a93fc0f93b14728e37fc7e48d36f0d"
+    },
+    "fixture": {
+      "trust_anchor_count": 8,
+      "trust_bytes": 4560,
+      "trust_sha256": "1a289dcb5cc9e7bf47fe67e3b68eeba36152057ea395642dfa81f5a05d731ace",
+      "leaf_sha256": "e655458869988915282e144da5831563998f928c31fb1cf3d8ce4a5976886293",
+      "leaf_spki_pem_sha256": {
+        "localhost": "4065f80e881988202f9d65c3969798af8099b07c60aa6cdeb2869eaa12757e6e",
+        "other.localhost": "dfa6a2379a89a30b62b242b8f4a98e39f74bf38ee10a82a3d16b24181a483bd1"
+      },
+      "leaf_der_sha256": {
+        "localhost": "e655458869988915282e144da5831563998f928c31fb1cf3d8ce4a5976886293",
+        "other.localhost": "753b15b9bad5a18e24155452c63ea1b63688aafa76315a715f5a0545d7b9d3d6"
+      },
+      "port": 29541,
+      "tls13_group": "x25519",
+      "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+      "issuer_der_sha256": "50b5b590c32c0ff342fc90274e0f332ec8dfd49b3dc889a070cb51042f1735d2",
+      "client_source_sha256": "a3ff21234473a2fe66564e830687bab52725f6930d6a93f251e13da09818fcd2"
+    }
+  }
+}

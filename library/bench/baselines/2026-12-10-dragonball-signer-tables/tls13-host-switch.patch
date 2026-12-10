@@ -1,0 +1,133 @@
+--- a/handshake.c
++++ b/handshake.c
+@@ -460,15 +460,15 @@
+
+ static Boolean Run68K(DmOpenRef db, UInt16 tls, UInt16 net)
+ {
+-    static const char names[][16] = {"cache_full_cold", "cache_full_warm"};
++    static const char names[][16] = {"host_full_cold", "switched_host"};
+     UInt16 sample, kind;
+-    for (sample = 0; sample < 5; sample++) {
++    for (sample = 0; sample < 3; sample++) {
+         if (PalmTlsLibPurgeCache(tls) != errNone) return false;
+         for (kind = 0; kind < 2; kind++) {
+             Connection c;
+             Show(names[kind]);
+             EvtResetAutoOffTimer();
+-            if (!Connect(tls, net, &c, 0, palmTlsVerifyCaStore, "localhost",
++            if (!Connect(tls, net, &c, 0, palmTlsVerifyCaStore, kind ? "other.localhost" : "localhost",
+                 kHandshakeTrust, sizeof(kHandshakeTrust))) {
+                 char row[100];
+                 StrPrintF(row, "# connect_failed,%s,%u,%u,%d,%u,%u\n",
+@@ -479,7 +479,7 @@
+                 return false;
+             }
+             if (!Finish(tls, net, &c) ||
+-                c.profile.detail.startup.session.base.contextReused != kind ||
++                c.profile.detail.startup.session.base.contextReused ||
+                 c.profile.detail.startup.session.base.sessionReused ||
+                 c.profile.detail.startup.session.base.ticketReady ||
+                 !EmitProfile(db, names[kind], sample, &c.profile, &c.open))
+@@ -488,13 +488,9 @@
+     }
+     if (!Reject(tls, net, palmTlsVerifyCaStore, "wrong.localhost",
+         kHandshakeTrust, sizeof(kHandshakeTrust)) ||
+-        !Reject(tls, net, palmTlsVerifyCaStore, "localhost",
++        !Reject(tls, net, palmTlsVerifyCaStore, "other.localhost",
+         kHandshakeWrongTrust, sizeof(kHandshakeWrongTrust))) return false;
+-    return Emit(db, "# regression,hostname_and_bad_ca,passed\n") &&
+-        CheckedConnect(tls, net, &(Connection){0}, BENCH_TLS12,
+-            palmTlsVerifyCaStore, "localhost", kHandshakeTrust,
+-            sizeof(kHandshakeTrust), false, false) &&
+-        Emit(db, "# regression,tls12_full,passed\n");
++    return Emit(db, "# regression,hostname_and_bad_ca,passed\n");
+ }
+
+ UInt32 PilotMain(UInt16 command, void *parameters, UInt16 flags)
+--- a/handshake-server.py
++++ b/handshake-server.py
+@@ -58,6 +58,18 @@
+         sign(f'root{i}', f'root{i}', 'root', True)
+     request('server', 'localhost')
+     sign('server','root0','leaf')
++    request('second', 'other.localhost')
++    config.write_text(config.read_text().replace('DNS:localhost,IP:127.0.0.1','DNS:other.localhost'))
++    sign('second','root0','leaf')
++    keys = {}
++    leaves = {}
++    for host, leaf in [('localhost', 'server'), ('other.localhost', 'second')]:
++        cert = directory / f'{leaf}.pem'
++        run('verify', '-CAfile', directory/'root0.pem', '-verify_hostname', host, cert)
++        public = subprocess.check_output(['openssl','x509','-in',str(cert),'-pubkey','-noout'])
++        keys[host] = hashlib.sha256(public).hexdigest()
++        leaves[host] = hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert.read_text())).hexdigest()
++    assert len(set(keys.values())) == 2
+     bundle=b''.join((directory/f'root{i}.pem').read_bytes() for i in range(anchors))
+     (directory/'trust.pem').write_bytes(bundle)
+     run('x509','-in',directory/'server.pem','-outform','DER','-out',directory/'server.der')
+@@ -68,7 +80,7 @@
+     header+=array('kHandshakeWrongTrust',(directory/f'root{anchors}.pem').read_bytes())
+     header+=array('kHandshakeLeaf',(directory/'server.der').read_bytes())
+     (directory/'handshake_vectors.inc').write_text(header)
+-    return {'trust_anchor_count':anchors,'trust_bytes':len(bundle),
++    return {'leaf_der_sha256':leaves, 'leaf_spki_pem_sha256':keys, 'trust_anchor_count':anchors,'trust_bytes':len(bundle),
+             'trust_sha256':hashlib.sha256(bundle).hexdigest(),
+             'leaf_sha256':hashlib.sha256((directory/'server.der').read_bytes()).hexdigest()}
+
+@@ -107,7 +119,7 @@
+             raise ValueError('fixture trust hash mismatch')
+     else:
+         metadata=fixtures(directory,args.port,args.anchors)
+-    def make_context(version):
++    def make_context(version, leaf="server"):
+         context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+         context.minimum_version=context.maximum_version=version
+         group = args.group if version == ssl.TLSVersion.TLSv1_3 else 'p256'
+@@ -115,9 +127,15 @@
+         context._msg_callback = trace_handshake
+         context.set_ciphers('ECDHE-ECDSA-AES128-GCM-SHA256')
+         context.num_tickets=2
+-        context.load_cert_chain(directory/'server.pem',directory/'server.key')
++        context.load_cert_chain(directory/(leaf+'.pem'),directory/(leaf+'.key'))
+         return context
+     context=make_context(ssl.TLSVersion.TLSv1_3)
++    other=make_context(ssl.TLSVersion.TLSv1_3,'second')
++    def select(sock, server_name, _):
++        sock.bench_hostname = server_name
++        if server_name == 'other.localhost':
++            sock.context = other
++    context.sni_callback = select
+     legacy_context=make_context(ssl.TLSVersion.TLSv1_2)
+     lock=threading.Lock()
+     class Handler(socketserver.BaseRequestHandler):
+@@ -131,7 +149,7 @@
+                     self.request.recv(1,socket.MSG_PEEK)
+                     time.sleep(0.15)
+                 with self.server.context.wrap_socket(self.request,server_side=True) as connection:
+-                    row.update(version=connection.version(),resumed=connection.session_reused,
++                    row.update(sni=connection.bench_hostname,version=connection.version(),resumed=connection.session_reused,
+                                cipher=connection.cipher()[0],
+                                group=getattr(connection, 'bench_group', None),
+                                client_hellos=getattr(connection, 'bench_client_hellos', 0))
+--- a/handshake_results.py
++++ b/handshake_results.py
+@@ -18,8 +18,8 @@
+        for kind in ('full_cold','full_warm','resumed')}
+ REGRESSIONS={'owned_exact_trust','hostname_mode_and_bad_ca','purge',
+              'cancel_opening','cooperative_slot_isolation','tls12_full_and_resumed'}
+-CASES_68K={'cache_full_cold','cache_full_warm'}
+-REGRESSIONS_68K={'hostname_and_bad_ca','tls12_full'}
++CASES_68K={'host_full_cold','switched_host'}
++REGRESSIONS_68K={'hostname_and_bad_ca'}
+ FIELDS={'sample','load_ticks','handshake_ticks','post_ticks','context_reused',
+         'session_reused','ticket_ready','frequency'}
+
+@@ -64,7 +64,7 @@
+         if any(values[key] not in (0,1) for key in ('context_reused','session_reused','ticket_ready')):
+             raise ValueError('invalid handshake flags')
+         grouped[key]=values
+-    if set(grouped)!={(name,sample) for name in cases for sample in range(5)}:
++    if set(grouped)!={(name,sample) for name in cases for sample in range(3 if dragonball else 5)}:
+         raise ValueError('missing handshake samples')
+     regressions=set()
+     for line in text.splitlines():

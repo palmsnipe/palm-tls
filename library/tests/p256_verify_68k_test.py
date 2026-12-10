@@ -4,6 +4,8 @@ import argparse
 import random
 from pathlib import Path
 
+from unicorn import UC_HOOK_CODE
+
 from crypto_oracle_test import G, N, P, add, multiply
 from p256_fixed_68k_test import INTEGER
 from p256_field_68k_test import encode
@@ -30,41 +32,81 @@ class Verifier(Agreement):
 
 
 def check_table_reuse(verifier):
-    address = verifier.symbols.get('gVerifyTable')
-    radix = 1 << 256
+    if 'gVerifyTables' in verifier.symbols:
+        address, slots = verifier.symbols['gVerifyTables'], 2
+    elif 'gVerifyTable' in verifier.symbols:
+        address, slots = verifier.symbols['gVerifyTable'], 1
+    else:
+        return
 
     def expected_table(peer):
         bases = [peer]
         for _ in range(3):
             bases.append(multiply(1 << 64, bases[-1]))
         points = [multiply(odd, point) for odd in (1, 3, 5, 7) for point in bases]
+        radix = 1 << 256
         return b''.join(encode(coord * radix % P) for point in points for coord in point)
 
-    # Identical X and opposite Y must select different public tables.
+    # A and B share X, while A and C share Y. The other X-coordinate
+    # satisfies x_c^2 + x_a*x_c + x_a^2 = 3 on the same curve.
     a, b = G, (G[0], P - G[1])
-    tables = [expected_table(key) for key in (a, b)]
-    for peer, valid, cached in ((a, True, 0), (a, False, 0), (b, False, 0),
-                                (b, True, 1), (a, True, 0)):
-        left, right = 13, (1 << 192) + 11
-        x = add(multiply(left, G), multiply(right, peer))[0] % N
-        verifier.verify(left, peer, right, x if valid else x % (N - 1) + 1, valid)
-        if address is not None:
-            assert verifier.cpu.mem_read(address, len(tables[cached])) == tables[cached]
-    verifier.verify(1, (a[0], 0), 1, 1, False, POINT_ERROR)
-    if address is not None:
-        assert verifier.cpu.mem_read(address, len(tables[0])) == tables[0]
-        # Check all fifteen normalized entries, including the fifth and
-        # seventh multiples, even when the signature never selects them.
-        rng = random.Random(68193)
-        for _ in range(4):
-            peer = multiply(rng.randrange(1, N), G)
-            r = add(G, peer)[0] % N
-            verifier.verify(1, peer, 1, r, True)
-            want = expected_table(peer)
-            assert verifier.cpu.mem_read(address, len(want)) == want
+    root = pow((12 - 3*a[0]**2) % P, (P + 1) // 4, P)
+    c = ((root - a[0]) * pow(2, -1, P) % P, a[1])
+    assert c[0] != a[0] and (c[1]**2 - c[0]**3 + 3*c[0] - B) % P == 0
+    rng = random.Random(68193)
+    others = [multiply(rng.randrange(1, N), G) for _ in range(4)]
+    # A failed hit on B, a failed miss on C, and malformed points must
+    # leave A most recent. Publishing C then evicts B.
+    cases = [(a, True), (b, True), (a, True), (b, True), (a, True),
+             (b, False), (c, False), ((a[0], 0), False), ((0, 0), False),
+             (c, True), (a, True), (b, True), (a, True), (b, True)]
+    cases.extend((peer, True) for peer in others)
+    tables = {peer: expected_table(peer) for peer in (a, b, c, *others)}
+    size = len(tables[a])
+    assert verifier.cpu.mem_read(address, slots * size) == bytes(slots * size)
+    recent = verifier.symbols.get('gRecentVerifyTable')
+    cached = []  # Most recent successful signer first.
+    builds = 0
+
+    def count_build(cpu, pc, width, data):
+        nonlocal builds
+        builds += 1
+
+    build = verifier.symbols['BuildVerifyTable']
+    hook = verifier.cpu.hook_add(UC_HOOK_CODE, count_build, begin=build, end=build)
+    try:
+        for i, (peer, valid) in enumerate(cases):
+            before = builds
+            if peer in tables:
+                left, right = 13 + i, (1 << 192) + 11 + 2 * i
+                r = add(multiply(left, G), multiply(right, peer))[0] % N
+                verifier.verify(left, peer, right, r if valid else r % (N - 1) + 1, valid)
+                assert builds - before == int(peer not in cached), (i, 'unexpected table build')
+            else:
+                err = INFINITY_ERROR if peer == (0, 0) else POINT_ERROR
+                verifier.verify(1, peer, 1, 1, False, err)
+                assert builds == before, 'attempted to build a table for an invalid point'
+            if valid:
+                if peer in cached:
+                    cached.remove(peer)
+                cached.insert(0, peer)
+                del cached[slots:]
+
+            actual = [bytes(verifier.cpu.mem_read(address + slot * size, size)) for slot in range(slots)]
+            want = [tables[key] for key in cached] + [bytes(size)] * (slots - len(cached))
+            assert sorted(actual) == sorted(want), (i, 'unexpected table contents')
+            if recent is not None:
+                index = int.from_bytes(verifier.cpu.mem_read(recent, 2), 'big')
+                assert index < slots and actual[index] == tables[cached[0]], (i, 'unexpected eviction order')
+    finally:
+        verifier.cpu.hook_del(hook)
+        verifier.cpu.ctl_flush_tb()
+    print(f'{slots}-entry verification cache: {len(cases)} checks, {builds} observed table builds')
+
 
 
 def test_vectors(verifier):
+    check_table_reuse(verifier)
     rng = random.Random(68067)
     minus_g = (G[0], P - G[1])
     vectors = [(1, G, 1),                     # Equal operands.
@@ -120,7 +162,6 @@ def test_vectors(verifier):
         raise AssertionError('no valid r+n test point')
     verifier.verify(1, (1, 1), 1, 1, False, POINT_ERROR)
     verifier.verify(1, (0, 0), 1, 1, False, INFINITY_ERROR)
-    check_table_reuse(verifier)
     print(f'{len(vectors)} linked double-scalar vectors and projective comparison edge cases passed')
 
 

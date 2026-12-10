@@ -1048,10 +1048,12 @@ typedef struct {
     Affine256 points[VERIFY_POINTS];
 } VerifyTable;
 
-/* One public table per loaded synchronous 68K engine. Its first affine
- * entry identifies the exact validated key. The initial all-zero entry is
- * not a curve point. Publish a replacement only after a valid signature. */
-static VerifyTable gVerifyTable;
+/* TLS verifies signatures from both the issuer and the server. Keep their
+ * public multiples across full handshakes while the engine is loaded. The
+ * first affine point identifies each key; a zero-initialized slot cannot
+ * match a validated curve point. */
+static VerifyTable gVerifyTables[2];
+static u16 gRecentVerifyTable;
 
 /* Generate 3P, 5P and 7P with one doubling and three equal-Z sums.
  * After each sum retain 2P at the new Z for the next iteration. None
@@ -1231,9 +1233,9 @@ static __attribute__((noinline)) int VerifyWithTable(const mp_int *u1,
     return err;
 }
 
-/* Reserve the pending table only on a miss. An invalid signature must
- * leave the last authenticated peer's table intact. */
-static __attribute__((noinline)) int VerifyNewPeer(const mp_int *u1,
+/* Build a miss in scratch. Only successful verification may evict the
+ * least recently used signer or promote a table. */
+static __attribute__((noinline)) int VerifyNewPeer(u16 slot, const mp_int *u1,
     const Affine256 *base, const mp_int *u2, mp_int *r, mp_int *order,
     mp_int *scratch, int *verified)
 {
@@ -1244,8 +1246,10 @@ static __attribute__((noinline)) int VerifyNewPeer(const mp_int *u1,
     if (err != MP_OKAY)
         return err;
     err = VerifyWithTable(u1, &pending, u2, r, order, scratch, verified);
-    if (err == MP_OKAY && *verified)
-        gVerifyTable = pending;
+    if (err == MP_OKAY && *verified) {
+        gVerifyTables[slot] = pending;
+        gRecentVerifyTable = slot;
+    }
     return err;
 }
 
@@ -1263,8 +1267,15 @@ int PalmTlsP256Verify(const mp_int *u1, const ecc_point *peer, const mp_int *u2,
     if (err != MP_OKAY)
         return err;
     PalmTlsSignatureProfileEnter(palmTlsSignaturePeerTable);
-    if (memcmp(&base, &gVerifyTable.points[0], sizeof(base)) != 0)
-        return VerifyNewPeer(u1, &base, u2, r, order, scratch, verified);
+    u16 slot = gRecentVerifyTable;
+    if (memcmp(&base, &gVerifyTables[slot].points[0], sizeof(base)) != 0) {
+        slot ^= 1U;
+        if (memcmp(&base, &gVerifyTables[slot].points[0], sizeof(base)) != 0)
+            return VerifyNewPeer(slot, u1, &base, u2, r, order, scratch, verified);
+    }
     PalmTlsSignatureProfileLeave();
-    return VerifyWithTable(u1, &gVerifyTable, u2, r, order, scratch, verified);
+    err = VerifyWithTable(u1, &gVerifyTables[slot], u2, r, order, scratch, verified);
+    if (err == MP_OKAY && *verified)
+        gRecentVerifyTable = slot;
+    return err;
 }

@@ -1,0 +1,29 @@
+build,connection,sni,version,resumed,cipher,group,client_hellos,request,error
+baseline,1,localhost,TLSv1.3,False,TLS_AES_128_GCM_SHA256,x25519,1,"probe
+",
+baseline,2,other.localhost,TLSv1.3,False,TLS_AES_128_GCM_SHA256,x25519,1,"probe
+",
+baseline,3,localhost,TLSv1.3,False,TLS_AES_128_GCM_SHA256,x25519,1,"probe
+",
+baseline,4,other.localhost,TLSv1.3,False,TLS_AES_128_GCM_SHA256,x25519,1,"probe
+",
+baseline,5,localhost,TLSv1.3,False,TLS_AES_128_GCM_SHA256,x25519,1,"probe
+",
+baseline,6,other.localhost,TLSv1.3,False,TLS_AES_128_GCM_SHA256,x25519,1,"probe
+",
+baseline,7,,,,,,,,[SSL: SSLV3_ALERT_BAD_CERTIFICATE] ssl/tls alert bad certificate (_ssl.c:1011)
+baseline,8,,,,,,,,[SSL: TLSV1_ALERT_UNKNOWN_CA] tlsv1 alert unknown ca (_ssl.c:1011)
+candidate,1,localhost,TLSv1.3,False,TLS_AES_128_GCM_SHA256,x25519,1,"probe
+",
+candidate,2,other.localhost,TLSv1.3,False,TLS_AES_128_GCM_SHA256,x25519,1,"probe
+",
+candidate,3,localhost,TLSv1.3,False,TLS_AES_128_GCM_SHA256,x25519,1,"probe
+",
+candidate,4,other.localhost,TLSv1.3,False,TLS_AES_128_GCM_SHA256,x25519,1,"probe
+",
+candidate,5,localhost,TLSv1.3,False,TLS_AES_128_GCM_SHA256,x25519,1,"probe
+",
+candidate,6,other.localhost,TLSv1.3,False,TLS_AES_128_GCM_SHA256,x25519,1,"probe
+",
+candidate,7,,,,,,,,[SSL: SSLV3_ALERT_BAD_CERTIFICATE] ssl/tls alert bad certificate (_ssl.c:1011)
+candidate,8,,,,,,,,[SSL: TLSV1_ALERT_UNKNOWN_CA] tlsv1 alert unknown ca (_ssl.c:1011)

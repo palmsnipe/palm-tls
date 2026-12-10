@@ -1,0 +1,13 @@
+build,host,sample,total_ms,load_ms,handshake_ms,trust_ms,signature_ms,issuer_ms,live_ms,peer_tables_ms
+baseline,localhost,0,6700,210,6490,250,3550,1800,1750,1720
+baseline,other.localhost,0,6520,0,6520,250,3560,1800,1760,1710
+baseline,localhost,1,6690,210,6480,250,3540,1800,1740,1720
+baseline,other.localhost,1,6510,0,6510,250,3540,1790,1750,1710
+baseline,localhost,2,6740,210,6530,250,3580,1810,1770,1720
+baseline,other.localhost,2,6530,0,6530,250,3560,1790,1770,1710
+candidate,localhost,0,6730,210,6520,250,3580,1800,1780,1720
+candidate,other.localhost,0,5670,0,5670,240,2710,940,1770,860
+candidate,localhost,1,6740,220,6520,250,3560,1800,1760,1720
+candidate,other.localhost,1,5670,0,5670,250,2720,940,1780,850
+candidate,localhost,2,6720,210,6510,250,3550,1800,1750,1720
+candidate,other.localhost,2,5640,0,5640,250,2670,930,1740,860
