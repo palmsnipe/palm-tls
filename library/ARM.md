@@ -252,9 +252,19 @@ full 512-bit product using the sparse P-256 prime, support in-place results
 and erase the 64-byte product buffer. The separate group-order arithmetic
 is unchanged. [P-256 measurements and reduction details](bench/baselines/2026-12-08-arm-p256)
 
-Generic TFM multiplication packs pairs of 16-bit digits into 32-bit words
-before the schoolbook loop, reducing
-2048-bit multiply time by about 62% while preserving the 16-bit digit ABI.
+Generic TFM multiplication and the wide public-key path pack both inputs
+into 32-bit words once per call. The shorter operand supplies the multiplier
+for each row. Its words occupy the slots where the row carries will be
+written. This keeps the full product separate from the caller's buffers
+until all input digits have been read, including for aliased RSA operations.
+The generic request writes the full padded result and clears its workspace.
+Wide requests write only significant digits.
+
+The ARMv4T loop adds four products at a time using `UMLAL` with explicit
+carry propagation, then handles up to three trailing words. Public
+Montgomery reduction uses the same loop for the supported 384-, 2048-
+and 4096-bit moduli. The dedicated P-256 routines are unchanged.
+[Arithmetic, stack costs and TLS measurements](bench/baselines/2026-12-10-arm-rsa)
 
 TLS Tester exposes cold engine-load and handshake timings from the shared
 library alongside NetLib, DNS, TCP, and HTTP phases. P-256, SHA-256 and AES-GCM

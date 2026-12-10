@@ -1,5 +1,16 @@
 # PalmTLS performance review
 
+## ARM integer multiplication and RSA verification
+
+Compared with `bbddc3c`, a 2048-bit generic multiplication took 76.9%
+less time on the Tungsten E2 and 75.5% less on the Palm TX. In TLS 1.3
+with an RSA-2048 issuer and P-256 server key, median cold opens fell from
+590 to 570 ms and warm opens from 500 to 480 ms on both emulated boards.
+With an RSA-2048 server key, warm opens fell from 850 to 810 ms in a
+smaller sample. Resumption showed no consistent improvement.
+The native image grew by 88 bytes. Stack use now depends on operand size.
+[Arithmetic and TLS timings, stack use and reproduction](bench/baselines/2026-12-10-arm-rsa)
+
 ## ARM SHA-384 and SHA-512 compression
 
 Compared with `a7139e3`, the new ARMv4T loop reduced median time for

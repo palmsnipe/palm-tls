@@ -1,0 +1,89 @@
+{
+  "measurement": "ARM integer multiplication and Montgomery reduction via one PceNativeCall per operation on CloudpilotEmu.",
+  "baseline_commit": "bbddc3c8ac7404218bb54344a727c7a570264e2d",
+  "mips": 100,
+  "timer_hz": 100,
+  "independent_sessions_per_board_and_build": 2,
+  "session_sha256": {
+    "e2": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+    "tx": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374"
+  },
+  "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+  "clang": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+  "local_arm_build_config": "clang --target=armv4t-none-eabi -mcpu=arm7tdmi -march=armv4t -marm -Os",
+  "workload": "Commands 0, 11 and 12 use preloaded operands and a separate output. Multiply cases for command 0 check every digit of (2^bits - 1)^2. The rsa_ cases use command 11 for wide multiplication and command 12 for Montgomery reduction of a full-width product. The 384-bit modulus is the P-384 field prime. Larger moduli are deterministic normalized odd integers. Node BigInt supplies all expected wide results, cross-checked with Python modular inverses. Every call checks its return length. Every batch checks all output digits. The byte count is zero for non-streaming operations.",
+  "vectors_sha256": "38c8e339a73fdeb2c7cd9f1ae1f57a69373c8d0a1891210bbf58552fe55d3d89",
+  "sampling": "Each board and build used two fresh copies of the same saved session. Each run used one warm-up and adaptive calibration to at least 20 guest ticks, then five timed batches. Sessions were serial in E2, TX, TX, E2 order per build. The second candidate TX session failed a timing control and was repeated once after the second E2 session. Each pooled median uses all ten batch times per operation.",
+  "controls": {
+    "reference_us_per_op": {
+      "chacha_encrypt_16384": 2968.75,
+      "gcm_decrypt_16384": 12343.75
+    },
+    "source": "2026-12-08-arm-sha256/offline-metadata.json",
+    "rule": "Each session median for each 16 KiB control must be within 5% of the historical reference."
+  },
+  "benchmark_patch_sha256": "9132b423e2716321924ab34b045a6b443448c8ddc755a32f6e0606f280a44069",
+  "benchmark_code_sha256": "720bc711ed3081364029182ec59e6f472f37079204591ce96020dc06317bec66",
+  "builds": {
+    "baseline": {
+      "prc_sha256": "96b1d7afd10bdeb1af30d90878f25729cc37a91c2cfb1ac199593bd40ab87731",
+      "library_sha256": "183ed399d76333b55c8f331e1ea96aeb541e2b30bc213ff679d905e3d688101e",
+      "arm_image_sha256": "8d2ff366b251a87a979ba21fcd440eceee133f12d15ec9e5b5b28aef8adb4dc2",
+      "arm_image_bytes": 50484,
+      "multiply_c_sha256": "7479a5109811a1248e00e7bdd8a7e2917e0c9663c4aaf29c0a2683ccfcbf0a72",
+      "abi_header_sha256": "e749fd11a8a257a51f0d3345fd7dcc79187798b63f68ee780f7824d497ace96d"
+    },
+    "candidate": {
+      "prc_sha256": "4c012a3ed9982b08ea40fe40748bd8c7e686ddeaf622105c14388e29f3d67c87",
+      "library_sha256": "c0b72c79c895e723a014466b52da8aaacc7465e90230ba7ab9622d185e3f8909",
+      "arm_image_sha256": "f15785987f20e26a65a3feddafeee3b0708765fc408d89c8834b27b2465dcd9e",
+      "arm_image_bytes": 50572,
+      "multiply_c_sha256": "a3a915ae5f7a669078ef01de6c56b4b7a39bb1342668e9099679961b428ab7e1",
+      "abi_header_sha256": "e749fd11a8a257a51f0d3345fd7dcc79187798b63f68ee780f7824d497ace96d"
+    }
+  },
+  "results_csv_sha256": {
+    "baseline": {
+      "e2": {
+        "1": "50d9a323e17ff36d197e102cef2777f12739ee949f4d2aa12580d55922768987",
+        "2": "24b076399b1eea7d674a63857f3bd48586084b6b453e25fb52bceb577d1c05ba"
+      },
+      "tx": {
+        "1": "9c6da50067c5f1b2deca85f6739056526bd36c21ad14520443ced52fcae0082e",
+        "2": "59ac300c56195f8ac28c1f92bfc7e7bc93fcf2e6444e887d6774c561e6df7bbe"
+      }
+    },
+    "candidate": {
+      "e2": {
+        "1": "0c6d03eeb3d513771f4d90a17f23e4a48f9e9712af5ff426a86181d4b9dbdb53",
+        "2": "9ad93c7c2fab4136909223e4e68d9f55be61bc626528fda8664e0e052496c75e"
+      },
+      "tx": {
+        "1": "4b1a1f81a0f7969c3018e00b6ff3e382d762f80e180f16cdedf8c366fa66f831",
+        "2": "0e337cec9da9297915a503931ae87e806c07d9c1265e9b474cbb636a71d508ee"
+      }
+    }
+  },
+  "excluded_session": {
+    "device": "tx",
+    "build": "candidate",
+    "run": 2,
+    "attempt": 1,
+    "reason": "AES-GCM decryption was 6.33% above the historical reference",
+    "results_file": "offline-excluded.csv",
+    "results_csv_sha256": "06d64d7b77e19f174bdfc10c065f9296ac37c1cf3fbb8b58cda66bac87ed2e42",
+    "session_medians_us": {
+      "multiply_256": 21.97265625,
+      "multiply_384": 28.076171875,
+      "multiply_2048": 244.140625,
+      "rsa_multiply_384": 29.296875,
+      "rsa_multiply_4096": 898.4375,
+      "rsa_reduce_384": 31.73828125,
+      "rsa_reduce_2048": 263.671875,
+      "rsa_reduce_4096": 898.4375,
+      "gcm_decrypt_16384": 13125.0,
+      "chacha_encrypt_16384": 2968.75
+    },
+    "replacement": "Attempt 2 passed both timing controls. Its five batches per case are included in offline-samples.csv."
+  }
+}

@@ -1141,16 +1141,50 @@ def ed25519_field(backend, rng):
     return len(pairs) * 3 + 1
 
 
+def tfm_digits(value):
+    return b''.join(((value >> i) & 65535).to_bytes(2, 'big')
+                    for i in range(0, value.bit_length(), 16))
+
+
+def generic_multiply(backend, rng):
+    # Exercise the one-word path, every four-word loop tail and the
+    # maximum workspace. Odd counts must not read the following digit.
+    sizes = [(0, 0), (0, 255), (255, 0), (1, 2), (2, 1), (1, 255), (255, 8),
+             (8, 255), (128, 128), (131, 131), (131, 132), (132, 131)]
+    sizes += [(n, n) for n in range(1, 18)]
+    count = 0
+    for a, b in sizes:
+        # Maximal carries, then inputs with explicit leading zero digits.
+        for left, right in (((1 << (16 * a)) - 1, (1 << (16 * b)) - 1),
+                            (rng.getrandbits(16 * a), rng.getrandbits(16 * max(b - 1, 0)))):
+            data = request(0)
+            data[1:3] = bytes((a, b))
+            data[LEFT:] = b'\xa5' * (REQUEST_SIZE - LEFT)
+            data[LEFT:LEFT + 2*a] = tfm_digits(left).ljust(2*a, b'\0')
+            data[RIGHT:RIGHT + 2*b] = tfm_digits(right).ljust(2*b, b'\0')
+            product = tfm_digits(left * right)
+            expected = data.copy()
+            width = 2 * (a + b)
+            expected[OUTPUT:OUTPUT + width] = product.ljust(width, b'\0')
+            for skew in range(4):
+                actual = data.copy()
+                assert backend.invoke(actual, skew) == len(product) // 2
+                assert actual == expected, (a, b, skew)
+                count += 1
+    for a, b in ((132, 132), (255, 9), (255, 255)):
+        data = request(0)
+        data[1:3] = bytes((a, b))
+        before = data.copy()
+        assert backend.invoke(data) == ERROR and data == before
+    return count
+
+
 def public_arithmetic(backend, rng):
     radix = 1 << 4096
     sentinel = b'\xa5' * 1024
 
-    def limbs(value):
-        return b''.join(((value >> i) & 65535).to_bytes(2, 'big')
-                        for i in range(0, value.bit_length(), 16))
-
     def check(command, left, right, expected, skew=0, alias=False):
-        a, b = limbs(left), limbs(right)
+        a, b = tfm_digits(left), tfm_digits(right)
         out = a.ljust(len(sentinel), b'\xa5') if alias else sentinel
         if isinstance(backend, Host):
             symbol = 'PalmTlsArmletRsaMultiply' if command == 11 else 'PalmTlsArmletRsaReduce'
@@ -1179,7 +1213,7 @@ def public_arithmetic(backend, rng):
         if expected is None:
             assert used == ERROR and output == out
         else:
-            encoded = limbs(expected)
+            encoded = tfm_digits(expected)
             assert used == len(encoded) // 2
             assert output == encoded + out[len(encoded):]
 
@@ -1195,7 +1229,17 @@ def public_arithmetic(backend, rng):
     check(12, n * radix, n, None)
     check(12, n, n ^ 1, None)
     check(11, radix, 1, None)
-    count = 51
+    check(11, 1, radix, None)
+    count = 52
+    for digits in (1, 2, 3, 5, 7, 9, 11, 24, 127, 128, 255, 256):
+        a = (1 << (digits * 16)) - 1
+        b = rng.getrandbits(digits * 16)
+        check(11, a, b, a * b, digits % 4, True)
+        check(11, 1, a, a, digits % 4, True)
+        count += 2
+    for digits in (0, 23, 25, 127, 129, 255, 257):
+        check(12, 1, (1 << (digits * 16)) - 1, None)
+        count += 1
     for bits in (384, 2048):
         radix = 1 << bits
         for i in range(12):
@@ -1225,6 +1269,7 @@ def main():
     cached_records = aes_cached(backend, random.Random(0x43414348))
     fields = field_arithmetic(backend)
     ed_fields = ed25519_field(backend, rng)
+    products = generic_multiply(backend, random.Random(264))
     public_cases = public_arithmetic(backend, random.Random(4096))
     sha256_cases = sha256(backend, random.Random(256))
     sha_cases = sha512_family(backend, random.Random(384))
@@ -1243,7 +1288,8 @@ def main():
           f'{multiplies} scalar products, {verifies} double-scalar cases, '
           f'{orders} order preparations, {validations} point validations, '
           f'{signatures} ECDSA valid/tampered cases, {ed_fields} Ed25519 field cases, '
-          f'{public_cases} public-key arithmetic cases, {sha256_cases} SHA-256 vectors, '
+          f'{products} generic products, {public_cases} public-key arithmetic cases, '
+          f'{sha256_cases} SHA-256 vectors, '
           f'{sha_cases} SHA-384/512 vectors, '
           f'{hmac_cases} HMAC-SHA256 and {hmac384_cases} HMAC-SHA384 vectors; '
           'alignment offsets 0..3')

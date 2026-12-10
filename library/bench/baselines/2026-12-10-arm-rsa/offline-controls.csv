@@ -1,0 +1,10 @@
+device,build,run,attempt,gcm_decrypt_16384_us,chacha_encrypt_16384_us,included,reason
+e2,baseline,1,1,12187.5,2968.75,yes,Both controls within 5%
+e2,baseline,2,1,12500.0,2968.75,yes,Both controls within 5%
+tx,baseline,1,1,12500.0,2968.75,yes,Both controls within 5%
+tx,baseline,2,1,12500.0,2968.75,yes,Both controls within 5%
+e2,candidate,1,1,11875.0,2968.75,yes,Both controls within 5%
+e2,candidate,2,1,12187.5,2968.75,yes,Both controls within 5%
+tx,candidate,1,1,12500.0,2968.75,yes,Both controls within 5%
+tx,candidate,2,1,13125.0,2968.75,no,AES-GCM decryption was 6.33% above the historical reference
+tx,candidate,2,2,12500.0,2968.75,yes,Both controls within 5%

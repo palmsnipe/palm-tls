@@ -1,0 +1,45 @@
+--- a/library/bench/handshake-server.py
++++ b/library/bench/handshake-server.py
+@@ -1,6 +1,7 @@
+ #!/usr/bin/env python3
+ """Local TLS 1.3 benchmark fixtures and independently logged server results."""
+ import argparse
++import os
+ import hashlib
+ import json
+ import socket
+@@ -40,10 +41,16 @@
+ subjectKeyIdentifier=hash
+ authorityKeyIdentifier=keyid,issuer
+ ''')
++    if os.environ.get('PALM_BENCH_RSA_LEAF') == '1':
++        config.write_text(config.read_text().replace('digitalSignature,keyAgreement', 'digitalSignature'))
+     def run(*args):
+         subprocess.run(['openssl', *map(str, args)], check=True, capture_output=True)
+     def request(name, subject):
+-        run('ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', directory / f'{name}.key')
++        if name == 'root0' or (name == 'server' and os.environ.get('PALM_BENCH_RSA_LEAF') == '1'):
++            run('genpkey', '-algorithm', 'RSA', '-pkeyopt', 'rsa_keygen_bits:2048',
++                '-pkeyopt', 'rsa_keygen_pubexp:65537', '-out', directory / f'{name}.key')
++        else:
++            run('ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', directory / f'{name}.key')
+         run('req', '-new', '-key', directory / f'{name}.key', '-subj', '/CN=' + subject,
+             '-out', directory / f'{name}.csr')
+     def sign(name, ca, extension, selfsign=False):
+@@ -79,6 +86,8 @@
+ def trace_handshake(connection, direction, _version, content_type, message_type, data):
+     if int(content_type) != 22:
+         return
++    if direction == 'write' and int(message_type) == 15 and len(data) >= 6:
++        connection.bench_signature_scheme = data[4:6].hex()
+     if direction == 'read' and int(message_type) == 1:
+         connection.bench_client_hellos = getattr(connection, 'bench_client_hellos', 0) + 1
+     if direction != 'write' or not data or data[0] != 2 or len(data) < 39:
+@@ -132,6 +141,7 @@
+                     time.sleep(0.15)
+                 with self.server.context.wrap_socket(self.request,server_side=True) as connection:
+                     row.update(version=connection.version(),resumed=connection.session_reused,
++                               signature_scheme=getattr(connection, 'bench_signature_scheme', None),
+                                cipher=connection.cipher()[0],
+                                group=getattr(connection, 'bench_group', None),
+                                client_hellos=getattr(connection, 'bench_client_hellos', 0))

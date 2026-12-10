@@ -106,11 +106,11 @@ static __inline__ void WriteBigEndian32(volatile u8 *bytesP, u32 value)
 }
 
 /* Use 32-bit limbs for ARM's long multiply while keeping packed 16-bit
- * digits in the 68K interface. These paths operate on public RSA values. */
+ * digits in the 68K interface. RSA operations use public values. */
 enum { rsaWords = PALM_TLS_ARMLET_RSA_MAX_DIGITS / 2 };
 
-static void ReadRsaLimbs(u32 *words, const volatile u8 *source,
-                        u32 used, u32 capacity)
+static void ReadDigitWords(u32 *words, const volatile u8 *source,
+                           u32 used, u32 capacity)
 {
     u32 i;
     for (i = 0; i < used / 2; i++)
@@ -121,6 +121,65 @@ static void ReadRsaLimbs(u32 *words, const volatile u8 *source,
     }
     for (; i < capacity; i++) words[i] = 0;
 }
+
+/* Add multiplier * source to a row of native 32-bit words. Each step
+ * fits exactly in 64 bits: (B-1)^2 + 2*(B-1) = B^2-1 for B = 2^32. */
+#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
+#define ADD_PRODUCT_WORD(dst, src) \
+    "adds " #dst ", " #dst ", r12\n\t" \
+    "adc r12, lr, #0\n\t" \
+    "umlal " #dst ", r12, " #src ", r3\n\t"
+
+__attribute__((naked, noinline))
+static u32 AddProduct(u32 *row, const u32 *source, u32 count, u32 multiplier)
+{
+    /* r12 holds the incoming carry. Start UMLAL with the sum of that
+     * carry and the existing word, including its overflow bit. */
+    __asm__ volatile(
+        "push {r4-r11, lr}\n\t"
+        "mov lr, #0\n\t"
+        "mov r12, #0\n\t"
+        "subs r2, r2, #4\n\t"
+        "blo 2f\n\t"
+        "1:\n\t"
+        "ldmia r0, {r4-r7}\n\t"
+        "ldmia r1!, {r8-r11}\n\t"
+        ADD_PRODUCT_WORD(r4, r8)
+        ADD_PRODUCT_WORD(r5, r9)
+        ADD_PRODUCT_WORD(r6, r10)
+        ADD_PRODUCT_WORD(r7, r11)
+        "stmia r0!, {r4-r7}\n\t"
+        "subs r2, r2, #4\n\t"
+        "bhs 1b\n\t"
+        "2:\n\t"
+        "adds r2, r2, #4\n\t"
+        "beq 4f\n\t"
+        "3:\n\t"
+        "ldr r4, [r0]\n\t"
+        "ldr r8, [r1], #4\n\t"
+        ADD_PRODUCT_WORD(r4, r8)
+        "str r4, [r0], #4\n\t"
+        "subs r2, r2, #1\n\t"
+        "bne 3b\n\t"
+        "4:\n\t"
+        "mov r0, r12\n\t"
+        "pop {r4-r11, lr}\n\t"
+        "bx lr\n\t"
+    );
+}
+#undef ADD_PRODUCT_WORD
+#else
+static u32 AddProduct(u32 *row, const u32 *source, u32 count, u32 multiplier)
+{
+    u32 carry = 0;
+    for (u32 j = 0; j < count; j++) {
+        u64 value = (u64)multiplier * source[j] + row[j] + carry;
+        row[j] = (u32)value;
+        carry = (u32)(value >> 32);
+    }
+    return carry;
+}
+#endif
 
 static u32 WriteRsaLimbs(volatile u8 *destination, const u32 *words, u32 used)
 {
@@ -139,6 +198,63 @@ static u32 WriteRsaLimbs(volatile u8 *destination, const u32 *words, u32 used)
     return used * 2 - 1;
 }
 
+static void ClearSecret(volatile void *pointerP, u32 length);
+
+/* Pack both inputs once. Each multiplier word occupies the future carry
+ * slot just beyond its row, so that slot can be reused as soon as the
+ * word is consumed. Using the shorter multiplier minimizes row calls. */
+static u32 MultiplyDigits32(const volatile u8 *left, u32 leftUsed,
+                            const volatile u8 *right, u32 rightUsed,
+                            volatile u8 *output, u32 fullWidth)
+{
+    u32 used = leftUsed + rightUsed;
+    if (!leftUsed || !rightUsed) {
+        if (fullWidth) ClearSecret(output, used * 2U);
+        return 0;
+    }
+    if (leftUsed > rightUsed) {
+        const volatile u8 *tmp = left;
+        u32 tmpUsed = leftUsed;
+        left = right;
+        leftUsed = rightUsed;
+        right = tmp;
+        rightUsed = tmpUsed;
+    }
+    u32 rows = (leftUsed + 1U) / 2U;
+    u32 width = (rightUsed + 1U) / 2U;
+    /* Both counts are checked before entry. Generic requests have at
+     * most 132 product words plus 128 source words. Public RSA requests
+     * have up to 256 plus 128. Neither workspace can be empty here. */
+    u32 work[rows + 2U * width];
+    if (width == 1U) {
+        u32 a = ReadDigit(left, 0), b = ReadDigit(right, 0);
+        if (leftUsed == 2U) a |= ReadDigit(left, 1) << 16;
+        if (rightUsed == 2U) b |= ReadDigit(right, 1) << 16;
+        u64 product = (u64)a * b;
+        work[0] = (u32)product;
+        work[1] = (u32)(product >> 32);
+    } else {
+        u32 *source = work + rows + width;
+        ReadDigitWords(work + width, left, leftUsed, rows);
+        ReadDigitWords(source, right, rightUsed, width);
+        for (u32 i = 0; i < width; i++) work[i] = 0;
+        for (u32 i = 0; i < rows; i++)
+            work[i + width] = AddProduct(work + i, source, width, work[i + width]);
+    }
+
+    /* The pointer-based public operations write only significant digits.
+     * The inline request requires zero padding to the full product length. */
+    if (!fullWidth) return WriteRsaLimbs(output, work, rows + width);
+    for (u32 i = 0; i < used / 2U; i++) {
+        WriteDigit(output, i * 2U, work[i]);
+        WriteDigit(output, i * 2U + 1U, work[i] >> 16);
+    }
+    if (used & 1U) WriteDigit(output, used - 1U, work[used / 2U]);
+    ClearSecret(work, sizeof(work));
+    while (used && ReadDigit(output, used - 1U) == 0) used--;
+    return used;
+}
+
 #ifdef PALM_ARMLET_HOST_TEST
 #define RSA_SCOPE
 #else
@@ -148,37 +264,23 @@ static u32 WriteRsaLimbs(volatile u8 *destination, const u32 *words, u32 used)
 RSA_SCOPE u32 PalmTlsArmletRsaMultiply(const volatile u8 *left, u32 leftUsed,
     const volatile u8 *right, u32 rightUsed, volatile u8 *output)
 {
-    u32 a[rsaWords], b[rsaWords], c[2 * rsaWords];
     if (!left || !right || !output ||
         leftUsed > 2 * rsaWords || rightUsed > 2 * rsaWords)
         return PALM_TLS_ARMLET_ERROR;
-    u32 na = (leftUsed + 1) / 2;
-    u32 nb = (rightUsed + 1) / 2;
-    ReadRsaLimbs(a, left, leftUsed, na);
-    ReadRsaLimbs(b, right, rightUsed, nb);
-    for (u32 i = 0; i < na + nb; i++) c[i] = 0;
-    for (u32 i = 0; i < na; i++) {
-        u32 carry = 0;
-        for (u32 j = 0; j < nb; j++) {
-            u64 product = (u64)a[i] * b[j] + c[i + j] + carry;
-            c[i + j] = (u32)product;
-            carry = (u32)(product >> 32);
-        }
-        c[i + nb] = carry;
-    }
-    return WriteRsaLimbs(output, c, na + nb);
+    return MultiplyDigits32(left, leftUsed, right, rightUsed, output, 0U);
 }
 
 RSA_SCOPE u32 PalmTlsArmletRsaReduce(const volatile u8 *value, u32 valueUsed,
     const volatile u8 *modulus, u32 modulusUsed, volatile u8 *output)
 {
-    u32 m[rsaWords], c[2 * rsaWords + 1];
-    u32 words = modulusUsed / 2;
     if (!value || !modulus || !output || valueUsed > 2 * modulusUsed ||
         (modulusUsed != 24 && modulusUsed != 128 && modulusUsed != 256))
         return PALM_TLS_ARMLET_ERROR;
-    ReadRsaLimbs(m, modulus, modulusUsed, words);
-    ReadRsaLimbs(c, value, valueUsed, 2 * words + 1);
+    /* Reserve only the validated modulus width, including one carry word. */
+    u32 words = modulusUsed / 2;
+    u32 m[words], c[2 * words + 1];
+    ReadDigitWords(m, modulus, modulusUsed, words);
+    ReadDigitWords(c, value, valueUsed, 2 * words + 1);
     if ((m[0] & 1U) == 0 || m[words - 1] < 0x80000000U)
         return PALM_TLS_ARMLET_ERROR;
 
@@ -195,14 +297,8 @@ RSA_SCOPE u32 PalmTlsArmletRsaReduce(const volatile u8 *value, u32 valueUsed,
     inverse = 0U - inverse;
     for (i = 0; i < words; i++) {
         u32 multiple = c[i] * inverse;
-        u32 carry = 0;
-        u32 j;
-        for (j = 0; j < words; j++) {
-            u64 product = (u64)multiple * m[j] + c[i + j] + carry;
-            c[i + j] = (u32)product;
-            carry = (u32)(product >> 32);
-        }
-        for (j += i; carry && j <= 2 * words; j++) {
+        u32 carry = AddProduct(c + i, m, words, multiple);
+        for (u32 j = i + words; carry && j <= 2 * words; j++) {
             u64 sum = (u64)c[j] + carry;
             c[j] = (u32)sum;
             carry = (u32)(sum >> 32);
@@ -229,8 +325,6 @@ static __inline__ u32 RotateRight(u32 value, u32 count)
 {
     return (value >> count) | (value << (32U - count));
 }
-
-static void ClearSecret(volatile void *pointerP, u32 length);
 
 #if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
 /* The assembler resolves all offsets in the 16-word circular schedule.
@@ -3779,51 +3873,6 @@ static u32 P256Verify(const volatile u8 *scalarsP, const volatile u8 *pointsP,
     return PALM_TLS_ARMLET_SUCCESS;
 }
 
-/* Generic TFM multiplication arrives as packed 16-bit digits. Multiply two
- * digits at a time in 32-bit words, then split the product back into the
- * caller's 16-bit digit order. This quarters the inner-loop count and avoids
- * per-digit byte reads and writes. The result is identical to the former
- * base-2^16 schoolbook loop, including odd lengths and leading zeros. */
-static u32 ReadDigitPair(const volatile u8 *digitsP, u32 wordIndex, u32 used)
-{
-    u32 low = ReadDigit(digitsP, wordIndex * 2U);
-    u32 high = wordIndex * 2U + 1U < used ?
-        ReadDigit(digitsP, wordIndex * 2U + 1U) : 0U;
-    return low | (high << 16);
-}
-
-static u32 MultiplyDigits32(const volatile u8 *leftP, u32 leftUsed,
-                            const volatile u8 *rightP, u32 rightUsed,
-                            volatile u8 *outputP)
-{
-    u32 product[(PALM_TLS_ARMLET_MAX_DIGITS + 1U) / 2U];
-    u32 leftWords = (leftUsed + 1U) / 2U;
-    u32 rightWords = (rightUsed + 1U) / 2U;
-    u32 wordCount = leftWords + rightWords;
-    u32 outputUsed = leftUsed + rightUsed;
-    u32 index, inner;
-    for (index = 0; index < wordCount; index++) product[index] = 0;
-    for (index = 0; index < leftWords; index++) {
-        u32 left = ReadDigitPair(leftP, index, leftUsed);
-        u32 carry = 0;
-        for (inner = 0; inner < rightWords; inner++) {
-            u32 right = ReadDigitPair(rightP, inner, rightUsed);
-            u64 value = (u64)left * right + product[index + inner] + carry;
-            product[index + inner] = (u32)value;
-            carry = (u32)(value >> 32);
-        }
-        product[index + rightWords] = carry;
-    }
-    for (index = 0; index < outputUsed; index++) {
-        u32 digit = (product[index >> 1] >> ((index & 1U) * 16U)) & 0xffffU;
-        WriteDigit(outputP, index, digit);
-    }
-    ClearSecret(product, wordCount * sizeof(product[0]));
-    while (outputUsed != 0 && ReadDigit(outputP, outputUsed - 1) == 0)
-        outputUsed--;
-    return outputUsed;
-}
-
 /* Public-key validation must reject noncanonical coordinates BEFORE converting
  * into Montgomery form: reducing x or y would accept forbidden encodings. */
 static u32 P256Validate(const volatile u8 *pointP, u32 reserved1, u32 reserved2)
@@ -3997,5 +4046,5 @@ u32 PalmTlsArmletEntry(const void *emulStateP, void *userDataP,
     rightUsed = requestP[2];
     if (leftUsed + rightUsed >= PALM_TLS_ARMLET_MAX_DIGITS)
         return PALM_TLS_ARMLET_ERROR;
-    return MultiplyDigits32(leftP, leftUsed, rightP, rightUsed, outputP);
+    return MultiplyDigits32(leftP, leftUsed, rightP, rightUsed, outputP, 1U);
 }
