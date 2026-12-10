@@ -39,29 +39,39 @@ static inline __attribute__((always_inline)) u16 WordMask(u16 bit)
     return mask;
 }
 
+#ifdef __m68k__
+/* Limbs are least-significant first, but each 68000 longword loads the
+ * lower limb into its high half. SWAP puts each pair in arithmetic order.
+ * MOVEM and SWAP preserve X across both four-register groups. */
+#define ADJUST_FIELD_WORDS(op) \
+    ".set .Lpair%=,0\n\t" \
+    ".irp offset,0,16\n\t" \
+    "movem.l \\offset(%[out]),%%d0-%%d3\n\t" \
+    ".irp reg,d0,d1,d2,d3\n\t" \
+    "swap %%\\reg\n\t" \
+    ".if .Lpair%= == 0\n\t" \
+    op ".l %[adjust],%%\\reg\n\t" \
+    ".else\n\t" \
+    op "x.l %[zero],%%\\reg\n\t" \
+    ".endif\n\t" \
+    "swap %%\\reg\n\t" \
+    ".set .Lpair%=,.Lpair%=+1\n\t" \
+    ".endr\n\t" \
+    "movem.l %%d0-%%d3,\\offset(%[out])\n\t" \
+    ".endr\n\t" \
+    "subx.w %[final],%[final]"
+#endif
+
 /* Internal elements occupy 256 bits, with 2^256 = 38 (mod p). */
 static u16 AddWord(Field *out, u32 carry)
 {
 #ifdef __m68k__
-    u16 *next = out->limb;
-    u16 word;
-    /* The a24 reduction can supply more than 16 bits. Add both halves
-     * before propagating X through the remaining fourteen limbs. */
-    __asm__ volatile(
-        "add.w %[carry],(%[next])+\n\t"
-        "swap %[carry]\n\t"
-        "move.w (%[next]),%[word]\n\t"
-        "addx.w %[carry],%[word]\n\t"
-        "move.w %[word],(%[next])+\n\t"
-        ".rept 14\n\t"
-        "move.w (%[next]),%[word]\n\t"
-        "addx.w %[zero],%[word]\n\t"
-        "move.w %[word],(%[next])+\n\t"
-        ".endr\n\t"
-        "subx.w %[word],%[word]"
-        : [next] "+&a"(next), [carry] "+&d"(carry), [word] "=&d"(word)
-        : [zero] "d"((u16)0) : "cc", "memory");
-    return word & 1U;
+    u16 final;
+    __asm__ volatile(ADJUST_FIELD_WORDS("add")
+        : [final] "=&d"(final)
+        : [out] "a"(out->limb), [adjust] "d"(carry), [zero] "d"((u32)0)
+        : "d0", "d1", "d2", "d3", "cc", "memory");
+    return final & 1U;
 #else
     for (unsigned i = 0; i < LIMBS; i++) {
         carry += out->limb[i];
@@ -75,19 +85,12 @@ static u16 AddWord(Field *out, u32 carry)
 static u16 SubtractWord(Field *out, u16 borrow)
 {
 #ifdef __m68k__
-    u16 *next = out->limb;
-    u16 word;
-    __asm__ volatile(
-        "sub.w %[borrow],(%[next])+\n\t"
-        ".rept 15\n\t"
-        "move.w (%[next]),%[word]\n\t"
-        "subx.w %[zero],%[word]\n\t"
-        "move.w %[word],(%[next])+\n\t"
-        ".endr\n\t"
-        "subx.w %[word],%[word]"
-        : [next] "+&a"(next), [word] "=&d"(word)
-        : [borrow] "d"(borrow), [zero] "d"((u16)0) : "cc", "memory");
-    return word & 1U;
+    u16 final;
+    __asm__ volatile(ADJUST_FIELD_WORDS("sub")
+        : [final] "=&d"(final)
+        : [out] "a"(out->limb), [adjust] "d"((u32)borrow), [zero] "d"((u32)0)
+        : "d0", "d1", "d2", "d3", "cc", "memory");
+    return final & 1U;
 #else
     for (unsigned i = 0; i < LIMBS; i++) {
         u32 word = (u32)out->limb[i] - borrow;
@@ -97,6 +100,8 @@ static u16 SubtractWord(Field *out, u16 borrow)
     return borrow;
 #endif
 }
+
+#undef ADJUST_FIELD_WORDS
 
 static void FoldCarry(Field *out, u16 carry)
 {
@@ -175,69 +180,158 @@ static void ReduceProduct(Field *out, const u16 product[2 * LIMBS])
 }
 
 #ifdef __m68k__
-/* Split the 128-bit left operand into 64-bit halves L and H. Accumulate
- * L*R and H*(~R)+H in parallel, with R and ~R each 128 bits wide.
- * Each pair of MULUs has complementary source words. Since
- * H*R = (H << 128) - (H*(~R)+H), assembling the two column products
- * takes one fixed subtraction. */
-static void MultiplyHalf(u16 *out, const u16 *left, const u16 *right)
+/* Split the 64-bit left operand into 32-bit halves L and H. Accumulate
+ * L*R and H*(~R)+H in parallel. Each pair of MULUs reads complementary
+ * source words, giving a constant combined source population count.
+ * H*R = (H << 64) - (H*(~R)+H), so one subtraction combines both rows.
+ * A column has at most two terms. The largest first product is 0xfffe0001.
+ * Carry plus the optional H limb is at most 0x1fffe, so only the second
+ * product can overflow 32 bits. Its carry is still in X when we store. */
+static inline __attribute__((always_inline)) void MultiplyPrivate64(
+    u16 *out, const u16 *left, const u16 *right)
 {
-    u16 correction[12];
-    u16 *dest = out + LIMBS, *next = correction + 12;
+    u16 correction[6];
+    u16 *dest = out + 8, *next = correction + 6;
     u32 lower = 0, upper = 0, term, paired;
-    u16 lowerHigh, upperHigh, source;
+    u16 source;
 
     __asm__ volatile(
+        /* Emit the low word on the final row, with any 33rd bit in X. */
+        ".macro accumulate%= product, sum, next\n\t"
+        "add.l \\product,\\sum\n\t"
+        ".if (.Li%= == 1) + (.Lcol%= == 0)\n\t"
+        "move.w \\sum,-(\\next)\n\t"
+        "move.w %[zero],\\sum\n\t"
+        ".if .Lcol%= > 0 && .Lcol%= < 4\n\t"
+        "addx.w %[zero],\\sum\n\t"
+        ".endif\n\t"
+        "swap \\sum\n\t"
+        ".endif\n\t"
+        ".endm\n\t"
         ".set .Lcol%=,0\n\t"
-        ".rept 11\n\t"
-        "moveq #0,%[lowerHigh]\n\t"
-        "moveq #0,%[upperHigh]\n\t"
-        ".if .Lcol%= < 4\n\t"
+        ".rept 5\n\t"
+        ".if .Lcol%= < 2\n\t"
         "moveq #0,%[term]\n\t"
-        "move.w (8+2*.Lcol%=)(%[left]),%[term]\n\t"
+        "move.w (4+2*.Lcol%=)(%[left]),%[term]\n\t"
         "add.l %[term],%[upper]\n\t"
         ".endif\n\t"
         ".set .Li%=,0\n\t"
-        ".rept 4\n\t"
-        ".if .Li%= <= .Lcol%= && .Lcol%= - .Li%= < 8\n\t"
+        ".rept 2\n\t"
+        ".if .Li%= <= .Lcol%= && .Lcol%= - .Li%= < 4\n\t"
         "move.w (2*(.Lcol%= - .Li%=))(%[right]),%[source]\n\t"
         "move.w (2*.Li%=)(%[left]),%[term]\n\t"
         "mulu.w %[source],%[term]\n\t"
         "not.w %[source]\n\t"
-        "move.w (8+2*.Li%=)(%[left]),%[paired]\n\t"
+        "move.w (4+2*.Li%=)(%[left]),%[paired]\n\t"
         "mulu.w %[source],%[paired]\n\t"
-        "add.l %[term],%[lower]\n\t"
-        "addx.w %[zero],%[lowerHigh]\n\t"
-        "add.l %[paired],%[upper]\n\t"
-        "addx.w %[zero],%[upperHigh]\n\t"
+        "accumulate%= %[term],%[lower],%[dest]\n\t"
+        "accumulate%= %[paired],%[upper],%[next]\n\t"
         ".endif\n\t"
         ".set .Li%=,.Li%=+1\n\t"
         ".endr\n\t"
-        "move.w %[lower],-(%[dest])\n\t"
-        "move.w %[lowerHigh],%[lower]\n\t"
-        "swap %[lower]\n\t"
-        "move.w %[upper],-(%[next])\n\t"
-        "move.w %[upperHigh],%[upper]\n\t"
-        "swap %[upper]\n\t"
         ".set .Lcol%=,.Lcol%=+1\n\t"
         ".endr\n\t"
         "move.w %[lower],-(%[dest])\n\t"
         "move.w %[upper],-(%[next])\n\t"
-        "move.w 8(%[left]),-(%[dest])\n\t"
-        "move.w 10(%[left]),-(%[dest])\n\t"
-        "move.w 12(%[left]),-(%[dest])\n\t"
-        "move.w 14(%[left]),-(%[dest])\n\t"
-        "lea 24(%[dest]),%[dest]\n\t"
-        "lea 24(%[next]),%[next]\n\t"
-        "moveq #0,%[lowerHigh]\n\t"
-        "add.w %[lowerHigh],%[lowerHigh]\n\t"
-        ".rept 6\n\t"
+        "move.w 4(%[left]),-(%[dest])\n\t"
+        "move.w 6(%[left]),-(%[dest])\n\t"
+        "lea 12(%[dest]),%[dest]\n\t"
+        "lea 12(%[next]),%[next]\n\t"
+        "sub.w %[term],%[term]\n\t"
+        ".rept 3\n\t"
         "subx.l -(%[next]),-(%[dest])\n\t"
-        ".endr"
+        ".endr\n\t"
+        ".purgem accumulate%="
         : [lower] "+&d"(lower), [upper] "+&d"(upper), [dest] "+&a"(dest),
-          [next] "+&a"(next), [lowerHigh] "=&d"(lowerHigh), [upperHigh] "=&d"(upperHigh),
-          [term] "=&d"(term), [paired] "=&d"(paired), [source] "=&d"(source)
+          [next] "+&a"(next), [term] "=&d"(term), [paired] "=&d"(paired),
+          [source] "=&d"(source)
         : [left] "a"(left), [right] "a"(right), [zero] "d"((u16)0) : "cc", "memory");
+}
+
+/* Take |low - high|. The final borrow supplies both the XOR mask
+ * and the initial X for two's-complement negation. */
+static inline __attribute__((always_inline)) u16 QuarterDifference(
+    u16 *out, const u16 *in)
+{
+    u32 a, b, t, sign;
+    __asm__ volatile(
+        "move.l (%[in]),%[a]\n\t"
+        "move.l 4(%[in]),%[b]\n\t"
+        "swap %[a]\n\t"
+        "swap %[b]\n\t"
+        "move.l 8(%[in]),%[t]\n\t"
+        "swap %[t]\n\t"
+        "sub.l %[t],%[a]\n\t"
+        "move.l 12(%[in]),%[t]\n\t"
+        "swap %[t]\n\t"
+        "subx.l %[t],%[b]\n\t"
+        "subx.l %[sign],%[sign]\n\t"
+        "eor.l %[sign],%[a]\n\t"
+        "addx.l %[zero],%[a]\n\t"
+        "eor.l %[sign],%[b]\n\t"
+        "addx.l %[zero],%[b]\n\t"
+        "swap %[a]\n\t"
+        "swap %[b]\n\t"
+        "move.l %[a],(%[out])\n\t"
+        "move.l %[b],4(%[out])"
+        : [a] "=&d"(a), [b] "=&d"(b), [t] "=&d"(t), [sign] "=&d"(sign)
+        : [out] "a"(out), [in] "a"(in), [zero] "d"((u32)0) : "cc", "memory");
+    return sign & 1U;
+}
+
+/* Add lowProduct + highProduct +/- the difference product at bit 64.
+ * The sign-extended accumulator also works when the difference is zero. */
+static inline __attribute__((always_inline)) void CombineQuarterProducts(
+    u16 *out, const u16 *middle, u16 addDifference)
+{
+    u32 high, tmp;
+    u32 mask = 0UL - (1U ^ addDifference);
+    __asm__ volatile(
+        "movem.l (%[mid]),%%d1-%%d4\n\t"
+        "move.l %[sign],%[high]\n\t"
+        "move.l %[sign],%[tmp]\n\t"
+        "lsr.w #1,%[tmp]\n\t"
+        ".irp reg,d4,d3,d2,d1\n\t"
+        "eor.l %[sign],%%\\reg\n\t"
+        "addx.l %[zero],%%\\reg\n\t"
+        ".endr\n\t"
+        "addx.l %[zero],%[high]\n\t"
+        /* Add the low product, high product, then the destination span. */
+        ".irp offset,16,0,8\n\t"
+        "add.l (\\offset+12)(%[out]),%%d4\n\t"
+        "move.l (\\offset+8)(%[out]),%[tmp]\n\t"
+        "addx.l %[tmp],%%d3\n\t"
+        "move.l (\\offset+4)(%[out]),%[tmp]\n\t"
+        "addx.l %[tmp],%%d2\n\t"
+        "move.l \\offset(%[out]),%[tmp]\n\t"
+        "addx.l %[tmp],%%d1\n\t"
+        "addx.w %[zero],%[high]\n\t"
+        ".endr\n\t"
+        "movem.l %%d1-%%d4,8(%[out])\n\t"
+        "ext.l %[high]\n\t"
+        "add.l %[high],4(%[out])\n\t"
+        "move.l (%[out]),%[tmp]\n\t"
+        "addx.l %[zero],%[tmp]\n\t"
+        "move.l %[tmp],(%[out])"
+        : [high] "=&d"(high), [tmp] "=&d"(tmp)
+        : [out] "a"(out), [mid] "a"(middle),
+          [sign] "d"(mask), [zero] "d"((u32)0)
+        : "d1", "d2", "d3", "d4", "cc", "memory");
+}
+
+/* With B=2^64, multiply each end and the signed differences. The middle
+ * coefficient is lowProduct + highProduct - (lowA-highA)*(lowB-highB).
+ * Its carries continue into the top quarter of the 256-bit result. */
+static void MultiplyHalf(u16 *out, const u16 *left, const u16 *right)
+{
+    u16 middle[8], leftDiff[4], rightDiff[4];
+    u16 leftNegative = QuarterDifference(leftDiff, left);
+    u16 rightNegative = QuarterDifference(rightDiff, right);
+    MultiplyPrivate64(out + 8, left, right);
+    MultiplyPrivate64(out, left + 4, right + 4);
+    MultiplyPrivate64(middle, leftDiff, rightDiff);
+
+    CombineQuarterProducts(out, middle, leftNegative ^ rightNegative);
 }
 
 /* Accumulate even and odd columns together. Complementary MULU sources

@@ -1,5 +1,16 @@
 # PalmTLS performance review
 
+## 68K X25519 field multiplication
+
+Against `04297b8`, median X25519 key generation on the stock-speed m515
+emulator fell from 540 ms to 520 ms and shared-secret computation
+from 1,760 ms to 1,690 ms. Full TLS 1.3 handshakes fell from
+7.000 s to 6.895 s cold and from 3.875 s to 3.780 s warm. Including the P-256
+changes since published v0.1.13, handshake time fell 7.6% cold and 5.4%
+warm. The full 68K library shrank by 10 bytes. Both X25519 operations
+used 40 additional bytes of peak stack on the linked fixtures.
+[Measurements, sample ranges and linked profiles](bench/baselines/2026-12-09-dragonball-x25519-products)
+
 ## 68K P-256 field squaring
 
 On the stock-speed m515 emulator, 4,096 public P-256 field squares took

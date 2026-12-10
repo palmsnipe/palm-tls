@@ -1,0 +1,74 @@
+{
+  "benchmark": "Tkxb native X25519",
+  "device": "m515",
+  "dragonball_overclock": 1,
+  "samples_per_operation_per_build": 5,
+  "baseline_commit": "04297b8146f0420938d5e486690a41538a737f5b",
+  "fixture": "library/bench/generate-key-exchange-vectors.mjs",
+  "results_db": "PalmTLS KX Results",
+  "fixture_cases": "RFC 7748 Alice/Bob and four deterministic Node crypto fixtures; full 32-byte known-answer comparisons",
+  "profiler": "library/bench/baselines/2026-12-09-dragonball-x25519-agreement/profile-agreement.py",
+  "source_audit": "library/tests/x25519_field_68k_test.py",
+  "builds": {
+    "baseline": {
+      "fixture_artifacts_sha256": {
+        "tls_x25519_68k.o": "fa040b8a63af20ac40539bd3183227cd14f7e964a747ce8cdb47569388dc5f35",
+        "palm_comba_68k.o": "cc37d5b628b328cd0726df6eea88181f77e70e78fedd6ce189f3d385110a1ce3",
+        "key_exchange_vectors.inc": "55b7705d098128e34a437bf44d4d54c17ef576caab4365cc4fd66e9dafd8e242",
+        "direct.o": "02bc014445f853fb7f0f18ebdb01913565556ab1ec5c5210d7fcb6ceeff5f704",
+        "key-exchange-code0001.bin": "4d1959dcbb3fe951836f61e9dea75bec51efb98a81d877a837b9389f0d9fceec",
+        "PalmTLSKeyExchangeBench.prc": "c6752403f4cbdb585a4aea1b7ab8f121b2d6d4b81a95fe7096bc5a001e364ce4"
+      },
+      "tls13_elf_sha256": "6906c29cd76519592759d2cf5628f42bce7f322d54d279d4429249f5cba2debf",
+      "library_prc_sha256": "1ed67fd10d28b14455e64d911fd7bd535c271b7ae7ee8e817b41e1a62fa3eada",
+      "m515_session_sha256": "5f208009b2a26a044961a876b7461155916446ada671670d8eac0d996c175bb6",
+      "emulator_sha256": "6894c538666df16dfce41b26704a6eb274fad1d621163a961fb8f17d68a7027e",
+      "field_source_audit": {
+        "fixtures": [
+          "zero",
+          "all ones",
+          "deterministic random"
+        ],
+        "private_multiply_complementary_pairs": 96,
+        "private_square_complementary_pairs": 54,
+        "high_half_reduction_constant": 38,
+        "doubling_row_constant": 56129,
+        "public_peer_source_words_checked": 192
+      },
+      "input_checks": [
+        "noncanonical alias of base point",
+        "low-order peer and zero output"
+      ]
+    },
+    "candidate": {
+      "fixture_artifacts_sha256": {
+        "tls_x25519_68k.o": "870237866bb1d7c3567d8b82c90882cc3456b320f10e9d79a01a902231867194",
+        "palm_comba_68k.o": "cc37d5b628b328cd0726df6eea88181f77e70e78fedd6ce189f3d385110a1ce3",
+        "key_exchange_vectors.inc": "55b7705d098128e34a437bf44d4d54c17ef576caab4365cc4fd66e9dafd8e242",
+        "direct.o": "02bc014445f853fb7f0f18ebdb01913565556ab1ec5c5210d7fcb6ceeff5f704",
+        "key-exchange-code0001.bin": "6f0b3cfc1a00a452f191c96beb314d3972c786d6cfa1ef84f75e009b1c378e53",
+        "PalmTLSKeyExchangeBench.prc": "58ab250c001d6a62803cb1ec933318996aa283f2a1a952d9a0b4b985fdeb881e"
+      },
+      "tls13_elf_sha256": "0fa685d033a93f4127ee059437ab4d7174729c384d039d7337a1a64c1c16ceb5",
+      "library_prc_sha256": "3714f9445a18543bcc26ae2a6f86bb62a9bac11f17241138f8fc4b335d52fe89",
+      "m515_session_sha256": "5f208009b2a26a044961a876b7461155916446ada671670d8eac0d996c175bb6",
+      "emulator_sha256": "6894c538666df16dfce41b26704a6eb274fad1d621163a961fb8f17d68a7027e",
+      "field_source_audit": {
+        "fixtures": [
+          "zero",
+          "all ones",
+          "deterministic random"
+        ],
+        "private_multiply_complementary_pairs": 72,
+        "private_square_complementary_pairs": 54,
+        "high_half_reduction_constant": 38,
+        "doubling_row_constant": 56129,
+        "public_peer_source_words_checked": 192
+      },
+      "input_checks": [
+        "noncanonical alias of base point",
+        "low-order peer and zero output"
+      ]
+    }
+  }
+}

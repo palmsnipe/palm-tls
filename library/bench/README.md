@@ -136,6 +136,7 @@ masking inputs, noncanonical peers and rejection of all-zero shared secrets.
 python3 library/bench/check-x25519-68k.py
 ```
 
+[Private X25519 multiplication, key exchange and full handshakes on the m515](baselines/2026-12-09-dragonball-x25519-products) ·
 [Stock m515 X25519 shared secrets and full handshakes against `78c6ec4`](baselines/2026-12-09-dragonball-x25519-agreement) ·
 [Stock m515 X25519 key generation and full handshakes against `05ea6f3`](baselines/2026-12-09-dragonball-x25519-keygen) ·
 [Stock m515 X25519 agreement and full handshakes against `93f7f9e`](baselines/2026-11-21-dragonball-x25519-stock-agreement) ·

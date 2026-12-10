@@ -1,0 +1,5 @@
+build,operation,samples,median_ms,min_ms,max_ms,mean_ms
+baseline,keygen,5,540,540,540,540.0
+baseline,agreement,5,1760,1760,1760,1760.0
+candidate,keygen,5,520,520,520,520.0
+candidate,agreement,5,1690,1680,1700,1690.0

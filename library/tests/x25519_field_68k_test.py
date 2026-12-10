@@ -85,6 +85,35 @@ def check_doubling(machine, pairs):
     return count
 
 
+def check_half_products(machine):
+    # MultiplyHalf consumes eight low-first limbs and writes the exact
+    # 256-bit product most significant word first, before field reduction.
+    quarter = 1 << 64
+    limit = quarter * quarter
+    edges = (0, 1, quarter - 1, quarter, quarter + 1,
+             (quarter - 1) * quarter, limit - 2, limit - 1)
+    rng = random.Random(68128)
+    pairs = list(itertools.product(edges, repeat=2))
+    pairs.extend((rng.randrange(limit), rng.randrange(limit)) for _ in range(128))
+    left, right, output = 0x101002, 0x102002, 0x103002
+    cpu = machine.cpu
+    traces = set()
+    for a, b in pairs:
+        left_bytes = b'OK' + encode(a)[:16] + b'OK'
+        right_bytes = b'OK' + encode(b)[:16] + b'OK'
+        cpu.mem_write(left - 2, left_bytes)
+        cpu.mem_write(right - 2, right_bytes)
+        cpu.mem_write(output - 2, b'OK' + b'\xa5' * 32 + b'OK')
+        _, trace = machine.invoke('MultiplyHalf', (output, left, right), True)
+        traces.add(trace)
+        assert cpu.mem_read(output - 2, 36) == b'OK' + (a * b).to_bytes(32, 'big') + b'OK', (a, b)
+        assert cpu.mem_read(left - 2, 20) == left_bytes
+        assert cpu.mem_read(right - 2, 20) == right_bytes
+    assert len(traces) == 1, 'half multiply has input-dependent traces'
+    print(f'# {len(pairs)} exact half products with identical traces')
+    return len(pairs)
+
+
 def check_balanced_multipliers(machine):
     # Instruction/address traces alone cannot see operand-dependent MULU timing.
     # Read actual source registers in the private products and constant rows.
@@ -97,22 +126,25 @@ def check_balanced_multipliers(machine):
             assert (opcode & 0x38) == 0, 'expected a data-register source'
             sources.append(cpu.reg_read(data_regs[opcode & 7]) & 0xffff)
 
-    # All 36 terms of each half square contribute to complementary pairs.
-    for operation, expected_count in (('multiply', 3 * 64), ('square', 3 * 36)):
+    # The two private Karatsuba levels leave nine 4x4 products. Squaring
+    # uses three symmetric 8-limb products, with 36 terms apiece.
+    fixtures = ((0, 0), (LIMIT - 1, LIMIT - 1), (rng.randrange(LIMIT), rng.randrange(LIMIT)))
+    for operation, expected_count in (('multiply', 9 * 16), ('square', 3 * 36)):
         sources = []
         machine.cpu.ctl_flush_tb()
         hook = machine.cpu.hook_add(UC_HOOK_CODE, record)
         try:
-            check(machine, operation, rng.randrange(LIMIT),
-                  rng.randrange(LIMIT) if operation == 'multiply' else None)
+            for a, b in fixtures:
+                sources.clear()
+                check(machine, operation, a, b if operation == 'multiply' else None)
+                # The final sixteen products fold the high half modulo 2^256 - 38.
+                assert sources[expected_count:] == [38] * 16, (operation, len(sources))
+                paired = sources[:expected_count]
+                assert all((x ^ y) == 0xffff for x, y in zip(paired[::2], paired[1::2]))
         finally:
             machine.cpu.hook_del(hook)
             machine.cpu.ctl_flush_tb()
-        # The final sixteen products fold the high half modulo 2^256 - 38.
-        assert sources[expected_count:] == [38] * 16, (operation, len(sources))
-        sources = sources[:expected_count]
-        assert all((a ^ b) == 0xffff for a, b in zip(sources[::2], sources[1::2]))
-        print(f'# {operation}: {len(sources) // 2} complementary MULU source pairs')
+        print(f'# {operation}: {expected_count // 2} complementary MULU source pairs on all fixtures')
 
     # Restrict the hook to the fused row, excluding nested field calls.
     a24 = machine.symbols.get('FieldMultiplyAddA24', machine.symbols['DoubleFromSumDifference'])
@@ -216,7 +248,7 @@ def verify(machine):
     limbs = [0xffff << (16 * i) for i in range(16)]
     squares = (*edges, *(a | b for a, b in itertools.combinations_with_replacement(limbs, 2)),
                *(rng.randrange(LIMIT) for _ in range(256)))
-    cases = check_doubling(machine, products)
+    cases = check_half_products(machine) + check_doubling(machine, products)
     for operation in OPERATIONS:
         if operation == 'square':
             fixtures = [(a, None) for a in squares]
@@ -244,6 +276,17 @@ def verify(machine):
             carry, _ = machine.invoke('AddWord', (addr, adjustment), False)
             assert carry == (a + adjustment) >> 256
             assert machine.cpu.mem_read(addr - 2, WORDS.size + 4) == b'OK' + encode(a + adjustment) + b'OK'
+            cases += 1
+    # A zero low word propagates the borrow into each successive longword.
+    # At bit 256 the input wraps to zero and the final borrow must be set.
+    for bit in range(32, 257, 32):
+        a = (1 << bit) % LIMIT
+        for adjustment in (0, 37, 38):
+            machine.cpu.mem_write(addr - 2, b'OK' + encode(a) + b'OK')
+            frame = struct.pack('>IH', addr, adjustment)
+            borrow, _ = machine.invoke('SubtractWord', frame, False)
+            assert borrow == int(a < adjustment)
+            assert machine.cpu.mem_read(addr - 2, WORDS.size + 4) == b'OK' + encode(a - adjustment) + b'OK'
             cases += 1
     return cases
 
