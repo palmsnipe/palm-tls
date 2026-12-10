@@ -1,5 +1,16 @@
 # PalmTLS performance review
 
+## 68K P-256 field multiplication
+
+Median full TLS 1.3 handshake time on the stock-speed m515 emulator fell
+from 7.465 to 7.155 s cold (4.2%) and from 3.995 to 3.910 s warm
+(2.1%) against the published v0.1.13 library. Warm P-256 CertificateVerify
+fell from 1,015 to 940 ms (7.4%). A second Karatsuba split cuts a public
+field product from 192 to 144 word multiplies. The full 68K library grew
+by 938 bytes compared with v0.1.13 built locally with the same toolchain.
+Peak verifier stack grew by 48 bytes.
+[Stock m515 samples and linked profiles](bench/baselines/2026-12-09-dragonball-p256-products)
+
 ## PalmTLS 0.1.13 compared with 0.1.12
 
 On the stock-speed m515 emulator, median TLS 1.3 full handshake time

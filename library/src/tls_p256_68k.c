@@ -470,15 +470,167 @@ static void CombineHalfProducts(u16 *product, u16 *middle, bool subtract)
     }
 }
 
+/* 4x4 public Comba product. All right words and three left words stay in
+ * registers across columns. The result is in native big-endian order. */
+#define COMBA_MUL(lhs, rhs, dst) \
+    "move.w " lhs "," dst "\n\t" \
+    "mulu.w " rhs "," dst "\n\t"
+#define COMBA_ADD(lhs, rhs) \
+    COMBA_MUL(lhs, rhs, "%[term]") \
+    "add.l %[term],%[low]\n\t" \
+    "addx.w %[zero],%[high]\n\t"
+#define COMBA_STORE \
+    "move.w %[low],-(%[out])\n\t" \
+    "move.w %[high],%[low]\n\t" \
+    "swap %[low]\n\t"
+
+static inline __attribute__((always_inline)) void MultiplyPublic64(
+    u16 *out, const u16 *left, const u16 *right)
+{
+    u32 low, term;
+    u16 high;
+    out += 8;
+    __asm__ volatile(
+        "movem.w 2(%[left]),%%a2-%%a4\n\t"
+        "movem.w (%[right]),%%d4-%%d7\n\t"
+        COMBA_MUL("(%[left])", "%%d4", "%[low]")
+        "move.w %[low],-(%[out])\n\t"
+        "move.w %[zero],%[low]\n\t"
+        "swap %[low]\n\t"
+        "moveq #0,%[high]\n\t"
+        COMBA_ADD("(%[left])", "%%d5")
+        COMBA_ADD("%%a2", "%%d4")
+        COMBA_STORE
+        "moveq #0,%[high]\n\t"
+        COMBA_ADD("(%[left])", "%%d6")
+        COMBA_ADD("%%a2", "%%d5")
+        COMBA_ADD("%%a3", "%%d4")
+        COMBA_STORE
+        "moveq #0,%[high]\n\t"
+        COMBA_ADD("(%[left])", "%%d7")
+        COMBA_ADD("%%a2", "%%d6")
+        COMBA_ADD("%%a3", "%%d5")
+        COMBA_ADD("%%a4", "%%d4")
+        COMBA_STORE
+        "moveq #0,%[high]\n\t"
+        COMBA_ADD("%%a2", "%%d7")
+        COMBA_ADD("%%a3", "%%d6")
+        COMBA_ADD("%%a4", "%%d5")
+        COMBA_STORE
+        "moveq #0,%[high]\n\t"
+        COMBA_ADD("%%a3", "%%d7")
+        COMBA_ADD("%%a4", "%%d6")
+        COMBA_STORE
+        COMBA_MUL("%%a4", "%%d7", "%[term]")
+        "add.l %[term],%[low]\n\t"
+        "move.l %[low],-(%[out])"
+        : [out] "+&a"(out), [low] "=&d"(low), [term] "=&d"(term), [high] "=&d"(high)
+        : [left] "a"(left), [right] "a"(right), [zero] "d"((u16)0)
+        : "a2", "a3", "a4", "d4", "d5", "d6", "d7", "cc", "memory");
+}
+
+#undef COMBA_STORE
+#undef COMBA_ADD
+#undef COMBA_MUL
+
+/* Reverse each limb pair around the native-long subtraction. */
+static inline __attribute__((always_inline)) bool QuarterDifference(
+    u16 *out, const u16 *in)
+{
+    u32 a, b, t;
+    u16 sign;
+    __asm__ volatile(
+        "move.l (%[in]),%[a]\n\t"
+        "move.l 4(%[in]),%[b]\n\t"
+        "swap %[a]\n\t"
+        "swap %[b]\n\t"
+        "move.l 8(%[in]),%[t]\n\t"
+        "swap %[t]\n\t"
+        "sub.l %[t],%[a]\n\t"
+        "move.l 12(%[in]),%[t]\n\t"
+        "swap %[t]\n\t"
+        "subx.l %[t],%[b]\n\t"
+        "subx.w %[sign],%[sign]\n\t"
+        "bcc.s 1f\n\t"
+        "neg.l %[a]\n\t"
+        "negx.l %[b]\n\t"
+        "1: swap %[a]\n\t"
+        "swap %[b]\n\t"
+        "move.l %[a],(%[out])\n\t"
+        "move.l %[b],4(%[out])"
+        : [a] "=&d"(a), [b] "=&d"(b), [t] "=&d"(t), [sign] "=&d"(sign)
+        : [out] "a"(out), [in] "a"(in) : "cc", "memory");
+    return sign != 0;
+}
+
+/* With B=2^64, multiply each end and the signed differences. The middle
+ * coefficient is lowProduct + highProduct - (lowA-highA)*(lowB-highB).
+ * Its carries continue into the top quarter of the 256-bit result. */
+static void MultiplyPublic128(u16 *out, const u16 *left, const u16 *right)
+{
+    u16 middle[8], leftDiff[4], rightDiff[4];
+    bool leftNegative = QuarterDifference(leftDiff, left);
+    bool rightNegative = QuarterDifference(rightDiff, right);
+    MultiplyPublic64(out + 8, left, right);
+    MultiplyPublic64(out, left + 4, right + 4);
+    MultiplyPublic64(middle, leftDiff, rightDiff);
+
+    u32 high, tmp;
+    __asm__ volatile(
+        "movem.l (%[mid]),%%d1-%%d4\n\t"
+        "moveq #0,%[high]\n\t"
+        "tst.w %[sign]\n\t"
+        "bne.s 1f\n\t"
+        "neg.l %%d4\n\t"
+        "negx.l %%d3\n\t"
+        "negx.l %%d2\n\t"
+        "negx.l %%d1\n\t"
+        "subx.w %[high],%[high]\n\t"
+        "1: move.l 28(%[out]),%[tmp]\n\t"
+        "add.l %[tmp],%%d4\n\t"
+        "move.l 24(%[out]),%[tmp]\n\t"
+        "addx.l %[tmp],%%d3\n\t"
+        "move.l 20(%[out]),%[tmp]\n\t"
+        "addx.l %[tmp],%%d2\n\t"
+        "move.l 16(%[out]),%[tmp]\n\t"
+        "addx.l %[tmp],%%d1\n\t"
+        "addx.w %[zero],%[high]\n\t"
+        "add.l 12(%[out]),%%d4\n\t"
+        "move.l 8(%[out]),%[tmp]\n\t"
+        "addx.l %[tmp],%%d3\n\t"
+        "move.l 4(%[out]),%[tmp]\n\t"
+        "addx.l %[tmp],%%d2\n\t"
+        "move.l (%[out]),%[tmp]\n\t"
+        "addx.l %[tmp],%%d1\n\t"
+        "addx.w %[zero],%[high]\n\t"
+        "add.l 20(%[out]),%%d4\n\t"
+        "move.l 16(%[out]),%[tmp]\n\t"
+        "addx.l %[tmp],%%d3\n\t"
+        "move.l 12(%[out]),%[tmp]\n\t"
+        "addx.l %[tmp],%%d2\n\t"
+        "move.l 8(%[out]),%[tmp]\n\t"
+        "addx.l %[tmp],%%d1\n\t"
+        "addx.w %[zero],%[high]\n\t"
+        "movem.l %%d1-%%d4,8(%[out])\n\t"
+        "add.l %[high],4(%[out])\n\t"
+        "bcc.s 2f\n\t"
+        "addq.l #1,(%[out])\n\t"
+        "2:"
+        : [high] "=&d"(high), [tmp] "=&d"(tmp)
+        : [out] "a"(out), [mid] "a"(middle),
+          [sign] "d"((u16)(leftNegative != rightNegative)), [zero] "d"((u32)0)
+        : "d1", "d2", "d3", "d4", "cc", "memory");
+}
+
 static void FeMultiplyPublic(Fe256 *out, const Fe256 *left, const Fe256 *right)
 {
     u16 product[2 * FIELD_LIMBS + 1], middle[HALF_PRODUCT_LIMBS];
     u16 leftDiff[HALF_LIMBS], rightDiff[HALF_LIMBS];
     bool leftNegative = HalfDifference(leftDiff, left);
     bool rightNegative = HalfDifference(rightDiff, right);
-    PalmCombaMultiplyPublic8(product + FIELD_LIMBS, left->v, right->v);
-    PalmCombaMultiplyPublic8(product, left->v + HALF_LIMBS, right->v + HALF_LIMBS);
-    PalmCombaMultiplyPublic8(middle, leftDiff, rightDiff);
+    MultiplyPublic128(product + FIELD_LIMBS, left->v, right->v);
+    MultiplyPublic128(product, left->v + HALF_LIMBS, right->v + HALF_LIMBS);
+    MultiplyPublic128(middle, leftDiff, rightDiff);
     product[2 * FIELD_LIMBS] = 0;
     CombineHalfProducts(product, middle, leftNegative == rightNegative);
     ReducePublicProduct(out, product);

@@ -51,29 +51,34 @@ def check(cpu, operation, a, b=None, alias=None, trace=False):
 
 
 def check_comba(cpu):
-    # Check the unreduced products directly, including every position of
-    # the cached sign-extended words and the carry into the final long.
+    # Check the unreduced products directly, including sign-extended words,
+    # both signs of the Karatsuba differences, and carries into the top long.
     left, right, out = 0x101002, 0x102002, 0x103002
     limit = 1 << 128
-    edges = [0, 1, limit - 1, limit - 2]
+    half = 1 << 64
+    edges = [0, 1, limit - 1, limit - 2, half - 1, half, half + 1,
+             (half - 1) * half, limit - half - 1, (half // 2) * (half + 1)]
     edges.extend(word << (16 * i) for word in (0x8000, 0xffff) for i in range(8))
     rng = random.Random(68008)
     pairs = list(itertools.product(edges, repeat=2))
     pairs.extend((rng.randrange(limit), rng.randrange(limit)) for _ in range(256))
+    multipliers = [name for name in ('MultiplyPublic128', 'PalmCombaMultiplyPublic8')
+                   if name in cpu.symbols]
+    assert multipliers
     for a, b in pairs:
         y = encode(b)[:16]
         cpu.cpu.mem_write(right, y)
         # Combine the two patterns to exercise cross terms in the square.
-        for symbol, value, args, expected in (
-                ('PalmCombaMultiplyPublic8', a, (out, left, right), a * b),
-                ('PalmCombaSquarePublic8', a | b, (out, left), (a | b) ** 2)):
+        cases = [(symbol, a, (out, left, right), a * b) for symbol in multipliers]
+        cases.append(('PalmCombaSquarePublic8', a | b, (out, left), (a | b) ** 2))
+        for symbol, value, args, expected in cases:
             x = encode(value)[:16]
             cpu.cpu.mem_write(left, x)
             cpu.cpu.mem_write(out - 2, b'OK' + b'\xa5' * 32 + b'OK')
             cpu.invoke(symbol, args, False)
             assert cpu.cpu.mem_read(out - 2, 36) == b'OK' + expected.to_bytes(32, 'big') + b'OK'
             assert cpu.cpu.mem_read(left, 16) == x and cpu.cpu.mem_read(right, 16) == y
-    return 2 * len(pairs)
+    return (len(multipliers) + 1) * len(pairs)
 
 
 def check_reduction(cpu):

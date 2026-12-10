@@ -1,0 +1,64 @@
+{
+  "platform": "CloudpilotEmu, Palm OS 4.1 m515, stock 1x DragonBall, private session copies and native NetLib redirection to localhost.",
+  "method": "One independent stock-speed m515 session with five alternating cold and warm full TLS 1.3 handshakes. The local 0.1.13 library used the same benchmark application, saved image and server fixture as the two-build comparison.",
+  "clock": "100 Hz Palm ticks. Total is engine load plus handshake, excluding TCP connection setup and post-handshake time. Each median uses five measurements per case. Keyshare measures client key-share generation. Multiply measures the Montgomery ladder phase including setup, and map measures affine conversion. Both are nested within key agreement. CertificateVerify and issuer verification are nested within signature time.",
+  "verification": "Each handshake records one issuer signature check and one fresh CertificateVerify. Warm issuer times include the cached result lookup. The signature source columns and the seven signature phase columns each partition signature_ticks separately. Peer table covers lookup and any construction. Double and add count the main verification loop, excluding work in table construction. The other phase includes verification work outside the six timed P-256 subphases. Live signatures vary across connections. Medians of phases may not sum to medians of totals.",
+  "fixture": {
+    "trust_anchor_count": 8,
+    "trust_bytes": 4560,
+    "trust_sha256": "956bd2d265a0c780fbe255835dbf6c437b6bed2e6aeb5c6dee799c58fa0673aa",
+    "leaf_sha256": "aea233816457e554350bbd55c4e553891e0a0a553b3fd52ac8458c40b4fe8d8b",
+    "port": 23443,
+    "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+    "tls13_group": "x25519"
+  },
+  "session_sha256": "5f208009b2a26a044961a876b7461155916446ada671670d8eac0d996c175bb6",
+  "emulator_sha256": "6894c538666df16dfce41b26704a6eb274fad1d621163a961fb8f17d68a7027e",
+  "benchmark_prc_sha256": "40911aa2fe001458f9134db955e81b1db9e4b089fa511a6323407bb9b1bdd61a",
+  "scope": "Emulated Palm OS timing with a loopback TLS server. Actual hardware and network latency may differ. Both cases measure full handshakes with fresh traffic keys.",
+  "records": "Samples are in Palm ticks and medians are in milliseconds. Runs are numbered independently within each build. Each run alternates cache_full_cold and cache_full_warm for sample numbers 0 through 4. Connections 1 through 10 are those timed probes in order. Connections 11 and 12 are expected hostname and trust failures. Connection 13 checks TLS 1.2.",
+  "device": "m515",
+  "library": "PalmTLS68K.prc",
+  "wolfssl_commit": "3c5eead44904df64e6a5a1f4ebdce377d35a849a",
+  "builds": {
+    "control": {
+      "source": "Local full 68K build of the release code for comparison with the published binary.",
+      "version": "0.1.13",
+      "library_sha256": "13030b3164ff5a84757b6891ff3ad0a4e508a4a3b5075b56402b4ea009121cc3",
+      "library_bytes": 641743,
+      "resources_differing_from_published": [
+        "TlsC:1",
+        "TlsC:2",
+        "TlsC:3",
+        "TlsC:4",
+        "TlsC:11",
+        "TlsC:12",
+        "TlsC:13",
+        "TlsC:14",
+        "TlsC:15",
+        "TlsC:21",
+        "TlsC:22",
+        "TlsC:23",
+        "TlsC:24",
+        "TlsR:1",
+        "TlsR:2",
+        "TlsR:3"
+      ],
+      "tls13_elf_sha256": "f475008bd32654a4b8d3437b0e6a8a36be4474a290c60688dd76faa149190535"
+    }
+  },
+  "collection": "The local build control ran after the two published baseline sessions, using another copy of the reference m515 image.",
+  "sessions": [
+    {
+      "build": "control",
+      "run": 1,
+      "results_csv_sha256": "f53722b1ccbd674114e8e1949c4dd874a385711629c230f7163af713c32a72af",
+      "server_jsonl_sha256": "070f4b25e3f7557bc2f69c89bdf3c6bc763e927333ebc2a8877f5eab9a6e54bd"
+    }
+  ],
+  "files_sha256": {
+    "connections.csv": "60394a2827edebd42460aac1ad0f479a33572e9adeb4e6ef2f51ff68ce639dbc",
+    "medians.csv": "2c82b4f994b0acb5ff92cd9bcfdbf200666c9e44bd2a43bbcf4af0731294cf66",
+    "samples.csv": "12a67ce27584346fb0e0333162d6c549cf85b6917bf667d86883e6203a34d7b4"
+  }
+}
