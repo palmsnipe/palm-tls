@@ -5,6 +5,7 @@
 #include <wolfssl/wolfcrypt/ecc.h>
 #include <wolfssl/wolfcrypt/error-crypt.h>
 
+#include "palm_comba_68k.h"
 #include "palm_word_chain_68k.h"
 #include "tls_handshake_profile.h"
 
@@ -96,136 +97,6 @@ static void FeSubtract(Fe256 *out, const Fe256 *left, const Fe256 *right)
 {
     u16 borrow = PalmSubtractWords16(out->v, left->v, right->v);
     AddMaskedPrime(out, borrow);
-}
-
-/* A 68000 word multiply takes longer for each set bit of the source.
- * Multiplying its complement brings the combined set-bit count to 16. */
-static inline __attribute__((always_inline)) u32 MultiplyWord(u16 left, u16 right)
-{
-    u32 product = left;
-    u16 complement = (u16)~right;
-    u32 padding = left;
-    __asm__ volatile(
-        "mulu.w %[right],%[product]\n\t"
-        "mulu.w %[complement],%[padding]"
-        : [product] "+&d"(product), [padding] "+&d"(padding)
-        : [right] "d"(right), [complement] "d"(complement) : "cc");
-    return product;
-}
-
-/* For radix R=2^256, p=R-2^224+2^192+2^96-1. The low word m
- * cancels against -m. Add the terms at words 6 and 12, subtract the
- * term at word 14, and return the contribution at word 16. */
-static inline __attribute__((always_inline)) u16 CancelMontgomeryWord(u16 *row)
-{
-    u16 m = row[0];
-    u16 carry = 0;
-    u16 word;
-    u32 tail;
-
-    u16 *next = row + 7;
-    __asm__ volatile(
-        "add.w %[m],-2(%[next])\n\t"
-        ".rept 5\n\t"
-        "move.w (%[next]),%[word]\n\t"
-        "addx.w %[carry],%[word]\n\t"
-        "move.w %[word],(%[next])+\n\t"
-        ".endr\n\t"
-        "move.w (%[next]),%[word]\n\t"
-        "addx.w %[m],%[word]\n\t"
-        "move.w %[word],(%[next])+\n\t"
-        "move.w (%[next]),%[word]\n\t"
-        "addx.w %[carry],%[word]\n\t"
-        "move.w %[word],(%[next])\n\t"
-        "addx.w %[carry],%[carry]"
-        : [next] "+&a"(next), [carry] "+&d"(carry), [word] "=&d"(word)
-        : [m] "d"(m) : "cc", "memory");
-
-    /* A carry from the positive terms implies m is nonzero. The last
-     * two limbs fit in one long after swapping their order. */
-    u32 amount = (u32)(m - carry);
-    __asm__ volatile(
-        "move.l 28(%[row]),%[tail]\n\t"
-        "swap %[tail]\n\t"
-        "sub.l %[amount],%[tail]\n\t"
-        "subx.w %[zero],%[m]\n\t"
-        "swap %[tail]\n\t"
-        "move.l %[tail],28(%[row])"
-        : [tail] "=&d"(tail), [m] "+&d"(m)
-        : [row] "a"(row), [amount] "d"(amount), [zero] "d"((u16)0)
-        : "cc", "memory");
-    return m;
-}
-
-static void FeMontgomeryReduce(Fe256 *out, u16 *product)
-{
-    for (unsigned row = 0; row < FIELD_LIMBS; ++row) {
-        u16 carry = CancelMontgomeryWord(product + row);
-        u16 *next = product + row + FIELD_LIMBS;
-        u16 count = FIELD_LIMBS - row - 1;
-        u16 word;
-        /* Propagate through the entire public suffix. MOVE and DBRA
-         * preserve X between words of the addition. */
-        __asm__ volatile(
-            "add.w %[carry],(%[next])+\n\t"
-            "1: move.w (%[next]),%[word]\n\t"
-            "addx.w %[zero],%[word]\n\t"
-            "move.w %[word],(%[next])+\n\t"
-            "dbra %[count],1b"
-            : [next] "+&a"(next), [count] "+&d"(count), [word] "=&d"(word)
-            : [carry] "d"(carry), [zero] "d"((u16)0) : "cc", "memory");
-    }
-    FeReduce(out, product + FIELD_LIMBS, product[2 * FIELD_LIMBS]);
-}
-
-static void FeMultiply(Fe256 *out, const Fe256 *left, const Fe256 *right)
-{
-    u16 product[2 * FIELD_LIMBS + 1] = {0};
-    for (unsigned i = 0; i < FIELD_LIMBS; ++i) {
-        u32 carry = 0;
-        for (unsigned j = 0; j < FIELD_LIMBS; ++j) {
-            u32 word = MultiplyWord(left->v[i], right->v[j]) + product[i+j] + carry;
-            product[i+j] = (u16)word;
-            carry = word >> 16;
-        }
-        product[i + FIELD_LIMBS] = (u16)carry;
-    }
-    FeMontgomeryReduce(out, product);
-}
-
-/* Off-diagonal terms occur twice in the square. Accumulate each once
- * using the low 32 bits and an extend word, then add the diagonal. */
-static void FeSquare(Fe256 *out, const Fe256 *value)
-{
-    u16 product[2 * FIELD_LIMBS + 1];
-    u32 low = 0;
-    u16 high = 0;
-    for (unsigned column = 0; column < 2 * FIELD_LIMBS - 1; ++column) {
-        unsigned first = column < FIELD_LIMBS ? 0 : column - (FIELD_LIMBS - 1);
-        for (unsigned i = first; i < column - i; ++i) {
-            u32 word = MultiplyWord(value->v[i], value->v[column - i]);
-            __asm__(
-                "add.l %[word],%[low]\n\t"
-                "addx.w %[zero],%[high]\n\t"
-                "add.l %[word],%[low]\n\t"
-                "addx.w %[zero],%[high]"
-                : [low] "+&d"(low), [high] "+&d"(high)
-                : [word] "d"(word), [zero] "d"((u16)0) : "cc");
-        }
-        if ((column & 1U) == 0) {
-            u16 limb = value->v[column / 2];
-            u32 word = MultiplyWord(limb, limb);
-            __asm__("add.l %[word],%[low]\n\taddx.w %[zero],%[high]"
-                : [low] "+&d"(low), [high] "+&d"(high)
-                : [word] "d"(word), [zero] "d"((u16)0) : "cc");
-        }
-        product[column] = (u16)low;
-        low = (low >> 16) | ((u32)high << 16);
-        high = 0;
-    }
-    product[2 * FIELD_LIMBS - 1] = (u16)low;
-    product[2 * FIELD_LIMBS] = 0;
-    FeMontgomeryReduce(out, product);
 }
 
 /* Modulo 2^256 the prime is -1 + 2^96 + 2^192 - 2^224.
@@ -340,11 +211,14 @@ static void FeThreeHalvesPublic(Fe256 *out, const Fe256 *x)
     "addx.l %[m],%%" #a "\n\t" \
     "addx.w %[pending],%[pending]\n\t"
 
-static void ReducePublicProduct(Fe256 *out, u16 *product)
+/* Specialize the final subtraction for each caller. The public path can
+ * stop after inspecting the top word, which is still in a register. */
+static inline __attribute__((always_inline)) void ReduceMontgomeryProduct(
+    Fe256 *out, u16 *product, bool publicInputs)
 {
     u16 *low = product + 2 * FIELD_LIMBS;
     u16 *dest = out->v, pending = 0;
-    u16 high = product[2 * FIELD_LIMBS];
+    u16 high = publicInputs ? product[2 * FIELD_LIMBS] : 0;
     u32 m;
     /* Carry out of digit 6 implies m != 0, so m-carry fits.
      * The retired register holds that difference, then digit 8.
@@ -364,10 +238,37 @@ static void ReducePublicProduct(Fe256 *out, u16 *product)
         : [low] "+&a"(low), [dest] "+&a"(dest),
           [pending] "+&d"(pending), [m] "=&d"(m)
         : [zero] "d"((u32)0) : "d0", "d1", "d2", "d3", "d4", "cc", "memory");
-    /* The top 32 bits of p are all ones, unchanged by the final SWAP. */
     high += pending;
-    if (high || m == ~(u32)0)
+    if (!publicInputs)
+        FeReduce(out, out->v, high);
+    else if (high || m == ~(u32)0)
         FeReducePublic(out, high);
+}
+
+static void ReducePublicProduct(Fe256 *out, u16 *product)
+{
+    ReduceMontgomeryProduct(out, product, true);
+}
+
+/* For canonical operands the exact product is below p*R. After eight
+ * rounds the result is below 2p and needs one masked subtraction. */
+static void ReducePrivateProduct(Fe256 *out, u16 *product)
+{
+    ReduceMontgomeryProduct(out, product, false);
+}
+
+static void FeMultiply(Fe256 *out, const Fe256 *left, const Fe256 *right)
+{
+    u16 product[2 * FIELD_LIMBS];
+    PalmMultiplyPrivate256(product, left->v, right->v);
+    ReducePrivateProduct(out, product);
+}
+
+static void FeSquare(Fe256 *out, const Fe256 *value)
+{
+    u16 product[2 * FIELD_LIMBS];
+    PalmSquarePrivate256(product, value->v);
+    ReducePrivateProduct(out, product);
 }
 
 #undef CANCEL_DIGIT

@@ -1,0 +1,83 @@
+{
+  "base_revision": "f7f47559076299b576d82b1831b59e512ea85e05",
+  "platform": "Palm OS 4.1 m515, CloudpilotEmu with --net-native --overclock 1, local OpenSSL fixture",
+  "device_tick_ms": 10,
+  "protocols": {
+    "TLS1.2": "3 pairs per run, P-256, ECDHE-ECDSA-AES128-GCM-SHA256",
+    "TLS1.3": "5 pairs per run, X25519, TLS_AES_128_GCM_SHA256"
+  },
+  "measurement": "Engine load plus full handshake guest ticks. TCP setup, post-handshake I/O and close excluded. No session resumption. Cold after explicit cache purge. Warm after one completed, closed full handshake. Hostname localhost and 8-anchor CA-store validation.",
+  "input": {
+    "emulator_sha256": "6894c538666df16dfce41b26704a6eb274fad1d621163a961fb8f17d68a7027e",
+    "session_sha256": "5f208009b2a26a044961a876b7461155916446ada671670d8eac0d996c175bb6",
+    "prc_sha256": "093b70ac6a2a0b7de127915488fa150540078e4b4a92f2a68211dd17e3e4156a",
+    "dragonball_overclock": 1
+  },
+  "fixture": {
+    "trust_anchor_count": 8,
+    "trust_bytes": 4560,
+    "trust_sha256": "956bd2d265a0c780fbe255835dbf6c437b6bed2e6aeb5c6dee799c58fa0673aa",
+    "leaf_sha256": "aea233816457e554350bbd55c4e553891e0a0a553b3fd52ac8458c40b4fe8d8b",
+    "port": 23443,
+    "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+    "tls13_group": "x25519"
+  },
+  "source_patch_sha256": "b0881d646adc4c313c03ae9d6c6a6773e7ec9b7ef4364efd1fe2d0f26f7364b4",
+  "runs": [
+    {
+      "build": "f7f4755",
+      "run_index": 1,
+      "library_bytes": 642233,
+      "library_sha256": "f5902314cade665d5774e0e656a6da65d10bd79841e835baab87c83230f86d57",
+      "results_sha256": "4cb31e5b5ede4a11166e06cc4984a1efbe103302e6ba6c4245e314a7069f51af",
+      "palm_backup_sha256": "8571ad7ea97e5236273edd10d666913ef2f29f1d023cea3531f8d45be8d71fa7",
+      "server_log_sha256": "72fbec517df939d5428ce8ee3e041a70056be5ba58e91a05f5d5672025e8da8e"
+    },
+    {
+      "build": "candidate",
+      "run_index": 1,
+      "library_bytes": 644613,
+      "library_sha256": "77fb6faae1d49574e0055923868881cd07e31a71482947660f1bf094bc5e6bf1",
+      "results_sha256": "f5b221ee642006290e4ab60164e6984cbcde130594029503a1b0adc8fd46c4fb",
+      "palm_backup_sha256": "51f991293856429d92ce6585a1394207a659e76b46430e9e39a4253827daa2e3",
+      "server_log_sha256": "72fbec517df939d5428ce8ee3e041a70056be5ba58e91a05f5d5672025e8da8e"
+    }
+  ],
+  "candidate_source_sha256": {
+    "library/src/tls_x25519_68k.c": "81ad12f1affc937166c921cf1c346af8a00140fe6b2cd0cf09bd86fd19988072",
+    "library/src/tls_p256_68k.c": "12beff2483ce853b5c848051523d8c804b4fe80e7ec85a9fc4bef1a69f322d06",
+    "library/src/palm_comba_68k.c": "3622372860bd006fead6f03c4d2d624598bd1a33b2e6e7a43332d00926f5cda8",
+    "library/src/palm_comba_68k.h": "3573c0c58709419bf20cbb85abc65b738b5cf197dbbcba5355ed8ebd62062abc"
+  },
+  "tls13_p256_retry": {
+    "emulator_sha256": "6894c538666df16dfce41b26704a6eb274fad1d621163a961fb8f17d68a7027e",
+    "session_sha256": "5f208009b2a26a044961a876b7461155916446ada671670d8eac0d996c175bb6",
+    "dragonball_overclock": 1,
+    "benchmark_prc_sha256": "40911aa2fe001458f9134db955e81b1db9e4b089fa511a6323407bb9b1bdd61a",
+    "server": {
+      "trust_anchor_count": 8,
+      "trust_bytes": 4560,
+      "trust_sha256": "956bd2d265a0c780fbe255835dbf6c437b6bed2e6aeb5c6dee799c58fa0673aa",
+      "leaf_sha256": "aea233816457e554350bbd55c4e553891e0a0a553b3fd52ac8458c40b4fe8d8b",
+      "port": 23443,
+      "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+      "tls13_group": "p256"
+    },
+    "runs": [
+      {
+        "build": "baseline",
+        "library_sha256": "f5902314cade665d5774e0e656a6da65d10bd79841e835baab87c83230f86d57",
+        "palm_backup_sha256": "dab5aa8b794bd6992841b291cf9945925703861e7d2298849795b8ae647cff23",
+        "results_sha256": "2acf0be51027c76e3788a8260fe9bbfe8db62de41c551c15ddcf2cd6d3ea04fd",
+        "server_log_sha256": "c490889da8bbc1d8c5b6a5c60700d39218b8be04bd4358d6c245d31ea82edc97"
+      },
+      {
+        "build": "specialized",
+        "library_sha256": "77fb6faae1d49574e0055923868881cd07e31a71482947660f1bf094bc5e6bf1",
+        "palm_backup_sha256": "f3cd0d320ba623bd824f87b9ab9bff7cf515c0a715e427a96f97d9087c53822d",
+        "results_sha256": "e7016e4e7e88001e7e4c7b31f3954948d6b5114e0b4f41791fdfae37e2485938",
+        "server_log_sha256": "c490889da8bbc1d8c5b6a5c60700d39218b8be04bd4358d6c245d31ea82edc97"
+      }
+    ]
+  }
+}

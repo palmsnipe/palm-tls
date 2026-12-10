@@ -1,0 +1,5 @@
+build,function,instructions,stack_reserved_bytes,stack_touched_bytes
+f7f4755,PalmTlsP256MakePublic,9249877,978,978
+f7f4755,PalmTlsP256Agree,23905363,2868,2868
+candidate,PalmTlsP256MakePublic,2805994,1142,1142
+candidate,PalmTlsP256Agree,6627639,3010,3010

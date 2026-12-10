@@ -1,0 +1,65 @@
+--- a/library/bench/handshake.c
++++ b/library/bench/handshake.c
+@@ -183,6 +183,7 @@
+ typedef struct Connection {
+     Int16 socket;
+     UInt16 check, tls12;
++    UInt32 elapsedOpenTicks;
+     PalmTlsSessionOpenResult open;
+     PalmTlsSessionSignatureSourceProfile profile;
+ } Connection;
+@@ -195,7 +196,7 @@
+     PalmTlsSessionOpenParams params;
+     Err error;
+     UInt32 deadline = TimGetTicks() + 60UL * SysTicksPerSecond();
+-    UInt32 loadTicks;
++    UInt32 loadTicks, start;
+     MemSet(c, sizeof(*c), 0);
+     c->socket = NetLibSocketOpen(net, netSocketAddrINET, netSocketTypeStream,
+         0, SysTicksPerSecond() * 5, &error);
+@@ -221,6 +222,7 @@
+     params.timeoutTicks = options & BENCH_DEFER ? 1 : SysTicksPerSecond();
+     params.options = (options & ~(BENCH_DEFER | BENCH_TLS12)) | PALM_TLS_SESSION_PROFILE | PALM_TLS_SESSION_COOPERATIVE;
+     c->open.structSize = sizeof(c->open);
++    start = TimGetTicks();
+     error = PalmTlsLibSessionOpen(tls, &params, &c->open);
+     loadTicks = c->open.loadTicks;
+     if (!error && (options & BENCH_DEFER))
+@@ -236,6 +238,7 @@
+         c->open.structSize = sizeof(c->open);
+         error = PalmTlsLibSessionHandshake(tls, &step, &c->open);
+     }
++    c->elapsedOpenTicks = TimGetTicks() - start;
+     c->open.loadTicks = loadTicks;
+     return !error && c->open.status == palmTlsStatusOk;
+ }
+@@ -490,11 +493,24 @@
+         kHandshakeTrust, sizeof(kHandshakeTrust)) ||
+         !Reject(tls, net, palmTlsVerifyCaStore, "localhost",
+         kHandshakeWrongTrust, sizeof(kHandshakeWrongTrust))) return false;
+-    return Emit(db, "# regression,hostname_and_bad_ca,passed\n") &&
+-        CheckedConnect(tls, net, &(Connection){0}, BENCH_TLS12,
+-            palmTlsVerifyCaStore, "localhost", kHandshakeTrust,
+-            sizeof(kHandshakeTrust), false, false) &&
+-        Emit(db, "# regression,tls12_full,passed\n");
++    if (!Emit(db, "# regression,hostname_and_bad_ca,passed\n")) return false;
++    for (sample = 0; sample < 3; sample++) {
++        if (PalmTlsLibPurgeCache(tls) != errNone) return false;
++        for (kind = 0; kind < 2; kind++) {
++            Connection c;
++            char row[120];
++            Show(kind ? "TLS 1.2 repeat" : "TLS 1.2 cold");
++            EvtResetAutoOffTimer();
++            if (!CheckedConnect(tls, net, &c, BENCH_TLS12, palmTlsVerifyCaStore,
++                "localhost", kHandshakeTrust, sizeof(kHandshakeTrust), false, false))
++                return false;
++            StrPrintF(row, "# tls12_open,%u,%u,%lu,%lu,%lu,%lu\n", sample,
++                kind, c.elapsedOpenTicks, c.open.loadTicks, c.open.handshakeTicks,
++                (UInt32)SysTicksPerSecond());
++            if (!Emit(db, row)) return false;
++        }
++    }
++    return Emit(db, "# regression,tls12_full,passed\n");
+ }
+
+ UInt32 PilotMain(UInt16 command, void *parameters, UInt16 flags)

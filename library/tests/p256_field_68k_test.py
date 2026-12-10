@@ -7,12 +7,15 @@ import statistics
 import struct
 from pathlib import Path
 
+from unicorn import UC_HOOK_CODE, m68k_const
+
 from crypto_oracle_test import P
 from p256_fixed_68k_test import M68k
 
 LIMBS = struct.Struct('>16H')
 MONTGOMERY_INVERSE = pow(1 << 256, -1, P)
 OPERATIONS = {'multiply': 'FeMultiplyPublic', 'square': 'FeSquarePublic',
+              'private_multiply': 'FeMultiply', 'private_square': 'FeSquare',
               'add': 'FeAdd', 'subtract': 'FeSubtract',
               'public_add': 'FeAddPublic', 'public_subtract': 'FeSubtractPublic'}
 
@@ -23,18 +26,21 @@ def encode(value):
 
 def check(cpu, operation, a, b=None, alias=None, trace=False):
     left, right, output = 0x101002, 0x102002, 0x103002
+    if alias == 'both':
+        assert a == b
+        right = left
     emulator = cpu.cpu
     emulator.mem_write(left - 2, b'OK' + encode(a) + b'OK')
     if b is not None:
         emulator.mem_write(right - 2, b'OK' + encode(b) + b'OK')
-    if alias == 'left':
+    if alias in ('left', 'both'):
         output = left
     elif alias == 'right':
         output = right
     else:
         emulator.mem_write(output - 2, b'OK' + b'\xa5' * LIMBS.size + b'OK')
     args = (output, left) if b is None else (output, left, right)
-    _, (instructions, _, _) = cpu.invoke(OPERATIONS[operation], args, trace)
+    _, execution = cpu.invoke(OPERATIONS[operation], args, trace)
     data = emulator.mem_read(output - 2, LIMBS.size + 4)
     if operation in ('add', 'public_add'):
         expected = (a + b) % P
@@ -44,10 +50,10 @@ def check(cpu, operation, a, b=None, alias=None, trace=False):
         expected = (a * (a if b is None else b) * MONTGOMERY_INVERSE) % P
     assert data == b'OK' + encode(expected) + b'OK', (operation, hex(a), b, alias)
     if output != left:
-        assert emulator.mem_read(left, LIMBS.size) == encode(a)
+        assert emulator.mem_read(left - 2, LIMBS.size + 4) == b'OK' + encode(a) + b'OK'
     if b is not None and output != right:
-        assert emulator.mem_read(right, LIMBS.size) == encode(b)
-    return instructions
+        assert emulator.mem_read(right - 2, LIMBS.size + 4) == b'OK' + encode(b) + b'OK'
+    return execution
 
 
 def check_comba(cpu):
@@ -86,10 +92,26 @@ def check_comba(cpu):
     return (len(multipliers) + len(squares)) * len(pairs)
 
 
+def check_wide_reduction(machine, reducer, value, trace=False):
+    out, product = 0x101002, 0x102002
+    if reducer in ('ReducePublicProduct', 'ReducePrivateProduct'):
+        wide = (value % (1 << 512)).to_bytes(64, 'big')
+    else:
+        wide = encode(value) + encode(value >> 256)
+    if reducer != 'ReducePrivateProduct':
+        wide += struct.pack('>H', value >> 512)
+    machine.cpu.mem_write(product - 2, b'OK' + wide + b'OK')
+    machine.cpu.mem_write(out - 2, b'OK' + b'\xa5' * LIMBS.size + b'OK')
+    _, execution = machine.invoke(reducer, (out, product), trace)
+    expected = encode(value * MONTGOMERY_INVERSE % P)
+    assert machine.cpu.mem_read(out - 2, LIMBS.size + 4) == b'OK' + expected + b'OK', hex(value)
+    assert machine.cpu.mem_read(product - 2, 2) == machine.cpu.mem_read(product + len(wide), 2) == b'OK'
+    return execution
+
+
 def check_reduction(cpu):
     # With zero low limbs, Montgomery cancellation leaves the high half
     # intact. Exercise the comparison at and around each limb of p.
-    out, product = 0x101002, 0x102002
     radix = 1 << 256
     values = [P * radix]
     for bit in range(0, 256, 16):
@@ -102,21 +124,70 @@ def check_reduction(cpu):
         values.extend((mask, radix - 1 - mask, (P - 1) * radix + mask))
     rng = random.Random(68032)
     values.extend(rng.randrange(P * radix) for _ in range(256))
-    native_order = 'ReducePublicProduct' in cpu.symbols
-    reducer = 'ReducePublicProduct' if native_order else 'FeMontgomeryReducePublic'
+    reducer = 'ReducePublicProduct' if 'ReducePublicProduct' in cpu.symbols else 'FeMontgomeryReducePublic'
     for value in values:
-        if native_order:
-            wide = (value % (1 << 512)).to_bytes(64, 'big')
-        else:
-            wide = encode(value) + encode(value >> 256)
-        wide += struct.pack('>H', value >> 512)
-        cpu.cpu.mem_write(product - 2, b'OK' + wide + b'OK')
-        cpu.cpu.mem_write(out - 2, b'OK' + b'\xa5' * LIMBS.size + b'OK')
-        cpu.invoke(reducer, (out, product), False)
-        expected = encode(value * MONTGOMERY_INVERSE % P)
-        assert cpu.cpu.mem_read(out - 2, LIMBS.size + 4) == b'OK' + expected + b'OK', hex(value)
-        assert cpu.cpu.mem_read(product - 2, 2) == cpu.cpu.mem_read(product + len(wide), 2) == b'OK'
+        check_wide_reduction(cpu, reducer, value)
     return len(values)
+
+
+def check_private_reduction(machine):
+    radix = 1 << 256
+    reducer = 'ReducePrivateProduct' if 'ReducePrivateProduct' in machine.symbols else 'FeMontgomeryReduce'
+    values = [0, 1, P - 1, P, P + 1, radix - 1, (P - 1)**2, P * radix - 1]
+    # Force the pre-subtraction result to lie on each side of p and of
+    # the extra carry bit at R. For x >= p, T = xR - (R-1)p cancels
+    # with multiplier R-1 and still satisfies the field bound T < pR.
+    for x in (1, P - 1, P, P + 1, radix - 1, radix, radix + 1, 2 * P - 1):
+        values.append(x * radix if x < P else (x - P) * radix + P)
+    traces = {check_wide_reduction(machine, reducer, value, trace=True) for value in values}
+    assert len(traces) == 1, 'private reduction has input-dependent instructions or addresses'
+    count = len(values)
+    values = []
+    for shift in range(0, 256, 16):
+        unit = 1 << shift
+        values.extend(((P - unit) * radix, unit * radix - 1, (P - 1) * radix + unit))
+    rng = random.Random(68117)
+    values.extend(rng.randrange(P * radix) for _ in range(256))
+    for value in values:
+        check_wide_reduction(machine, reducer, value)
+    return count + len(values)
+
+
+def check_private_schedule(machine):
+    # A fixed instruction trace alone cannot detect the 68000 MULU's
+    # source-population-dependent cycle count. Read the actual source of
+    # every word multiply in the entire private field operation.
+    data_regs = [getattr(m68k_const, f'UC_M68K_REG_D{i}') for i in range(8)]
+    sources = []
+
+    def record(cpu, pc, size, _):
+        opcode = int.from_bytes(cpu.mem_read(pc, 2), 'big')
+        if opcode & 0xf1c0 == 0xc0c0:  # MULU.W <ea>,Dn
+            assert opcode & 0x38 == 0, 'expected MULU data-register source'
+            sources.append(cpu.reg_read(data_regs[opcode & 7]) & 0xffff)
+
+    alternating = int('ffff0000' * 8, 16) % P
+    rng = random.Random(68256)
+    pairs = ((0, 0), (1, P - 1), (P - 1, P - 1), (alternating, P - alternating),
+             (1 << 128, (1 << 128) - 1), (rng.randrange(P), rng.randrange(P)))
+    karatsuba = 'PalmMultiplyPrivate256' in machine.symbols
+    for op, mulu_count in (('private_multiply', 144 if karatsuba else 512),
+                           ('private_square', 90 if karatsuba else 272)):
+        traces = set()
+        machine.cpu.ctl_flush_tb()
+        hook = machine.cpu.hook_add(UC_HOOK_CODE, record)
+        try:
+            for a, b in pairs:
+                sources.clear()
+                traces.add(check(machine, op, a, None if op == 'private_square' else b, trace=True))
+                assert len(sources) == mulu_count, (op, len(sources))
+                assert all(x ^ y == 0xffff for x, y in zip(sources[::2], sources[1::2])), op
+        finally:
+            machine.cpu.hook_del(hook)
+            machine.cpu.ctl_flush_tb()
+        assert len(traces) == 1, f'{op} has input-dependent instructions or addresses'
+        print(f'# {op}: {mulu_count // 2} complementary MULU pairs and identical traces on {len(pairs)} inputs')
+    return 2 * len(pairs)
 
 
 def check_batch_normalization(cpu):
@@ -175,7 +246,8 @@ def verify(cpu):
     count = check_comba(cpu)
     for a, b in products:
         check(cpu, 'multiply', a, b)
-        count += 1
+        check(cpu, 'private_multiply', a, b)
+        count += 2
         for alias in (None, 'left', 'right'):
             check(cpu, 'add', a, b, alias)
             check(cpu, 'subtract', a, b, alias)
@@ -195,19 +267,23 @@ def verify(cpu):
                     count += 1
     for a in squares:
         check(cpu, 'square', a)
-        count += 1
-    for a, b in itertools.product(edges, repeat=2):
-        check(cpu, 'multiply', a, b, alias='left')
-        check(cpu, 'multiply', a, b, alias='right')
+        check(cpu, 'private_square', a)
         count += 2
+    for a, b in itertools.product(edges, repeat=2):
+        for op in ('multiply', 'private_multiply'):
+            check(cpu, op, a, b, alias='left')
+            check(cpu, op, a, b, alias='right')
+            count += 2
     for a in edges:
         check(cpu, 'square', a, alias='left')
-        count += 1
+        check(cpu, 'private_square', a, alias='left')
+        check(cpu, 'private_multiply', a, a, alias='both')
+        count += 3
     if 'NormalizePublicPoints' in cpu.symbols:
         count += check_batch_normalization(cpu)
     if 'FeInversePublic' in cpu.symbols:
         count += check_public_inverse(cpu)
-    return count + check_reduction(cpu)
+    return count + check_reduction(cpu) + check_private_reduction(cpu) + check_private_schedule(cpu)
 
 
 def main():
@@ -227,8 +303,8 @@ def main():
             for operation in OPERATIONS:
                 if OPERATIONS[operation] not in cpu.symbols:
                     continue
-                counts = [check(cpu, operation, a, None if operation == 'square' else b,
-                                trace=True) for a, b in pairs]
+                counts = [check(cpu, operation, a, None if operation.endswith('square') else b,
+                                trace=True)[0] for a, b in pairs]
                 print(f'{name},{operation},{statistics.median(counts):g},{min(counts)},{max(counts)}')
 
 

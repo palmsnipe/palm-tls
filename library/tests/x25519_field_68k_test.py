@@ -41,7 +41,18 @@ def check(machine, operation, a, b=None, alias=None, trace=False):
     else:
         memory.mem_write(output - 2, b'OK' + b'\xa5' * WORDS.size + b'OK')
     args = (output, left) if b is None else (output, left, right)
-    _, result = machine.invoke(OPERATIONS[operation], args, trace)
+    if operation == 'peer_multiply' and OPERATIONS[operation] not in machine.symbols:
+        # The current compiler inlines the field wrapper into the ladder.
+        # Exercise the same two linked calls, including the exact product
+        # boundary and both operand aliases during reduction.
+        product = 0x104002
+        memory.mem_write(product - 2, b'OK' + b'\xa5' * 64 + b'OK')
+        _, first = machine.invoke('PalmMultiplyByPublic256', (product, left, right), trace)
+        assert memory.mem_read(product - 2, 68) == b'OK' + (a * b).to_bytes(64, 'big') + b'OK'
+        _, second = machine.invoke('ReduceProduct', (output, product), trace)
+        result = first[0] + second[0], first[1] + second[1], (first[2], second[2])
+    else:
+        _, result = machine.invoke(OPERATIONS[operation], args, trace)
     data = memory.mem_read(output - 2, WORDS.size + 4)
     value = decode(data[2:-2])
     assert data[:2] == data[-2:] == b'OK'
@@ -256,6 +267,8 @@ def check_clamped_tail(machine, vectors):
 
 
 def verify(machine):
+    if OPERATIONS['peer_multiply'] not in machine.symbols:
+        print('# peer_multiply counts cover the linked product and reduction calls')
     half = 1 << 128
     edges = (0, 1, 2, 0xffff, half - 1, half, half + 1, 2 * half - 1,
              (half - 1) * half, P - 1, P, P + 1, 1 << 255, LIMIT - 1)

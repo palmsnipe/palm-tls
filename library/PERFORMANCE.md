@@ -1,5 +1,17 @@
 # PalmTLS performance review
 
+## 68K private P-256 key exchange
+
+Against `f7f4755`, median full TLS 1.2 handshake time on the stock-speed
+m515 emulator fell from 13.570 s to 7.410 s cold (45.4%) and from
+13.400 s to 7.290 s on repeat (45.6%). With a TLS 1.3 server requiring
+P-256 after a retry, cold opens fell from 14.470 to 8.370 s and repeat opens
+from 11.350 to 5.230 s. The P-256 key exchange now
+uses the fixed-schedule 68K product kernels shared with X25519. The
+full 68K PRC grew by 2,380 bytes. Peak P-256 stack rose by 164 bytes
+for key generation and 142 bytes for agreement on the linked fixture.
+[Handshake samples, arithmetic checks and footprint](bench/baselines/2026-12-09-dragonball-private-p256)
+
 ## 68K X25519 field squaring
 
 Against `27f1b7a`, median shared-secret computation on the stock-speed

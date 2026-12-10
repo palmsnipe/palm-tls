@@ -104,7 +104,8 @@ For certificate signature and live TLS `CertificateVerify` timings, use
 [Cold and warm m515 handshakes after optimizing P-256 table preparation](baselines/2026-11-21-dragonball-p256-table-prep) ·
 [Four-bit P-256 verification and stock m515 handshakes against `7b524a5`](baselines/2026-12-09-dragonball-p256-verify) ·
 [P-256 field multiplication and stock m515 handshakes against v0.1.13](baselines/2026-12-09-dragonball-p256-products) ·
-[P-256 field squaring and stock m515 handshakes](baselines/2026-12-09-dragonball-p256-squares)
+[P-256 field squaring and stock m515 handshakes](baselines/2026-12-09-dragonball-p256-squares) ·
+[Private P-256 key exchange and full TLS handshakes](baselines/2026-12-09-dragonball-private-p256)
 
 ## DragonBall X25519 and P-256 key exchange
 

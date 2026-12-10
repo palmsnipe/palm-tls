@@ -196,7 +196,7 @@ $(PALM_BUILD)/tls_armlet_68k.o: src/tls_armlet_68k.c include/palm_tls.h | $(PALM
 	$(CC) $(filter-out -mpcrel -fpic,$(COMMON_FLAGS)) -c $< -o $@
 $(COMBA_68K): src/palm_comba_68k.c src/palm_comba_68k.h | $(PALM_BUILD)
 	$(CC) $(filter-out -mpcrel -fpic,$(COMMON_FLAGS)) -c $< -o $@
-$(P256_FIXED_68K): src/tls_p256_68k.c src/palm_word_chain_68k.h src/tls_handshake_profile.h include/palm_tls.h $(P256_INVERSE) $(P256_COMB_68K) $(WOLFSSL_SETTINGS) | $(PALM_BUILD)
+$(P256_FIXED_68K): src/tls_p256_68k.c src/palm_comba_68k.h src/palm_word_chain_68k.h src/tls_handshake_profile.h include/palm_tls.h $(P256_INVERSE) $(P256_COMB_68K) $(WOLFSSL_SETTINGS) | $(PALM_BUILD)
 	$(CC) $(filter-out -mpcrel -fpic,$(COMMON_FLAGS)) -I$(GENERATED) -c $< -o $@
 $(X25519_COMB_68K): tools/generate-x25519-comb.mjs | $(GENERATED)
 	node $< $@
