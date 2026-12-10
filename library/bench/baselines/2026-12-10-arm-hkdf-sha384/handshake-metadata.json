@@ -1,0 +1,222 @@
+{
+  "baseline_commit": "e32210e8098ccb15510c6d21d8e7684ef885d0c5",
+  "published_manifest_sha256": "beb5b9239888bc2d72114148c2b45b39e0ab22a2e3249fdb3b3aeab417430b82",
+  "execution": "Fresh CloudpilotEmu sessions at 100 MIPS with native loopback NetLib redirection and a fresh OpenSSL instance per run. Three runs per board and build, one cp-uarm process at a time.",
+  "order": [
+    "baseline",
+    "local",
+    "candidate"
+  ],
+  "board_order_per_build": [
+    "e2",
+    "tx",
+    "tx",
+    "e2",
+    "e2",
+    "tx"
+  ],
+  "boards": {
+    "e2": "Tungsten E2 (PXA255)",
+    "tx": "Palm TX (PXA270)"
+  },
+  "mips": 100,
+  "tick_hz": 100,
+  "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+  "sessions_sha256": {
+    "e2": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+    "tx": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374"
+  },
+  "tls": "TLSv1.3",
+  "cipher": "TLS_AES_256_GCM_SHA384",
+  "fixture": {
+    "trust_anchor_count": 8,
+    "trust_bytes": 4560,
+    "trust_sha256": "8cbf846c6f56a1c84bfe1bdfa6ed449e1102a608a4722a5ea7bfd2005ce8381a",
+    "leaf_sha256": "89938ee3285702303239ea68297a822f3798a0fc1346bc9aabc6718adfc0a7b4",
+    "port": 19443,
+    "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+    "tls13_group": "p256"
+  },
+  "client_code_sha256": "bf145630c7f6520f69221dd15d978c61aed8219a9cd61b639673f379985e582b",
+  "server_sha256": "bd5d1b1f4fc2c0af45ea74a49c3410c49c544270d73b22f048a100a6ab6d30de",
+  "client": "Unprofiled PalmTLS release benchmark. CA-store and hostname verification for localhost against the same eight roots. Each triple starts with a cache purge. The client asserts the expected session reuse, writes release-probe, checks the OK reply and closes successfully.",
+  "measurement": "Each run uses five cold full, warm full and resumed handshakes in that order. Timing starts after TCP connect immediately before session open and ends after successful handshake. Cold full includes engine load. Application writes, reads and close are outside the timer.",
+  "statistics": "Each board, build and case pools 15 individual open_ticks observations from three independent sessions. Reductions are reference minus candidate, calculated on unrounded values.",
+  "builds": {
+    "baseline": {
+      "source": "Published PalmTLS v0.1.14 full ARM library verified against the GitHub release manifest and SHA256SUMS.",
+      "prc_sha256": "3eb8874e80e56c98ec5472549a53e2fdb5bb63b1ff1bbd65777a950e98162d83",
+      "prc_bytes": 705895,
+      "armc_sha256": "91c0f2bcb6fd27b80bc4690599f9e575ed15d2c97a04900f20697e46119a2854",
+      "armc_bytes": 56172,
+      "bound_benchmark_prc_sha256": "410d67cf948db57ce715ee97ef0b8f1b0d0259045bc5ac24f7981cb2208e16e5"
+    },
+    "local": {
+      "source": "Local full ARM library compiled from v0.1.14 using the same build setup as the candidate.",
+      "prc_sha256": "5c64e5d6e96db6c4290af98ffae35b50418eac1464934e265f05b8ddc79a4582",
+      "prc_bytes": 705939,
+      "armc_sha256": "358429f99a3496e78338d98db26195d80c28b877b3756328ca2227edfd404ad1",
+      "armc_bytes": 56180,
+      "bound_benchmark_prc_sha256": "2729eee8c7ab8f50d7e2a5e6891447496987785fe87799426019fd87916efabb"
+    },
+    "candidate": {
+      "source": "Local full ARM library with the new HKDF implementation.",
+      "prc_sha256": "1183ed78557df8060c62618631e4fcca494fd66f71e6517dfd02cc9e5acf0c79",
+      "prc_bytes": 707147,
+      "armc_sha256": "2c8e0933f01e25e6c59a34af7298eff93c7b441e440a7ba73cb2a069df10251d",
+      "armc_bytes": 56980,
+      "bound_benchmark_prc_sha256": "af1d0ca547aff835c68081fbfd3cd6cabd393160adb3bd49f96066e0c8c62976"
+    }
+  },
+  "runs": [
+    {
+      "board": "e2",
+      "build": "baseline",
+      "run": 1,
+      "results_sha256": "36ebf7f980c5367195a7f948cc2e230eb288c661c848783d10b3a6cd89322487",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "ff595c1cf578dc3f1d52b7267d4571d1878a224617ce7de293bf5f9ae47e7c7d"
+    },
+    {
+      "board": "e2",
+      "build": "baseline",
+      "run": 2,
+      "results_sha256": "83c3e3e4bd07d510e042f25eb91286c639d829ad438666dc9a828f259dfbf19e",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "af1738109560093e0773b9f0b61c04e493fceb67a3304c03d2da61106d062f95"
+    },
+    {
+      "board": "e2",
+      "build": "baseline",
+      "run": 3,
+      "results_sha256": "94b4a3fe116885a21a91a1a5a689da5cf20739c4433031b4661950cc510fea1f",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "137e2258cbe5c464ac6ea68a8187bcc56ccf67daecb4b7979e9c5712f100ac24"
+    },
+    {
+      "board": "tx",
+      "build": "baseline",
+      "run": 1,
+      "results_sha256": "aa7a2f893b8ee49b417303d7eff4c9e2f0344a355b0e1c9cfdd15fdff408f2d1",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "c3c52c4e50bee33f322d60ff0eaf3fba896a109783f9ac7028a034e72abb6118"
+    },
+    {
+      "board": "tx",
+      "build": "baseline",
+      "run": 2,
+      "results_sha256": "931949f3c65bfcf021d4d7806c648fb7121af83e792bfaa3459cf41f96a7e968",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "8dda85c5024d2284cc37bae0154c92f08706d3c7994987d47801d0bc3dbe4b76"
+    },
+    {
+      "board": "tx",
+      "build": "baseline",
+      "run": 3,
+      "results_sha256": "2739d0378f15f12151db3fcb7d5af569de684eac953535e6ef81cd9d85214cb1",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "eeb64961523ed877a744a7ba10d9fc55c74a6877f04c99ff1675a653f3f60bd8"
+    },
+    {
+      "board": "e2",
+      "build": "local",
+      "run": 1,
+      "results_sha256": "7567ddefcb4b80af7c9bee326dccb73fd8ab76196731c17643c6a4b066e8bb12",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "11be6c358a20284a9d8128f363f25c7b51be21dcbc039ff7de5e3ee375b13bc1"
+    },
+    {
+      "board": "e2",
+      "build": "local",
+      "run": 2,
+      "results_sha256": "82636dac6131fbe807d484e0c05ac02ec8012ac1f46b487104db0c9018ba7206",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "259657bd24c614c78072e6953f98d4cf185d3ae8a74531201830444ec396e536"
+    },
+    {
+      "board": "e2",
+      "build": "local",
+      "run": 3,
+      "results_sha256": "5b0821133e69dad6d85772bb7654bf68ae43262be497a4f20788c1863877603d",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "f01fb3cc63eabbc4c8322e643474580a81ecea462e46f0b61c5e47db34457865"
+    },
+    {
+      "board": "tx",
+      "build": "local",
+      "run": 1,
+      "results_sha256": "084df32becb5347faba545c60e87d7a45e29abc9ff8e8c2bc630bd565fe94d78",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "e19c9460cf55867203e6ce5879387ef87f6392c98cdee2cad65cb442da9a10fd"
+    },
+    {
+      "board": "tx",
+      "build": "local",
+      "run": 2,
+      "results_sha256": "3653cdf205478b7b5220ca906294e8e2801f7ce5e61b77b81a50eeef3828a59a",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "4c474a124ed1f14acb6df9fa3bbd0fcd62df89b7bf4eeddd88bf3224e5e9d721"
+    },
+    {
+      "board": "tx",
+      "build": "local",
+      "run": 3,
+      "results_sha256": "3653cdf205478b7b5220ca906294e8e2801f7ce5e61b77b81a50eeef3828a59a",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "17b9570f015b1da31bdba784fded319dfc6ca4a5efb35111647ae51e73669f2a"
+    },
+    {
+      "board": "e2",
+      "build": "candidate",
+      "run": 1,
+      "results_sha256": "a523c754920788e47197f6fe30d0f2c662e0bb9958ec8649a449430a36d7c6f3",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "2a8c9e96efa29f4b23a1d76fdd00a439eef28ac1a125e142a9c619fed598860e"
+    },
+    {
+      "board": "e2",
+      "build": "candidate",
+      "run": 2,
+      "results_sha256": "55b3749af9a0f76eb1695312f993d1f99d830220d020f62ecfaf102eb6734c48",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "ce4bfd0ed063b78fbdb5ef8af3d57cfdd9fc682db24f9042c1231d36c8b9c1c5"
+    },
+    {
+      "board": "e2",
+      "build": "candidate",
+      "run": 3,
+      "results_sha256": "5f4b616a30fc471fa48a8ad390f05c3605519f4ef7416675af26c93f087d8b86",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "ca4509217468705fceeea186271e0733aa0b69b6889e5416f774db5223d77da5"
+    },
+    {
+      "board": "tx",
+      "build": "candidate",
+      "run": 1,
+      "results_sha256": "f87f44222f67657fc5cf4e0f4b33c501c8faf3aa3fe48f70c7ba2e9f7e9c6141",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "7848f2b8db50e6f449f4a7b129c42ea16938d0360a95ef32bb73c690f16618c0"
+    },
+    {
+      "board": "tx",
+      "build": "candidate",
+      "run": 2,
+      "results_sha256": "48106680c933afa489f5189f276bd57f8ef7c2e3aa6b532c5f8fa74b7cd0d927",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "45854044c24861397f82c8e4ff846773caefa3966342025b3a152ad3d4648215"
+    },
+    {
+      "board": "tx",
+      "build": "candidate",
+      "run": 3,
+      "results_sha256": "876250544ddc127119525b4bf307c96130b2b5083a4b0619d462ef45496e3043",
+      "server_log_sha256": "22d42a98fc59c7a0275a3f381abe38ec57a21c4da5863bdd46fb06e3e2cba1dc",
+      "palm_backup_sha256": "674c7fcf2db973f9fba0a76a7d3b832a3ab98ff8cfe3fd101560d34fb360048d"
+    }
+  ],
+  "files_sha256": {
+    "handshake-samples.csv": "73b01ddb3dbe8ff29fac1fb3fab446c4ca842af13ea25cb15b619976a9be85b4",
+    "handshake-summary.csv": "8c9db6938a2a5f3a89218fc9b9c8574398db5d24412c5e6a6fb95cc41b556e2e",
+    "handshake-comparison.csv": "a2fc2386c2abe31b96f29378bc9a72f090c29ef95fc1562db7207305c9ca7501"
+  }
+}

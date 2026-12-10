@@ -38,6 +38,9 @@ int PalmTlsArmletSha512Transform(word64 *digestP, const byte *blockP,
 int PalmTlsArmletHkdfSha256(const byte *keyP, word32 keyLength,
     const byte *messageP, word32 length, byte *outputP, word32 outputLength,
     int expand);
+int PalmTlsArmletHkdfSha384(const byte *keyP, word32 keyLength,
+    const byte *messageP, word32 length, byte *outputP, word32 outputLength,
+    int expand);
 #endif
 int PalmTlsArmletEd25519Field(void *outputP, const void *leftP,
                             const void *rightP, word32 operation);

@@ -1,0 +1,7 @@
+board,reference,case,reference_mean_ms,candidate_mean_ms,mean_saved_ms,mean_saved_pct,reference_median_ms,candidate_median_ms,median_saved_ms,median_saved_pct
+e2,baseline,cold_full,228,226,2,0.88,230,220,10,4.35
+e2,baseline,warm_full,118,118,0,0.0,120,120,0,0.0
+e2,baseline,resumed,82,80,2,2.44,80,80,0,0.0
+tx,baseline,cold_full,230,228,2,0.87,230,230,0,0.0
+tx,baseline,warm_full,120,118,2,1.67,120,120,0,0.0
+tx,baseline,resumed,82,82,0,0.0,80,80,0,0.0

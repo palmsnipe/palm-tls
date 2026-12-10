@@ -1,5 +1,15 @@
 # PalmTLS performance review
 
+## ARM TLS 1.3 key derivation with SHA-384
+
+With AES-256-GCM and P-256, median session open time fell from 260 to
+240 ms cold, 150 to 130 ms warm and 130 to 100 ms resumed against
+published v0.1.14. Both the Tungsten E2 (PXA255) and Palm TX (PXA270)
+gave these medians in CloudpilotEmu at 100 MIPS. Each short HKDF-SHA384
+operation now makes one native call. ChaCha20-Poly1305/SHA-256 control
+means differed by at most 2 ms.
+[Full measurements, native costs and reproduction](bench/baselines/2026-12-10-arm-hkdf-sha384)
+
 ## 0.1.14 compared with published 0.1.13
 
 On the stock-speed m515 emulator, median repeat full handshake time fell

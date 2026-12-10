@@ -35,6 +35,7 @@ static Boolean gArmletChecked;
 static Boolean gArmletEnabled;
 #if defined(PALM_WOLFSSL_WIDE_CERTS) && !defined(PALM_WOLFSSL_BROWSER)
 static Boolean gHmacSha256Enabled;
+static Boolean gHmacSha384Enabled;
 #endif
 #ifdef PALM_WOLFSSL_WIDE_CERTS
 static Boolean gSha512Enabled;
@@ -230,23 +231,35 @@ static Boolean RunSha384KnownAnswer(void)
 #endif
 
 #if defined(PALM_WOLFSSL_WIDE_CERTS) && !defined(PALM_WOLFSSL_BROWSER)
-static Boolean RunHmacSha256KnownAnswer(void)
+/* RFC 4231 test case 1 uses the same key and message for both digests. */
+static Boolean RunHmacKnownAnswer(UInt8 command)
 {
-    static const UInt8 expected[32] = {
+    static const UInt8 sha256[32] = {
         0xb0,0x34,0x4c,0x61,0xd8,0xdb,0x38,0x53,
         0x5c,0xa8,0xaf,0xce,0xaf,0x0b,0xf1,0x2b,
         0x88,0x1d,0xc2,0x00,0xc9,0x83,0x3d,0xa7,
         0x26,0xe9,0x37,0x6c,0x2e,0x32,0xcf,0xf7
     };
+    static const UInt8 sha384[48] = {
+        0xaf,0xd0,0x39,0x44,0xd8,0x48,0x95,0x62,
+        0x6b,0x08,0x25,0xf4,0xab,0x46,0x90,0x7f,
+        0x15,0xf9,0xda,0xdb,0xe4,0x10,0x1e,0xc6,
+        0x82,0xaa,0x03,0x4c,0x7c,0xeb,0xc5,0x9c,
+        0xfa,0xea,0x9e,0xa9,0x07,0x6e,0xde,0x7f,
+        0x4a,0xf1,0x52,0xe8,0xb2,0xfa,0x9c,0xb6
+    };
     PalmTlsArmletMultiplyRequest *requestP = gRequestP;
     requestP->version = PALM_TLS_ARMLET_VERSION;
-    requestP->command = PALM_TLS_ARMLET_COMMAND_HMAC_SHA256;
+    requestP->command = command;
     requestP->leftUsed = 20;
     requestP->rightUsed = 8;
     MemSet(requestP->left, 20, 0x0b);
     MemMove(requestP->right, "Hi There", 8);
-    return PceNativeCall(gArmletEntryP, requestP) == PALM_TLS_ARMLET_SUCCESS &&
-        MemCmp(requestP->output, expected, sizeof(expected)) == 0;
+    if (PceNativeCall(gArmletEntryP, requestP) != PALM_TLS_ARMLET_SUCCESS)
+        return false;
+    if (command == PALM_TLS_ARMLET_COMMAND_HMAC_SHA384)
+        return MemCmp(requestP->output, sha384, sizeof(sha384)) == 0;
+    return MemCmp(requestP->output, sha256, sizeof(sha256)) == 0;
 }
 #endif
 
@@ -520,6 +533,7 @@ void PalmTlsArmletInitialize(DmOpenRef *libraryDbRefP)
     gArmletEnabled = false;
 #if defined(PALM_WOLFSSL_WIDE_CERTS) && !defined(PALM_WOLFSSL_BROWSER)
     gHmacSha256Enabled = false;
+    gHmacSha384Enabled = false;
 #endif
 #ifdef PALM_WOLFSSL_WIDE_CERTS
     gSha512Enabled = false;
@@ -547,7 +561,10 @@ void PalmTlsArmletInitialize(DmOpenRef *libraryDbRefP)
             gSha512Enabled = gArmletEnabled && RunSha384KnownAnswer();
 #endif
 #if defined(PALM_WOLFSSL_WIDE_CERTS) && !defined(PALM_WOLFSSL_BROWSER)
-            gHmacSha256Enabled = gArmletEnabled && RunHmacSha256KnownAnswer();
+            gHmacSha256Enabled = gArmletEnabled &&
+                RunHmacKnownAnswer(PALM_TLS_ARMLET_COMMAND_HMAC_SHA256);
+            gHmacSha384Enabled = gSha512Enabled &&
+                RunHmacKnownAnswer(PALM_TLS_ARMLET_COMMAND_HMAC_SHA384);
 #endif
             gChaChaPolyEnabled = gArmletEnabled && RunChaChaPolyKnownAnswer();
             gEd25519FieldEnabled = gArmletEnabled;
@@ -579,6 +596,7 @@ void PalmTlsArmletShutdown(void)
     gArmletEnabled = false;
 #if defined(PALM_WOLFSSL_WIDE_CERTS) && !defined(PALM_WOLFSSL_BROWSER)
     gHmacSha256Enabled = false;
+    gHmacSha384Enabled = false;
 #endif
 #ifdef PALM_WOLFSSL_WIDE_CERTS
     gSha512Enabled = false;
@@ -639,20 +657,18 @@ int PalmTlsArmletSha512Transform(word64 *digestP, const byte *blockP,
 #endif
 
 #if defined(PALM_WOLFSSL_WIDE_CERTS) && !defined(PALM_WOLFSSL_BROWSER)
-int PalmTlsArmletHkdfSha256(const byte *keyP, word32 keyLength,
+static int HkdfHmac(UInt8 command, UInt16 digestSize,
+    const byte *keyP, word32 keyLength,
     const byte *messageP, word32 length, byte *outputP, word32 outputLength,
     int expand)
 {
     PalmTlsArmletMultiplyRequest *requestP = gRequestP;
-    word32 counterBytes = expand != 0;
-    if (!gHmacSha256Enabled || !requestP || !outputP || !outputLength ||
-        outputLength > 32U || keyLength > PALM_TLS_ARMLET_HMAC_KEY_MAX ||
-        length > PALM_TLS_ARMLET_HMAC_MESSAGE_MAX - counterBytes ||
+    if (!requestP || !outputP || !outputLength || outputLength > digestSize ||
         (!keyP && keyLength) || (!messageP && length))
         return -1;
 
     requestP->version = PALM_TLS_ARMLET_VERSION;
-    requestP->command = PALM_TLS_ARMLET_COMMAND_HMAC_SHA256;
+    requestP->command = command;
     requestP->leftUsed = (UInt8)keyLength;
     if (keyLength) MemMove(requestP->left, keyP, keyLength);
     if (length) MemMove(requestP->right, messageP, length);
@@ -663,8 +679,30 @@ int PalmTlsArmletHkdfSha256(const byte *keyP, word32 keyLength,
         MemMove(outputP, requestP->output, outputLength);
     if (keyLength) MemSet(requestP->left, keyLength, 0);
     if (length) MemSet(requestP->right, length, 0);
-    MemSet(requestP->output, 32, 0);
+    MemSet(requestP->output, digestSize, 0);
     return status == PALM_TLS_ARMLET_SUCCESS ? 0 : -1;
+}
+
+int PalmTlsArmletHkdfSha256(const byte *keyP, word32 keyLength,
+    const byte *messageP, word32 length, byte *outputP, word32 outputLength,
+    int expand)
+{
+    if (!gHmacSha256Enabled || keyLength > PALM_TLS_ARMLET_HMAC_KEY_MAX ||
+        length > PALM_TLS_ARMLET_HMAC_MESSAGE_MAX - (expand != 0))
+        return -1;
+    return HkdfHmac(PALM_TLS_ARMLET_COMMAND_HMAC_SHA256, 32, keyP, keyLength,
+                    messageP, length, outputP, outputLength, expand);
+}
+
+int PalmTlsArmletHkdfSha384(const byte *keyP, word32 keyLength,
+    const byte *messageP, word32 length, byte *outputP, word32 outputLength,
+    int expand)
+{
+    if (!gHmacSha384Enabled || keyLength > PALM_TLS_ARMLET_HMAC_SHA384_KEY_MAX ||
+        length > PALM_TLS_ARMLET_HMAC_SHA384_MESSAGE_MAX - (expand != 0))
+        return -1;
+    return HkdfHmac(PALM_TLS_ARMLET_COMMAND_HMAC_SHA384, 48, keyP, keyLength,
+                    messageP, length, outputP, outputLength, expand);
 }
 #endif
 
@@ -793,6 +831,7 @@ void PalmTlsArmletDisable(void)
     gArmletEnabled = false;
 #if defined(PALM_WOLFSSL_WIDE_CERTS) && !defined(PALM_WOLFSSL_BROWSER)
     gHmacSha256Enabled = false;
+    gHmacSha384Enabled = false;
 #endif
 #ifdef PALM_WOLFSSL_WIDE_CERTS
     gSha512Enabled = false;

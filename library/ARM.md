@@ -186,13 +186,16 @@ remaining 48 rounds. Each round reuses the previous round's XOR for the
 majority function and folds rotations into additions. The routine erases
 the schedule before returning.
 
-The standard ARM TLS 1.3 engine uses the same routine in a single native
-HMAC-SHA256 call for short HKDF extracts and single-block expansions. It
-copies complete aligned words of the key and message, handles tails one
-byte at a time and clears both the hash state and the padded blocks.
-Keys over 64 bytes, messages over 119 bytes including any expansion counter,
-and other digests use wolfSSL's HKDF.
-[PXA255 and PXA270 measurements](bench/baselines/2026-12-08-arm-sha256)
+The standard ARM TLS 1.3 engine performs each short HKDF extract or
+single-block expansion in one native HMAC call. SHA-256 accepts keys up
+to 64 bytes and messages up to 119 bytes. SHA-384 accepts keys up to
+128 bytes and messages up to 111 bytes. The message limit includes the
+one-byte counter on expansion. The two paths share key and message
+packing and clear the padded blocks, hash state and request copies.
+Each digest has its own startup check. Longer requests, other digests
+and failed native calls use wolfSSL's HKDF implementation.
+[SHA-256 measurements](bench/baselines/2026-12-08-arm-sha256) ·
+[SHA-384 measurements](bench/baselines/2026-12-10-arm-hkdf-sha384)
 
 On a reused trust context, a bounded cache can reuse a successful issuer
 signature check for the same ECDSA/SHA-256 certificate and issuer key.
@@ -265,7 +268,8 @@ and emulator workflow are documented in [bench/README.md](bench/README.md).
 Jacobian-to-affine mapping, double-scalar-add vectors covering signed digits and
 a bit-256 carry,
 SHA-256 batches of one through eight blocks and chained requests, HMAC-SHA256
-padding and alignment cases, NIST AES-GCM encrypt
+and HMAC-SHA384 padding and alignment cases, HKDF counter handling and
+fallback, NIST AES-GCM encrypt
 and decrypt vectors, a multi-update AES-GCM vector with AAD, RFC 8439's
 ChaCha20-Poly1305 example, a 1,300-byte ChaCha20-Poly1305 record at odd
 addresses checked against OpenSSL, the rejection of a changed tag, ciphertext

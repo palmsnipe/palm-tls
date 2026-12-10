@@ -192,31 +192,35 @@ def sha512_family(backend, rng):
     return count
 
 
-def hmac_sha256(backend, rng):
+def hmac_vectors(backend, rng, command, digest, key_sizes, message_sizes):
     count = 0
-    edges = [(k, n) for k in (0, 1, 20, 32, 63, 64)
-             for n in (0, 1, 8, 32, 55, 56, 63, 64, 118, 119)]
+    edges = [(k, n) for k in key_sizes for n in message_sizes]
+    key_limit = max(key_sizes) + 1
+    message_limit = max(message_sizes) + 1
     # Exercise each key and message length through both word and byte copies.
-    for key_size, size in edges + [(n % 65, n) for n in range(120)]:
+    lengths = [(n % key_limit, n % message_limit) for n in range(max(key_limit, message_limit))]
+    for key_size, size in edges + lengths:
         key = bytes(rng.getrandbits(8) for _ in range(key_size))
         message = bytes(rng.getrandbits(8) for _ in range(size))
         for skew in range(4):
-            data = request(15)
+            data = request(command)
             data[1], data[2] = key_size, size
             data[LEFT:] = b'\xa5' * (REQUEST_SIZE - LEFT)
             data[LEFT:LEFT + key_size] = key
             data[RIGHT:RIGHT + size] = message
             expected = data[:]
-            expected[OUTPUT:OUTPUT + 32] = hmac.digest(key, message, 'sha256')
+            tag = hmac.digest(key, message, digest)
+            expected[OUTPUT:OUTPUT + len(tag)] = tag
             assert backend.invoke(data, skew) == SUCCESS
-            assert data == expected, (key_size, size, skew)
+            assert data == expected, (digest, key_size, size, skew)
             count += 1
-    for key_size, size in ((65, 0), (1, 120)):
-        data = request(15)
+    for key_size, size in ((key_limit, 0), (1, message_limit), (255, 255)):
+        data = request(command)
         data[1], data[2] = key_size, size
-        data[OUTPUT:OUTPUT + 32] = b'\xa5' * 32
+        data[OUTPUT:] = b'\xa5' * (REQUEST_SIZE - OUTPUT)
+        before = data[:]
         assert backend.invoke(data) == ERROR
-        assert data[OUTPUT:OUTPUT + 32] == b'\xa5' * 32
+        assert data == before
     return count
 
 
@@ -1214,7 +1218,10 @@ def main():
     public_cases = public_arithmetic(backend, random.Random(4096))
     sha256_cases = sha256(backend, random.Random(256))
     sha_cases = sha512_family(backend, random.Random(384))
-    hmac_cases = hmac_sha256(backend, random.Random(5869))
+    hmac_cases = hmac_vectors(backend, random.Random(5869), 15, 'sha256',
+                              (0, 1, 20, 32, 63, 64), (0, 1, 8, 32, 55, 56, 63, 64, 118, 119))
+    hmac384_cases = hmac_vectors(backend, random.Random(4231), 19, 'sha384',
+                                 (0, 1, 20, 48, 127, 128), (0, 1, 8, 48, 63, 64, 110, 111))
     inverses, multiplies, verifies = p256(backend, rng)
     validations = p256_validation(backend, rng)
     orders = order_scalars(backend, rng)
@@ -1228,7 +1235,7 @@ def main():
           f'{signatures} ECDSA valid/tampered cases, {ed_fields} Ed25519 field cases, '
           f'{public_cases} public-key arithmetic cases, {sha256_cases} SHA-256 vectors, '
           f'{sha_cases} SHA-384/512 vectors, '
-          f'{hmac_cases} HMAC-SHA256 vectors; '
+          f'{hmac_cases} HMAC-SHA256 and {hmac384_cases} HMAC-SHA384 vectors; '
           'alignment offsets 0..3')
 
 

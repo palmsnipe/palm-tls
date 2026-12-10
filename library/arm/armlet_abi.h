@@ -58,6 +58,11 @@
  * caller-owned, word-aligned key context and processes the first record.
  * INIT = 0 reuses that context with a fresh nonce and record state. */
 #define PALM_TLS_ARMLET_COMMAND_AES_GCM_CACHED_RECORD 18
+/* Same key/message layout as HMAC-SHA256. The message and SHA-384
+ * padding fit in one 128-byte block. Output is the 48-byte digest. */
+#define PALM_TLS_ARMLET_COMMAND_HMAC_SHA384 19
+#define PALM_TLS_ARMLET_HMAC_SHA384_KEY_MAX 128
+#define PALM_TLS_ARMLET_HMAC_SHA384_MESSAGE_MAX 111
 #define PALM_TLS_ARMLET_GCM_CACHE_INIT 1
 #define PALM_TLS_ARMLET_GCM_CACHE_ADDRESS 84
 #define PALM_TLS_ARMLET_GCM_CACHE_BYTES 756

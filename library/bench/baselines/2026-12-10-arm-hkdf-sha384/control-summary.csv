@@ -1,0 +1,13 @@
+board,build,case,samples,mean_ms,median_ms,min_ms,max_ms
+e2,baseline,cold_full,5,228,230,220,240
+e2,baseline,warm_full,5,118,120,110,120
+e2,baseline,resumed,5,82,80,80,90
+tx,baseline,cold_full,5,230,230,220,240
+tx,baseline,warm_full,5,120,120,120,120
+tx,baseline,resumed,5,82,80,80,90
+e2,candidate,cold_full,5,226,220,220,240
+e2,candidate,warm_full,5,118,120,110,120
+e2,candidate,resumed,5,80,80,80,80
+tx,candidate,cold_full,5,228,230,220,240
+tx,candidate,warm_full,5,118,120,110,120
+tx,candidate,resumed,5,82,80,80,90

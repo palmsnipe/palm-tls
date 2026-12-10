@@ -491,19 +491,14 @@ static void Sha256Init(u32 state[8])
         state[i] = iv[i];
 }
 
-static u32 HmacSha256(const volatile u8 *keyP, u32 keyLength,
-                      const volatile u8 *messageP, u32 length,
-                      volatile u8 *outputP)
+/* Both short HMAC paths start with a full key pad, followed by the
+ * message and SHA-2 padding. The supported bit lengths fit in 32 bits. */
+static __inline__ __attribute__((always_inline))
+void HmacPrepareInner(u32 *blockWords, u32 blockSize, u32 innerSize,
+                      const volatile u8 *keyP, u32 keyLength,
+                      const volatile u8 *messageP, u32 length)
 {
-    u32 state[8], blockWords[48];
     u8 *blocks = (u8 *)blockWords;
-    if (keyLength > PALM_TLS_ARMLET_HMAC_KEY_MAX ||
-        length > PALM_TLS_ARMLET_HMAC_MESSAGE_MAX)
-        return PALM_TLS_ARMLET_ERROR;
-
-    /* The inner hash starts with a full key-pad block. The message
-     * length chooses whether its padding needs a third block. */
-    u32 innerSize = length <= 55U ? 128U : 192U;
     /* Both request fields share the same alignment. Copy complete words
      * when possible, leaving the tails and unaligned inputs to byte loads. */
     u32 keyBytes = 0, messageBytes = 0;
@@ -515,20 +510,36 @@ static u32 HmacSha256(const volatile u8 *keyP, u32 keyLength,
         for (u32 i = 0; i < keyBytes / 4U; i++)
             blockWords[i] = key[i] ^ 0x36363636U;
         for (u32 i = 0; i < messageBytes / 4U; i++)
-            blockWords[16U + i] = message[i];
+            blockWords[blockSize / 4U + i] = message[i];
     }
-    for (u32 i = keyBytes / 4U; i < 16U; i++)
+    for (u32 i = keyBytes / 4U; i < blockSize / 4U; i++)
         blockWords[i] = 0x36363636U;
     for (u32 i = keyBytes; i < keyLength; i++)
         blocks[i] ^= keyP[i];
     /* Clear from the word containing the padding bit. Any message
      * bytes sharing that word are copied by the byte loop below. */
-    for (u32 i = 16U + length / 4U; i < innerSize / 4U - 1U; i++)
+    for (u32 i = blockSize / 4U + length / 4U; i < innerSize / 4U - 1U; i++)
         blockWords[i] = 0;
     for (u32 i = messageBytes; i < length; i++)
-        blocks[64U + i] = messageP[i];
-    blocks[64U + length] = 0x80U;
-    WriteBigEndian32(blocks + innerSize - 4U, (64U + length) * 8U);
+        blocks[blockSize + i] = messageP[i];
+    blocks[blockSize + length] = 0x80U;
+    WriteBigEndian32(blocks + innerSize - 4U, (blockSize + length) * 8U);
+}
+
+/* Keep each HMAC workspace out of the shared ARMlet dispatch frame. */
+static __attribute__((noinline))
+u32 HmacSha256(const volatile u8 *keyP, u32 keyLength,
+               const volatile u8 *messageP, u32 length,
+               volatile u8 *outputP)
+{
+    u32 state[8], blockWords[48];
+    u8 *blocks = (u8 *)blockWords;
+    if (keyLength > PALM_TLS_ARMLET_HMAC_KEY_MAX ||
+        length > PALM_TLS_ARMLET_HMAC_MESSAGE_MAX)
+        return PALM_TLS_ARMLET_ERROR;
+
+    u32 innerSize = length <= 55U ? 128U : 192U;
+    HmacPrepareInner(blockWords, 64U, innerSize, keyP, keyLength, messageP, length);
     Sha256Init(state);
     Sha256Blocks(state, blocks, innerSize / 64U);
 
@@ -652,8 +663,7 @@ u64 Sha512Schedule(u64 words[16], u32 round)
                  round + 7U, word(round + 7U)); \
 } while (0)
 
-static u32 Sha512Transform(const volatile u8 *stateP, const volatile u8 *blockP,
-                           volatile u8 *outputP, u32 blockCount)
+static void Sha512Blocks(u64 state[8], const volatile u8 *blockP, u32 blockCount)
 {
     static const u64 constants[80] = {
         0x428a2f98d728ae22ULL, 0x7137449123ef65cdULL,
@@ -697,12 +707,8 @@ static u32 Sha512Transform(const volatile u8 *stateP, const volatile u8 *blockP,
         0x4cc5d4becb3e42b6ULL, 0x597f299cfc657e2aULL,
         0x5fcb6fab3ad6faecULL, 0x6c44198c4a475817ULL
     };
-    u64 state[8], words[16], v[8];
+    u64 words[16], v[8];
     u32 round, block;
-    if (blockCount == 0U || blockCount > PALM_TLS_ARMLET_SHA512_MAX_BLOCKS)
-        return PALM_TLS_ARMLET_ERROR;
-    for (round = 0; round < 8U; round++)
-        state[round] = ReadBigEndian64(stateP + round * 8U);
     for (block = 0; block < blockCount; block++) {
         for (round = 0; round < 16U; round++)
             words[round] = ReadBigEndian64(blockP + block * 128U + round * 8U);
@@ -719,17 +725,79 @@ static u32 Sha512Transform(const volatile u8 *stateP, const volatile u8 *blockP,
         for (round = 0; round < 8U; round++)
             state[round] += v[round];
     }
-    for (round = 0; round < 8U; round++) {
-        WriteBigEndian32(outputP + round * 8U, (u32)(state[round] >> 32U));
-        WriteBigEndian32(outputP + round * 8U + 4U, (u32)state[round]);
-    }
-    ClearSecret(state, sizeof(state));
     ClearSecret(words, sizeof(words));
     ClearSecret(v, sizeof(v));
-    return PALM_TLS_ARMLET_SUCCESS;
 }
 #undef SHA512_EIGHT_ROUNDS
 #undef SHA512_ROUND
+
+static void Sha512WriteWords(volatile u8 *outputP, const u64 state[8], u32 count)
+{
+    for (u32 i = 0; i < count; i++) {
+        WriteBigEndian32(outputP + i * 8U, (u32)(state[i] >> 32U));
+        WriteBigEndian32(outputP + i * 8U + 4U, (u32)state[i]);
+    }
+}
+
+static u32 Sha512Transform(const volatile u8 *stateP, const volatile u8 *blockP,
+                           volatile u8 *outputP, u32 blockCount)
+{
+    u64 state[8];
+    if (blockCount == 0U || blockCount > PALM_TLS_ARMLET_SHA512_MAX_BLOCKS)
+        return PALM_TLS_ARMLET_ERROR;
+    for (u32 i = 0; i < 8U; i++)
+        state[i] = ReadBigEndian64(stateP + i * 8U);
+    Sha512Blocks(state, blockP, blockCount);
+    Sha512WriteWords(outputP, state, 8U);
+    ClearSecret(state, sizeof(state));
+    return PALM_TLS_ARMLET_SUCCESS;
+}
+
+static void Sha384Init(u64 state[8])
+{
+    static const u64 iv[8] = {
+        0xcbbb9d5dc1059ed8ULL, 0x629a292a367cd507ULL,
+        0x9159015a3070dd17ULL, 0x152fecd8f70e5939ULL,
+        0x67332667ffc00b31ULL, 0x8eb44a8768581511ULL,
+        0xdb0c2e0d64f98fa7ULL, 0x47b5481dbefa4fa4ULL
+    };
+    for (u32 i = 0; i < 8U; i++)
+        state[i] = iv[i];
+}
+
+static __attribute__((noinline))
+u32 HmacSha384(const volatile u8 *keyP, u32 keyLength,
+               const volatile u8 *messageP, u32 length,
+               volatile u8 *outputP)
+{
+    u64 state[8];
+    u32 blockWords[64];
+    u8 *blocks = (u8 *)blockWords;
+    if (keyLength > PALM_TLS_ARMLET_HMAC_SHA384_KEY_MAX ||
+        length > PALM_TLS_ARMLET_HMAC_SHA384_MESSAGE_MAX)
+        return PALM_TLS_ARMLET_ERROR;
+
+    HmacPrepareInner(blockWords, 128U, sizeof(blockWords), keyP, keyLength,
+                     messageP, length);
+    Sha384Init(state);
+    Sha512Blocks(state, blocks, 2U);
+
+    /* Switch the first block from ipad to opad. The second block holds
+     * the first six state words, the padding bit and a 128-bit length. */
+    for (u32 i = 0; i < 32U; i++)
+        blockWords[i] ^= 0x36363636U ^ 0x5c5c5c5cU;
+    Sha512WriteWords(blocks + 128U, state, 6U);
+    for (u32 i = 44U; i < 63U; i++)
+        blockWords[i] = 0;
+    blocks[176] = 0x80U;
+    WriteBigEndian32(blocks + 252U, 176U * 8U);
+    Sha384Init(state);
+    Sha512Blocks(state, blocks, 2U);
+    Sha512WriteWords(outputP, state, 6U);
+    ClearSecret(state, sizeof(state));
+    ClearSecret(blockWords, sizeof(blockWords));
+    return PALM_TLS_ARMLET_SUCCESS;
+}
 
 static void AesExpand(const volatile u8 *keyP, AliasU32 *words,
                       u32 keyLength, u32 rounds)
@@ -3869,6 +3937,8 @@ u32 PalmTlsArmletEntry(const void *emulStateP, void *userDataP,
         return HmacSha256(leftP, requestP[1], rightP, requestP[2], outputP);
     if (requestP[3] == PALM_TLS_ARMLET_COMMAND_SHA512_TRANSFORM)
         return Sha512Transform(leftP, rightP, outputP, requestP[2]);
+    if (requestP[3] == PALM_TLS_ARMLET_COMMAND_HMAC_SHA384)
+        return HmacSha384(leftP, requestP[1], rightP, requestP[2], outputP);
     if (requestP[3] == PALM_TLS_ARMLET_COMMAND_AES_GCM)
         return AesGcm(leftP, rightP, outputP, requestP[1]);
     if (requestP[3] == PALM_TLS_ARMLET_COMMAND_AES_GCM_RECORD ||
