@@ -333,13 +333,40 @@ RSA_SCOPE u32 PalmTlsArmletRsaReduce(const volatile u8 *value, u32 valueUsed,
     return WriteRsaLimbs(output, c + words, words);
 }
 
+/* Accumulate v[i]*v[j] only for i < j. The low half starts at zero and
+ * each row initializes the next high word with its carry. */
+static void RsaSquareWords(u32 *product, const u32 *v, u32 words)
+{
+    for (u32 i = 0; i + 1 < words; i++)
+        product[words + i] = AddProduct(product + 2 * i + 1, v + i + 1,
+                                        words - i - 1, v[i]);
+    product[2 * words - 1] = 0;
+
+    /* Merge in pairs of words. Doubling the cross terms and adding the
+     * diagonal square can each carry one bit, so the next carry is 0..2.
+     * Even (2^32 - 1)^2 + 2 fits in the 64-bit square below. */
+    u32 carry = 0;
+    for (u32 i = 0; i < words; i++) {
+        u64 square = (u64)v[i] * v[i] + carry;
+        u64 cross = ((u64)product[2 * i + 1] << 32) | product[2 * i];
+        u64 sum = 2 * cross + square;
+        product[2 * i] = (u32)sum;
+        product[2 * i + 1] = (u32)(sum >> 32);
+        carry = (u32)(cross >> 63) + (sum < square);
+    }
+}
+
 /* Both operands are below m. The accumulator can also be the multiplier. */
 static u32 RsaMontgomeryMultiply(u32 *v, const u32 *b, const u32 *m,
                                  u32 words, u32 inverse, u32 *product)
 {
     for (u32 i = 0; i < words; i++) product[i] = 0;
-    for (u32 i = 0; i < words; i++)
-        product[i + words] = AddProduct(product + i, b, words, v[i]);
+    if (v == b) {
+        RsaSquareWords(product, v, words);
+    } else {
+        for (u32 i = 0; i < words; i++)
+            product[i + words] = AddProduct(product + i, b, words, v[i]);
+    }
     product[2 * words] = 0;
     if (!RsaReduceWords(product, m, words, inverse)) return 0;
     for (u32 i = 0; i < words; i++) v[i] = product[i + words];

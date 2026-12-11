@@ -1263,6 +1263,15 @@ def rsa_public_65537(backend, rng):
         for _ in range(10):
             m = rng.randrange(radix // 2, radix) | 1
             cases.append((rng.randrange(m), m))
+        # With m = R - 1, Montgomery conversion preserves the input pattern.
+        # Repeated 0xffff0000 limbs force a carry of two across the interior
+        # word pairs when doubling cross-products and adding diagonal squares.
+        cases.extend([
+            (modulus - (1 << 32) - 1, modulus),
+            (radix - (1 << 32), radix - 1),
+            (int('ffffffff00000000' * (words // 2), 16), radix - 1),
+            (int('ffff0000' * words, 16), radix - 1),
+        ])
         for i, (x, m) in enumerate(cases):
             data = request(20)
             data[1] = words

@@ -1,0 +1,7 @@
+cpu,command,modulus_bits,case,offset,result_digits,baseline_touched_bytes,candidate_touched_bytes,baseline_reserved_bytes,candidate_reserved_bytes
+pxa255,20,2048,representative,0,128,1620,1620,1620,1620
+pxa255,20,3072,representative,0,192,2260,2260,2260,2260
+pxa255,20,4096,representative,0,256,2900,2900,2900,2900
+pxa270,20,2048,representative,0,128,1620,1620,1620,1620
+pxa270,20,3072,representative,0,192,2260,2260,2260,2260
+pxa270,20,4096,representative,0,256,2900,2900,2900,2900

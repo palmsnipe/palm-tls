@@ -318,6 +318,14 @@ error leave the original integer intact for wolfSSL. Each eligible operation
 then needs one native call, including Montgomery setup and conversion.
 [Algorithm, stack use and TLS measurements](bench/baselines/2026-12-10-arm-rsa65537)
 
+Of the 24 Montgomery products in command 20, six setup operations and
+16 exponentiation steps are squares. For each square, the ARMlet
+computes each off-diagonal product once, doubles the sum and adds the
+diagonal squares. It reuses the existing product buffer. The two
+multiplications by the original input and the Montgomery reduction
+are unchanged.
+[RSA squaring measurements on both XScale models](bench/baselines/2026-12-11-arm-rsa-square)
+
 TLS Tester exposes cold engine-load and handshake timings from the shared
 library alongside NetLib, DNS, TCP, and HTTP phases. P-256, SHA-256 and AES-GCM
 already have native paths; remaining candidates include the remaining 68K

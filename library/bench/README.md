@@ -40,7 +40,8 @@ These comparisons cover cold, warm and resumed connections on cp-uarm at
 [Storage-backed engine relocation](baselines/2026-11-20-arm-xscale-relocation) ·
 [Cold P-256 signature verification against v0.1.12](baselines/2026-11-20-arm-xscale-cold-verify) ·
 [Cold trust setup and engine loading against a8e249d](baselines/2026-11-21-arm-xscale-startup) ·
-[RSA issuer signatures on repeat full opens against 1e0c1ff](baselines/2026-12-11-arm-rsa-cert-cache)
+[RSA issuer signatures on repeat full opens against 1e0c1ff](baselines/2026-12-11-arm-rsa-cert-cache) ·
+[RSA-65537 squaring and TLS handshakes against c34de3a](baselines/2026-12-11-arm-rsa-square)
 
 ## DragonBall TLS 1.3 handshakes
 

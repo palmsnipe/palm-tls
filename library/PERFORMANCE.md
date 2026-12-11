@@ -1,5 +1,17 @@
 # PalmTLS performance review
 
+## ARM RSA public-key squaring
+
+Dedicated squaring reduced the ARM instruction count for a public
+RSA-65537 operation by 17.1% at 2048 bits, 18.7% at 3072 bits and
+19.6% at 4096 bits compared with `c34de3a`. Peak stack use stayed
+unchanged. With an RSA-4096 issuer and a P-256 server, the median
+cold TLS 1.3 handshake fell from 210 to 200 ms on both XScale emulators.
+Including engine loading, the median open fell from 250 to 240 ms on
+the Palm TX and stayed at 240 ms on the Tungsten E2. Each ARM package
+grew by 176 bytes.
+[ARM counts, timing controls and full TLS results](bench/baselines/2026-12-11-arm-rsa-square)
+
 ## ARM TLS 1.3 repeat handshakes with RSA issuers
 
 Compared with `1e0c1ff`, the median repeat full open with a P-256

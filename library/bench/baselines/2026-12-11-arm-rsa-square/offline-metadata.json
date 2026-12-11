@@ -1,0 +1,123 @@
+{
+  "measurement": "PceNativeCall, command 20, exponent 65537. Guest TimGetTicks at 100 Hz, cp-uarm at 100 MIPS. No networking or profiling.",
+  "baseline_commit": "c34de3a1544c380bb355ddb3066c619f091245dc",
+  "sampling": "One checked warmup and five checked batches per case per fresh session. Sessions are listed in collection order. The balanced comparison pools the first two sessions per board and build. The all-observation comparison also includes the third TX candidate session. Negative change means less elapsed time.",
+  "rsa_batches": {
+    "rsa_public_2048": 64,
+    "rsa_public_3072": 32,
+    "rsa_public_4096": 16
+  },
+  "operands": "Full-width representative and odd high-bit-set synthetic modulus from 2026-12-10-arm-rsa65537/count-rsa65537.py. No private keys. Every call checks its result length. The complete request, including the Python pow result, is checked after each batch.",
+  "controls": {
+    "reference_us_per_op": {
+      "chacha_encrypt_16384": 2968.75,
+      "gcm_decrypt_16384": 12343.75
+    },
+    "source": "2026-12-08-arm-sha256/offline-metadata.json",
+    "rule": "A session passes when both 16 KiB control medians are within 5% of the historical reference. Initial TX candidate runs hit the three-attempt cap. All sessions are retained and flagged. Other cp-uarm jobs were active outside this project, so treat guest timings as indicative."
+  },
+  "session_sha256": {
+    "e2": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+    "tx": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374"
+  },
+  "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+  "benchmark_code_sha256": "afddfc18e0e95f2ba4910faf1b53345887d7fcfc02337798793cee6385adc79f",
+  "vectors_sha256": "4671ab9c72ef3f76f49cdb392ff4df884f57509bc6e8c68f99f47940d5fcb4a2",
+  "builds": {
+    "baseline": {
+      "arm_image_sha256": "ac85bdde90cca7441e46ce1f1c790414ef7bd3c9399d45e3198099ca44a2334b",
+      "arm_image_bytes": 51676,
+      "library_sha256": "2b6379dbc5f20646af8790e9a841d68e5cdce11c968525d102ed97cd17461fef",
+      "prc_sha256": "e50fd76425375ed7240c70896ada1480fa4d50f028d4480eabf77dd81d4d2eb2"
+    },
+    "candidate": {
+      "arm_image_sha256": "7eaaaced31af749ffe4ed7c3201909163388670d559b1618719d83f759f6559e",
+      "arm_image_bytes": 51852,
+      "library_sha256": "cc4d06561aedec8ce3fb0a8565753e3220935b6c5f6b6051671ce9309a77cd6a",
+      "prc_sha256": "4d9bdb5b4078d5a74de3661c661e727c085ca29ad753a0efc9fa9eee86452e6e"
+    }
+  },
+  "trials": [
+    {
+      "session": "e2-baseline-1",
+      "results_sha256": "d56b2234a83270f1d8300bd261d31c6ebf6472a8120c1f8c9daedbb6b0654d50",
+      "control_medians_us": {
+        "chacha_encrypt_16384": 2968.75,
+        "gcm_decrypt_16384": 12187.5
+      },
+      "controls_ok": true
+    },
+    {
+      "session": "tx-candidate-1",
+      "results_sha256": "2242dc939dcf8b435c09689f2362670b409b662ebb9949efb7ec4eb68a3d729a",
+      "control_medians_us": {
+        "chacha_encrypt_16384": 2968.75,
+        "gcm_decrypt_16384": 13125.0
+      },
+      "controls_ok": false
+    },
+    {
+      "session": "tx-candidate-2",
+      "results_sha256": "0e548195d53f608bdcb297aa8d8939f00cbcabf09ec82c240bb26dae3edccb0c",
+      "control_medians_us": {
+        "chacha_encrypt_16384": 2968.75,
+        "gcm_decrypt_16384": 13125.0
+      },
+      "controls_ok": false
+    },
+    {
+      "session": "tx-candidate-3",
+      "results_sha256": "a62a968d8a6d2122b5399fdb1bed9780189017d59b8d75c4bece7b426f6c0bcd",
+      "control_medians_us": {
+        "chacha_encrypt_16384": 3125.0,
+        "gcm_decrypt_16384": 13125.0
+      },
+      "controls_ok": false
+    },
+    {
+      "session": "tx-baseline-1",
+      "results_sha256": "791a4796c30eb48e48b13e62cb786275cbb505aed9911c58d890d967ea8a96d9",
+      "control_medians_us": {
+        "chacha_encrypt_16384": 3437.5,
+        "gcm_decrypt_16384": 14375.0
+      },
+      "controls_ok": false
+    },
+    {
+      "session": "e2-candidate-1",
+      "results_sha256": "9948154532a35f68b3ce333167a96df0b35f920898038d87801b9257a8aded8d",
+      "control_medians_us": {
+        "chacha_encrypt_16384": 2968.75,
+        "gcm_decrypt_16384": 11875.0
+      },
+      "controls_ok": true
+    },
+    {
+      "session": "e2-candidate-2",
+      "results_sha256": "9992de48ab731e2c7f064c807d293cd102c4ea3fd410126757238b173689133d",
+      "control_medians_us": {
+        "chacha_encrypt_16384": 2968.75,
+        "gcm_decrypt_16384": 11875.0
+      },
+      "controls_ok": true
+    },
+    {
+      "session": "tx-baseline-2",
+      "results_sha256": "2f0c24410ac36e07bfeb46ce66bd6a0d23a36ba66343b7adc7bbcc6402a2d897",
+      "control_medians_us": {
+        "chacha_encrypt_16384": 2968.75,
+        "gcm_decrypt_16384": 13125.0
+      },
+      "controls_ok": false
+    },
+    {
+      "session": "e2-baseline-2",
+      "results_sha256": "1dd17fea27fc6b5b8dbdf80fd056a640c3af3ff383c73889cd8338ca48b8cfc3",
+      "control_medians_us": {
+        "chacha_encrypt_16384": 2968.75,
+        "gcm_decrypt_16384": 12500.0
+      },
+      "controls_ok": true
+    }
+  ]
+}
