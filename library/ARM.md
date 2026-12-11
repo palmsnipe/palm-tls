@@ -260,6 +260,15 @@ entire integer for every byte and adds no native calls. The importer keeps
 wolfSSL's original loop for full-capacity and truncated inputs to preserve
 its error handling. [Binary import measurements](bench/baselines/2026-12-10-arm-import)
 
+The ARM profiles also export minimal-length unsigned magnitudes directly
+from 16-bit digits. This path writes the most significant byte first and
+supports odd output addresses. P-256 public coordinates and the ECDH
+result no longer require a second heap copy of the integer. When the
+output might overlap active digits, wolfSSL uses its original copy.
+Minimal-length export remains variable-time. The separate fixed-length
+constant-time exporter used by RSA is unchanged.
+[Binary export measurements](bench/baselines/2026-12-10-arm-export)
+
 Generic TFM multiplication and the wide public-key path pack both inputs
 into 32-bit words once per call. The shorter operand supplies the multiplier
 for each row. Its words occupy the slots where the row carries will be

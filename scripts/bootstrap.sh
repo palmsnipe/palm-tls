@@ -73,6 +73,7 @@ patches=(
   wolfssl-palm-arm-hkdf-sha384.patch
   wolfssl-palm-arm-rsa65537.patch
   wolfssl-palm-arm-binary-import.patch
+  wolfssl-palm-arm-binary-export.patch
   wolfssl-palm-reuse-identical-names.patch
   wolfssl-palm-direct-p256-verify.patch
   wolfssl-palm-arm-public-base64.patch

@@ -1,0 +1,36 @@
+{
+  "fixture": "mixed",
+  "browser_prc_sha256": "c9fedab8bded68af9b18a946878e6a890cb7700e944cf7267bd8770aaeedd088",
+  "full_prc_sha256": "0cf8300be5530d372c1e3b895bc20f5abe403e92feb3520010f23613d4ab187f",
+  "browser": {
+    "e2": {
+      "cold_full": 5,
+      "warm_full": 5,
+      "resumed": 5,
+      "palm_backup_sha256": "4c1816f99bf6c9d96742aec25f169e2f9f1565a9d14042f9a92aef70dc5521dc",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    "tx": {
+      "cold_full": 5,
+      "warm_full": 5,
+      "resumed": 5,
+      "palm_backup_sha256": "e494a870b5b441b4aab83d6bc8eb781e73f3741e21e1554a9b7dd72b9fefee7b",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    }
+  },
+  "corrupt_signature": {
+    "e2": {
+      "guest_result": "# failure,cold_full,0,0,7,0",
+      "server_error": "[SSL: SSLV3_ALERT_BAD_CERTIFICATE] ssl/tls alert bad certificate (_ssl.c:1011)",
+      "palm_backup_sha256": "d34864dd574463a0f1a8bce357c6a86719a78fb2a6037df68e3ead9774c5e2b0",
+      "server_log_sha256": "2dabf63d026de1082d03486379859c8101073913cbeb817b39bc28d24ce49c17"
+    },
+    "tx": {
+      "guest_result": "# failure,cold_full,0,0,7,0",
+      "server_error": "[SSL: SSLV3_ALERT_BAD_CERTIFICATE] ssl/tls alert bad certificate (_ssl.c:1011)",
+      "palm_backup_sha256": "241b4488c0d8101bbce97a5b79cfb896ed0f9e314f1e74b840b9b0cf8628b42d",
+      "server_log_sha256": "2dabf63d026de1082d03486379859c8101073913cbeb817b39bc28d24ce49c17"
+    }
+  },
+  "corrupt_leaf_der_sha256": "a200958be13bb36953ba59e117638165efcbbd863095b1da03c536de96e41493"
+}

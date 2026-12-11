@@ -1,5 +1,15 @@
 # PalmTLS performance review
 
+## Binary integer export on ARM devices
+
+Compared with `fe8e778`, direct export of P-256 coordinates and shared
+secrets removed a 1,044-byte temporary allocation per export in TLS 1.3.
+Mean warm opens fell from 131.6 to 122.8 ms on the emulated Tungsten E2
+and from 131.2 to 124.2 ms on the Palm TX. Each mean covers 50 opens
+across four certificate chains. The Palm clock ticks every 10 ms, so
+individual measurements overlap. The Full ARM PRC grew by 344 bytes.
+[Handshake timings, memory and instruction counts](bench/baselines/2026-12-10-arm-export)
+
 ## Binary integer import on ARM devices
 
 Compared with `01f901d`, reading two bytes per 16-bit digit cut median

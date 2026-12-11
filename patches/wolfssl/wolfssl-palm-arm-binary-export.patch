@@ -1,0 +1,37 @@
+diff --git a/wolfcrypt/src/tfm.c b/wolfcrypt/src/tfm.c
+--- a/wolfcrypt/src/tfm.c
++++ b/wolfcrypt/src/tfm.c
+@@ -4410,4 +4410,33 @@
+ int fp_to_unsigned_bin(const fp_int *a, unsigned char *b)
+ {
++#if defined(PALM_WOLFSSL_ARMLET_MATH) && DIGIT_BIT == 16
++  /* Minimal unsigned magnitude only. Keep the fixed-length and constant-
++   * time exporters separate. The original copy handles overlapping data. */
++  int used = a->used;
++  wc_ptr_t src = (wc_ptr_t)a->dp;
++  wc_ptr_t dst = (wc_ptr_t)b;
++  if (used == 0)
++      return FP_OKAY;
++  if (used < 0 || used > FP_SIZE)
++      return FP_VAL;
++  if ((dst > src ? dst - src : src - dst) >= (wc_ptr_t)used * sizeof(fp_digit)) {
++      const fp_digit* digit = a->dp + used;
++      fp_digit top;
++      /* For a noncanonical all-zero input with used > 0, the generic
++       * loop writes one zero before its first division clamps the value. */
++      while (digit > a->dp + 1 && digit[-1] == 0)
++          --digit;
++      top = *--digit;
++      if (top > 0xff)
++          *b++ = (unsigned char)(top >> 8);
++      *b++ = (unsigned char)top;
++      while (digit != a->dp) {
++          fp_digit next = *--digit;
++          *b++ = (unsigned char)(next >> 8);
++          *b++ = (unsigned char)next;
++      }
++      return FP_OKAY;
++  }
++#endif
+   int     x;
+    WC_DECLARE_VAR(t, fp_int, 1, 0);
