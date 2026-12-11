@@ -1,5 +1,15 @@
 # PalmTLS performance review
 
+## ARM RSA public exponentiation
+
+Compared with `cd17458`, a warm TLS 1.3 handshake with an RSA-2048 issuer
+and a P-256 server key fell from 480 to 270 ms on both the emulated
+Tungsten E2 and Palm TX. With an RSA-2048 server key, the client also
+verifies an RSA-PSS handshake signature. Warm opens fell from 810 to
+390 ms. A smaller RSA-4096 issuer sample fell from 1,380 to 630 ms.
+All resumed medians stayed at 100 ms. The Full ARM PRC grew by 1,728 bytes.
+[Cold and warm results, native costs and reproduction](bench/baselines/2026-12-10-arm-rsa65537)
+
 ## ARM integer multiplication and RSA verification
 
 Compared with `bbddc3c`, a 2048-bit generic multiplication took 76.9%

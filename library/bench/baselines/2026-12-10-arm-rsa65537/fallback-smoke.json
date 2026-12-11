@@ -1,0 +1,45 @@
+{
+  "test": "TLS 1.3 RSA public exponent 3 fallback smoke check",
+  "prc_sha256": "0dd7cabb4c208d7a58104c7d5dd0453884ecf0b0e7e051d0980f6beed3e5cfcf",
+  "armc_sha256": "ac85bdde90cca7441e46ce1f1c790414ef7bd3c9399d45e3198099ca44a2334b",
+  "mips": 100,
+  "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+  "issuer_bits": 2048,
+  "issuer_public_exponent": 3,
+  "issuer_pem_sha256": "2e6908a4ca4163f48b06309ef519d58871f295a6112da97bc1f8e5ed2df22413",
+  "leaf_key": "P-256",
+  "leaf_signature": "sha256WithRSAEncryption",
+  "certificate_verify": "ecdsa_secp256r1_sha256",
+  "cipher": "TLS_AES_256_GCM_SHA384",
+  "runs": {
+    "e2": {
+      "session_sha256": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+      "app_sha256": "9232eba5ba992f86fc354bfdbb00e855c4849145098b6a3c0e7d2fd4ae2a9197",
+      "palm_backup_sha256": "49cb8fe839196fcb02fa1e30eb154348340e0fa0f3b41ef8eea9e0d2baa78ebf",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d",
+      "guest_csv_sha256": "338026ba017acd8189e7b5cb46c3a8a526f1d754a3923b4ada301895a7aa3ae5",
+      "cold_full": 5,
+      "warm_full": 5,
+      "resumed": 5
+    },
+    "tx": {
+      "session_sha256": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374",
+      "app_sha256": "9232eba5ba992f86fc354bfdbb00e855c4849145098b6a3c0e7d2fd4ae2a9197",
+      "palm_backup_sha256": "a4a2d80df71d7c03a0ab54d29c2f21f447a00333dac1588c028c3670d4e1a901",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d",
+      "guest_csv_sha256": "21b247787bd6b4419860d839edffada425c231712949fc2842427782c00ff7c0",
+      "cold_full": 5,
+      "warm_full": 5,
+      "resumed": 5
+    }
+  },
+  "fixture": {
+    "trust_anchor_count": 8,
+    "trust_bytes": 5093,
+    "trust_sha256": "5867510b90191c6ce0b78f18ce7e7dc9e723d37c36d5358c1f0a70fc05728ac7",
+    "leaf_sha256": "c4be70ae90f94287ddcb6740f71c0db4fb9220d16f43902bab4bbae4e74577e0",
+    "port": 19443,
+    "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+    "tls13_group": "p256"
+  }
+}

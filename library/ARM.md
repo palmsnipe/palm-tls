@@ -4,7 +4,7 @@
 library dispatch remain 68K code, preserving the `PTLS` API used by Palm OS 4+
 consumers. Hot multiprecision multiplication/squaring, P-256 scalar
 multiplication, public-key validation, projective mapping and ECDSA order
-arithmetic, SHA-2 compression, and AES-GCM/ChaCha20-Poly1305 record
+arithmetic, RSA public exponentiation, SHA-2 compression, and AES-GCM/ChaCha20-Poly1305 record
 protection execute in a native ARMlet through the SDK's `PceNativeCall` trap.
 
 ## Runtime path
@@ -24,8 +24,8 @@ protection execute in a native ARMlet through the SDK's `PceNativeCall` trap.
    validation with valid/off-curve/out-of-range inputs, SHA-256 of
    `abc`, NIST AES-128/256-GCM vectors and a P-256 order-arithmetic vector run as native known-answer tests without
    networking.
-6. If any test fails, the ARM hook is disabled and the unchanged 68K TFM/SHA
-   implementation is used as a fallback.
+6. Failed tests disable the affected acceleration. RSA public exponentiation
+   has a separate test on first use and falls back to wolfSSL on failure.
 
 The buffer is reused because allocating once per multiply would erase much of
 the native-code benefit and fragment Palm's dynamic heap. Palm OS serializes
@@ -265,6 +265,22 @@ carry propagation, then handles up to three trailing words. Public
 Montgomery reduction uses the same loop for the supported 384-, 2048-
 and 4096-bit moduli. The dedicated P-256 routines are unchanged.
 [Arithmetic, stack costs and TLS measurements](bench/baselines/2026-12-10-arm-rsa)
+
+### RSA signature verification
+
+The ARM TLS 1.3 and Browser engines can replace wolfSSL's public
+`mp_exptmod_nct` with command 20 for exponent 65537. The command accepts
+odd moduli of exactly 2048, 3072 or 4096 bits and an unsigned representative
+below the modulus. It is variable-time and restricted to verification.
+wolfSSL still handles input checks, fixed-width output, PKCS#1 v1.5 and PSS
+verification. TLS 1.1 key exchange and 68K builds retain their existing paths.
+
+The bridge uses the shared request buffer and runs a known-answer test once
+per engine on the first eligible signature. A failed test disables this
+command for the lifetime of the loaded engine. Unsupported inputs or a native
+error leave the original integer intact for wolfSSL. Each eligible operation
+then needs one native call, including Montgomery setup and conversion.
+[Algorithm, stack use and TLS measurements](bench/baselines/2026-12-10-arm-rsa65537)
 
 TLS Tester exposes cold engine-load and handshake timings from the shared
 library alongside NetLib, DNS, TCP, and HTTP phases. P-256, SHA-256 and AES-GCM

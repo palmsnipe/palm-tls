@@ -1,0 +1,20 @@
+{
+  "test": "Flip the last bit of the mixed RSA-2048 fixture certificate signature",
+  "prc_sha256": "0dd7cabb4c208d7a58104c7d5dd0453884ecf0b0e7e051d0980f6beed3e5cfcf",
+  "runs": {
+    "e2": {
+      "guest_result": "# failure,cold_full,0,0,7,0",
+      "server_error": "[SSL: SSLV3_ALERT_BAD_CERTIFICATE] ssl/tls alert bad certificate (_ssl.c:1011)",
+      "palm_backup_sha256": "9c15c16ab5ab2f17f254557351a794dd8b8a5a1a0207f49cd96fd313cd349deb",
+      "server_log_sha256": "2dabf63d026de1082d03486379859c8101073913cbeb817b39bc28d24ce49c17"
+    },
+    "tx": {
+      "guest_result": "# failure,cold_full,0,0,7,0",
+      "server_error": "[SSL: SSLV3_ALERT_BAD_CERTIFICATE] ssl/tls alert bad certificate (_ssl.c:1011)",
+      "palm_backup_sha256": "becd9e86ce70575f3d46c68c4dc407219bcd76dd0dd920af98b86a44baf33815",
+      "server_log_sha256": "2dabf63d026de1082d03486379859c8101073913cbeb817b39bc28d24ce49c17"
+    }
+  },
+  "leaf_der_sha256": "07a66ab56842679461e1bca05759c4676bb23f47a93e4daba0f869eaec456362",
+  "corrupted_leaf_der_sha256": "a200958be13bb36953ba59e117638165efcbbd863095b1da03c536de96e41493"
+}

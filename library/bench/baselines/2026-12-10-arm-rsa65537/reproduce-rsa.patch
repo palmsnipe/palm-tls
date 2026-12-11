@@ -1,0 +1,29 @@
+--- a/reproduce-rsa.py
++++ b/reproduce-rsa.py
+@@ -78,16 +78,23 @@
+     root.mkdir(mode=0o700, parents=True)
+     server = root / 'rsa-server.py'
+-    patch = Path(__file__).with_name('rsa-fixture.patch')
++    patch = bench / 'baselines/2026-12-10-arm-rsa/rsa-fixture.patch'
+     subprocess.run(['patch', '-s', '-o', server, bench / 'handshake-server.py', patch], check=True)
++    large_server = root / 'rsa4096-server.py'
++    large_patch = Path(__file__).with_name('rsa4096-server.patch')
++    subprocess.run(['patch', '-s', '-o', large_server, server, large_patch], check=True)
+     cipher = 'TLS_AES_256_GCM_SHA384'
+     conf = root / 'openssl.cnf'
+     conf.write_text('openssl_conf = openssl_init\n[openssl_init]\nssl_conf = tls_policy\n'
+                     '[tls_policy]\nsystem_default = benchmark\n[benchmark]\nCiphersuites = ' + cipher + '\n')
+-    for mode, repeats, scheme in [('mixed', 3, '0403'), ('rsa', 1, '0804')]:
++    for mode, repeats, scheme in [('mixed', 3, '0403'), ('rsa', 3, '0804'), ('mixed4096', 1, '0403')]:
+         work = root / mode
+         work.mkdir()
+         fixture = work / 'fixture'
+         env = dict(os.environ, PALM_BENCH_RSA_LEAF=str(int(mode == 'rsa')), OPENSSL_CONF=str(conf))
+-        cmd = [sys.executable, server, '--group', 'p256', '--directory', fixture,
++        env.pop('PALM_BENCH_RSA4096_SOURCE', None)
++        if mode == 'mixed4096':
++            env['PALM_BENCH_RSA4096_SOURCE'] = str(root / 'mixed' / 'fixture')
++        server_script = large_server if mode == 'mixed4096' else server
++        cmd = [sys.executable, server_script, '--group', 'p256', '--directory', fixture,
+                '--port', '19443', '--anchors', '8']
+         with running_server(cmd, env, work, fixture):

@@ -63,6 +63,11 @@
 #define PALM_TLS_ARMLET_COMMAND_HMAC_SHA384 19
 #define PALM_TLS_ARMLET_HMAC_SHA384_KEY_MAX 128
 #define PALM_TLS_ARMLET_HMAC_SHA384_MESSAGE_MAX 111
+/* Public verification only. Header byte 1 is the width in 32-bit words
+ * (64, 96 or 128), byte 2 is zero. Left = representative, right = modulus,
+ * both full-width arrays of least-significant-first, big-endian 16-bit
+ * TFM digits. Return the number of significant digits written to output. */
+#define PALM_TLS_ARMLET_COMMAND_RSA_PUBLIC_65537 20
 #define PALM_TLS_ARMLET_GCM_CACHE_INIT 1
 #define PALM_TLS_ARMLET_GCM_CACHE_ADDRESS 84
 #define PALM_TLS_ARMLET_GCM_CACHE_BYTES 756

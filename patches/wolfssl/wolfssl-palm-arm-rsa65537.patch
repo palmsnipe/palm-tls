@@ -1,0 +1,17 @@
+diff --git a/wolfcrypt/src/rsa.c b/wolfcrypt/src/rsa.c
+--- a/wolfcrypt/src/rsa.c
++++ b/wolfcrypt/src/rsa.c
+@@ -3233,4 +3233,13 @@
+         case RSA_PUBLIC_ENCRYPT:
+         case RSA_PUBLIC_DECRYPT:
++#if defined(PALM_WOLFSSL_ARMLET_MATH) && defined(PALM_WOLFSSL_WIDE_CERTS) && \
++    defined(WOLFSSL_RSA_VERIFY_ONLY)
++            if (type == RSA_PUBLIC_DECRYPT) {
++                extern int PalmTlsArmletRsaPublic65537(mp_int* value,
++                    const mp_int* exponent, const mp_int* modulus);
++                if (PalmTlsArmletRsaPublic65537(tmp, &key->e, &key->n) == MP_OKAY)
++                    break;
++            }
++#endif
+             if (mp_exptmod_nct(tmp, &key->e, &key->n, tmp) != MP_OKAY) {
+                 WOLFSSL_MSG_CERT_LOG("mp_exptmod_nct failed");

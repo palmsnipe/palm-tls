@@ -270,32 +270,36 @@ RSA_SCOPE u32 PalmTlsArmletRsaMultiply(const volatile u8 *left, u32 leftUsed,
     return MultiplyDigits32(left, leftUsed, right, rightUsed, output, 0U);
 }
 
-RSA_SCOPE u32 PalmTlsArmletRsaReduce(const volatile u8 *value, u32 valueUsed,
-    const volatile u8 *modulus, u32 modulusUsed, volatile u8 *output)
+static u32 RsaAtLeast(const u32 *a, const u32 *b, u32 words)
 {
-    if (!value || !modulus || !output || valueUsed > 2 * modulusUsed ||
-        (modulusUsed != 24 && modulusUsed != 128 && modulusUsed != 256))
-        return PALM_TLS_ARMLET_ERROR;
-    /* Reserve only the validated modulus width, including one carry word. */
-    u32 words = modulusUsed / 2;
-    u32 m[words], c[2 * words + 1];
-    ReadDigitWords(m, modulus, modulusUsed, words);
-    ReadDigitWords(c, value, valueUsed, 2 * words + 1);
-    if ((m[0] & 1U) == 0 || m[words - 1] < 0x80000000U)
-        return PALM_TLS_ARMLET_ERROR;
+    while (words && a[words - 1] == b[words - 1]) words--;
+    return !words || a[words - 1] > b[words - 1];
+}
 
-    /* A single final subtraction is sufficient for inputs below m * R. */
-    u32 i = words;
-    while (i && c[words + i - 1] == m[i - 1]) i--;
-    if (!i || c[words + i - 1] > m[i - 1])
-        return PALM_TLS_ARMLET_ERROR;
+static u32 RsaSubtract(u32 *a, const u32 *m, u32 words)
+{
+    u32 borrow = 0;
+    for (u32 i = 0; i < words; i++) {
+        u64 difference = (u64)a[i] - m[i] - borrow;
+        a[i] = (u32)difference;
+        borrow = (u32)(difference >> 63);
+    }
+    return borrow;
+}
 
-    /* Newton iteration gives -m[0]^-1 mod 2^32. Two 16-bit TFM steps
-     * and one 32-bit step use the same radix at this modulus width. */
+static u32 RsaInverse(u32 low)
+{
+    /* Newton iteration gives -low^-1 mod 2^32 for odd low. */
     u32 inverse = 1;
-    for (i = 0; i < 5; i++) inverse *= 2U - m[0] * inverse;
-    inverse = 0U - inverse;
-    for (i = 0; i < words; i++) {
+    for (u32 i = 0; i < 5; i++) inverse *= 2U - low * inverse;
+    return 0U - inverse;
+}
+
+/* Public inputs only. Given c < m*R and one zero carry word, leave
+ * c/R mod m in the high half. At most one subtraction is needed. */
+static u32 RsaReduceWords(u32 *c, const u32 *m, u32 words, u32 inverse)
+{
+    for (u32 i = 0; i < words; i++) {
         u32 multiple = c[i] * inverse;
         u32 carry = AddProduct(c + i, m, words, multiple);
         for (u32 j = i + words; carry && j <= 2 * words; j++) {
@@ -303,22 +307,87 @@ RSA_SCOPE u32 PalmTlsArmletRsaReduce(const volatile u8 *value, u32 valueUsed,
             c[j] = (u32)sum;
             carry = (u32)(sum >> 32);
         }
-        if (carry) return PALM_TLS_ARMLET_ERROR;
+        if (carry) return 0;
     }
 
     u32 *result = c + words;
-    i = words;
-    while (i && result[i - 1] == m[i - 1]) i--;
-    if (result[words] || !i || result[i - 1] > m[i - 1]) {
-        u32 borrow = 0;
-        for (i = 0; i < words; i++) {
-            u64 difference = (u64)result[i] - m[i] - borrow;
-            result[i] = (u32)difference;
-            borrow = (u32)(difference >> 63);
+    if (result[words] || RsaAtLeast(result, m, words))
+        return result[words] == RsaSubtract(result, m, words);
+    return 1;
+}
+
+RSA_SCOPE u32 PalmTlsArmletRsaReduce(const volatile u8 *value, u32 valueUsed,
+    const volatile u8 *modulus, u32 modulusUsed, volatile u8 *output)
+{
+    if (!value || !modulus || !output || valueUsed > 2 * modulusUsed ||
+        (modulusUsed != 24 && modulusUsed != 128 && modulusUsed != 256))
+        return PALM_TLS_ARMLET_ERROR;
+    u32 words = modulusUsed / 2;
+    u32 m[words], c[2 * words + 1];
+    ReadDigitWords(m, modulus, modulusUsed, words);
+    ReadDigitWords(c, value, valueUsed, 2 * words + 1);
+    if ((m[0] & 1U) == 0 || m[words - 1] < 0x80000000U ||
+        RsaAtLeast(c + words, m, words) ||
+        !RsaReduceWords(c, m, words, RsaInverse(m[0])))
+        return PALM_TLS_ARMLET_ERROR;
+    return WriteRsaLimbs(output, c + words, words);
+}
+
+/* Both operands are below m. The accumulator can also be the multiplier. */
+static u32 RsaMontgomeryMultiply(u32 *v, const u32 *b, const u32 *m,
+                                 u32 words, u32 inverse, u32 *product)
+{
+    for (u32 i = 0; i < words; i++) product[i] = 0;
+    for (u32 i = 0; i < words; i++)
+        product[i + words] = AddProduct(product + i, b, words, v[i]);
+    product[2 * words] = 0;
+    if (!RsaReduceWords(product, m, words, inverse)) return 0;
+    for (u32 i = 0; i < words; i++) v[i] = product[i + words];
+    return 1;
+}
+
+/* Variable-time RSA verification, never for private exponents. */
+static __attribute__((noinline)) u32 RsaPublic65537(const volatile u8 *left,
+    const volatile u8 *right, volatile u8 *output, u32 words, u32 reserved)
+{
+    if (reserved || (words != 64 && words != 96 && words != 128))
+        return PALM_TLS_ARMLET_ERROR;
+    u32 m[words], base[words], v[words], product[2 * words + 1];
+    ReadDigitWords(m, right, 2 * words, words);
+    ReadDigitWords(base, left, 2 * words, words);
+    if (!(m[0] & 1U) || m[words - 1] < 0x80000000U ||
+        RsaAtLeast(base, m, words))
+        return PALM_TLS_ARMLET_ERROR;
+    u32 inverse = RsaInverse(m[0]);
+
+    /* R = 2^(32*words). Since R/2 < m < R, R-m is Montgomery one.
+     * Double words/2 times, then square six times in Montgomery form.
+     * (words/2)*64 = 32*words, so this gives R^2 mod m without division. */
+    for (u32 i = 0; i < words; i++) v[i] = 0;
+    RsaSubtract(v, m, words);
+    for (u32 i = 0; i < words / 2; i++) {
+        u32 carry = 0;
+        for (u32 j = 0; j < words; j++) {
+            u32 high = v[j] >> 31;
+            v[j] = (v[j] << 1) | carry;
+            carry = high;
         }
-        if (result[words] != borrow) return PALM_TLS_ARMLET_ERROR;
+        if (carry || RsaAtLeast(v, m, words)) RsaSubtract(v, m, words);
     }
-    return WriteRsaLimbs(output, result, words);
+    for (u32 i = 0; i < 6; i++)
+        if (!RsaMontgomeryMultiply(v, v, m, words, inverse, product))
+            return PALM_TLS_ARMLET_ERROR;
+
+    /* Convert x to xR, square to x^65536 R, then multiply by ordinary
+     * x to supply the last factor and leave Montgomery form in one step. */
+    if (!RsaMontgomeryMultiply(v, base, m, words, inverse, product))
+        return PALM_TLS_ARMLET_ERROR;
+    for (u32 i = 0; i < 16; i++)
+        if (!RsaMontgomeryMultiply(v, v, m, words, inverse, product))
+            return PALM_TLS_ARMLET_ERROR;
+    if (!RsaMontgomeryMultiply(v, base, m, words, inverse, product))
+        return PALM_TLS_ARMLET_ERROR;
+    return WriteRsaLimbs(output, v, words);
 }
 
 static __inline__ u32 RotateRight(u32 value, u32 count)
@@ -4011,6 +4080,8 @@ u32 PalmTlsArmletEntry(const void *emulStateP, void *userDataP,
         return P256Verify(leftP, rightP, outputP);
     if (requestP[3] == PALM_TLS_ARMLET_COMMAND_P256_MAP)
         return P256Map(rightP, outputP);
+    if (requestP[3] == PALM_TLS_ARMLET_COMMAND_RSA_PUBLIC_65537)
+        return RsaPublic65537(leftP, rightP, outputP, requestP[1], requestP[2]);
     if (requestP[3] == PALM_TLS_ARMLET_COMMAND_P256_ORDER)
         return P256OrderScalars(leftP, outputP);
     if (requestP[3] == PALM_TLS_ARMLET_COMMAND_P256_VALIDATE)

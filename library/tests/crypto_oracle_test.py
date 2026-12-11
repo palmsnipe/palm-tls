@@ -1252,6 +1252,51 @@ def public_arithmetic(backend, rng):
     return count
 
 
+def rsa_public_65537(backend, rng):
+    count = 0
+    for words in (64, 96, 128):
+        width = 4 * words
+        radix = 1 << (32 * words)
+        modulus = radix - 159
+        cases = [(0, modulus), (1, modulus), (2, modulus), (modulus - 1, modulus),
+                 (radix - 2, radix - 1), (radix // 2, radix // 2 + 1)]
+        for _ in range(10):
+            m = rng.randrange(radix // 2, radix) | 1
+            cases.append((rng.randrange(m), m))
+        for i, (x, m) in enumerate(cases):
+            data = request(20)
+            data[1] = words
+            data[LEFT:] = b'\xa5' * (REQUEST_SIZE - LEFT)
+            data[LEFT:LEFT + width] = tfm_digits(x).ljust(width, b'\0')
+            data[RIGHT:RIGHT + width] = tfm_digits(m)
+            expected = data.copy()
+            decoded = tfm_digits(pow(x, 65537, m))
+            expected[OUTPUT:OUTPUT + len(decoded)] = decoded
+            assert backend.invoke(data, i % 4) == len(decoded) // 2
+            assert data == expected, (words, i)
+            count += 1
+
+        for x, m in ((modulus, modulus), (modulus + 1, modulus),
+                     (1, modulus - 1), (1, (modulus >> 1) | 1), (0, 0)):
+            data = request(20)
+            data[1] = words
+            data[LEFT:LEFT + width] = tfm_digits(x).ljust(width, b'\0')
+            data[RIGHT:RIGHT + width] = tfm_digits(m).ljust(width, b'\0')
+            data[OUTPUT:] = b'\xa5' * (REQUEST_SIZE - OUTPUT)
+            before = data.copy()
+            assert backend.invoke(data) == ERROR and data == before
+            count += 1
+    for words, reserved in ((0, 0), (63, 0), (65, 0), (95, 0), (97, 0),
+                            (127, 0), (129, 0), (255, 0), (64, 1)):
+        data = request(20)
+        data[1:3] = bytes((words, reserved))
+        data[RIGHT:] = b'\xff' * (REQUEST_SIZE - RIGHT)
+        before = data.copy()
+        assert backend.invoke(data) == ERROR and data == before
+        count += 1
+    return count
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
@@ -1271,6 +1316,7 @@ def main():
     ed_fields = ed25519_field(backend, rng)
     products = generic_multiply(backend, random.Random(264))
     public_cases = public_arithmetic(backend, random.Random(4096))
+    rsa_cases = rsa_public_65537(backend, random.Random(65537))
     sha256_cases = sha256(backend, random.Random(256))
     sha_cases = sha512_family(backend, random.Random(384))
     hmac_cases = hmac_vectors(backend, random.Random(5869), 15, 'sha256',
@@ -1289,6 +1335,7 @@ def main():
           f'{orders} order preparations, {validations} point validations, '
           f'{signatures} ECDSA valid/tampered cases, {ed_fields} Ed25519 field cases, '
           f'{products} generic products, {public_cases} public-key arithmetic cases, '
+          f'{rsa_cases} RSA-65537 cases, '
           f'{sha256_cases} SHA-256 vectors, '
           f'{sha_cases} SHA-384/512 vectors, '
           f'{hmac_cases} HMAC-SHA256 and {hmac384_cases} HMAC-SHA384 vectors; '

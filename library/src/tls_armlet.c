@@ -40,6 +40,9 @@ static Boolean gHmacSha384Enabled;
 #ifdef PALM_WOLFSSL_WIDE_CERTS
 static Boolean gSha512Enabled;
 #endif
+#if defined(PALM_WOLFSSL_WIDE_CERTS) && defined(WOLFSSL_RSA_VERIFY_ONLY)
+static UInt8 gRsa65537Status;
+#endif
 /* ChaCha20-Poly1305 is only offered when its own known answer passes. */
 static Boolean gChaChaPolyEnabled;
 static Boolean gEd25519FieldEnabled;
@@ -594,6 +597,9 @@ void PalmTlsArmletShutdown(void)
     gArmletDatabaseP = 0;
     gArmletChecked = false;
     gArmletEnabled = false;
+#if defined(PALM_WOLFSSL_WIDE_CERTS) && defined(WOLFSSL_RSA_VERIFY_ONLY)
+    gRsa65537Status = 0;
+#endif
 #if defined(PALM_WOLFSSL_WIDE_CERTS) && !defined(PALM_WOLFSSL_BROWSER)
     gHmacSha256Enabled = false;
     gHmacSha384Enabled = false;
@@ -842,6 +848,74 @@ void PalmTlsArmletDisable(void)
 }
 
 #if defined(PALM_WOLFSSL_WIDE_CERTS) && defined(WOLFSSL_RSA_VERIFY_ONLY)
+#ifdef PALM_WOLFSSL_BROWSER
+#define PALM_TLS_RSA_BRIDGE __attribute__((section(".rsa_armlet"), noinline))
+#else
+#define PALM_TLS_RSA_BRIDGE
+#endif
+
+/* Test on first use so ECDSA-only connections pay no RSA setup cost. */
+PALM_TLS_RSA_BRIDGE
+static Boolean RunRsa65537KnownAnswer(void)
+{
+    /* 2^65537 mod (2^2048 - 159) = 2 * 159^32, in Palm TFM digits. */
+    static const UInt8 expected[] = {
+        0x58, 0x02, 0x2a, 0xa3, 0x74, 0x90, 0x70, 0x13, 0xce, 0x49,
+        0x14, 0x58, 0x60, 0xbb, 0x6e, 0x89, 0x06, 0xc6, 0xdf, 0x45,
+        0x4d, 0x96, 0x41, 0x9b, 0xac, 0xba, 0x78, 0x62, 0x08, 0x11
+    };
+    PalmTlsArmletMultiplyRequest *requestP = gRequestP;
+    requestP->version = PALM_TLS_ARMLET_VERSION;
+    requestP->leftUsed = 64;
+    requestP->rightUsed = 0;
+    requestP->command = PALM_TLS_ARMLET_COMMAND_RSA_PUBLIC_65537;
+    MemSet(requestP->left, 256, 0);
+    requestP->left[1] = 2;
+    MemSet(requestP->right, 256, 0xff);
+    requestP->right[1] = 0x61;
+    MemSet(requestP->output, sizeof(expected), 0);
+    return PceNativeCall(gArmletEntryP, requestP) == sizeof(expected) / 2 &&
+        MemCmp(requestP->output, expected, sizeof(expected)) == 0;
+}
+
+PALM_TLS_RSA_BRIDGE
+int PalmTlsArmletRsaPublic65537(mp_int *valueP, const mp_int *exponentP,
+    const mp_int *modulusP)
+{
+    PalmTlsArmletMultiplyRequest *requestP = gRequestP;
+    if (!gArmletEnabled || !gArmletEntryP || !requestP ||
+        !valueP || !exponentP || !modulusP ||
+        valueP == exponentP || valueP == modulusP ||
+        valueP->sign != FP_ZPOS || modulusP->sign != FP_ZPOS ||
+        exponentP->sign != FP_ZPOS || exponentP->used != 2 ||
+        exponentP->dp[0] != 1 || exponentP->dp[1] != 1)
+        return FP_VAL;
+    int digits = modulusP->used;
+    if ((digits != 128 && digits != 192 && digits != 256) ||
+        !(modulusP->dp[0] & 1) || !(modulusP->dp[digits - 1] & 0x8000) ||
+        valueP->used < 0 || valueP->used > digits)
+        return FP_VAL;
+    if (!gRsa65537Status)
+        gRsa65537Status = RunRsa65537KnownAnswer() ? 1 : 2;
+    if (gRsa65537Status != 1) return FP_VAL;
+
+    /* Stage both operands. On rejection wolfSSL needs the original value. */
+    requestP->version = PALM_TLS_ARMLET_VERSION;
+    requestP->leftUsed = digits / 2;
+    requestP->rightUsed = 0;
+    requestP->command = PALM_TLS_ARMLET_COMMAND_RSA_PUBLIC_65537;
+    MemMove(requestP->left, valueP->dp, valueP->used * 2);
+    if (valueP->used < digits)
+        MemSet(requestP->left + valueP->used * 2, (digits - valueP->used) * 2, 0);
+    MemMove(requestP->right, modulusP->dp, digits * 2);
+    UInt32 used = PceNativeCall(gArmletEntryP, requestP);
+    if (used > (UInt32)digits) return FP_VAL;
+    if (used) MemMove(valueP->dp, requestP->output, used * 2);
+    for (UInt16 i = (UInt16)used; i < valueP->used; i++) valueP->dp[i] = 0;
+    valueP->used = (int)used;
+    return FP_OKAY;
+}
+
 /* The variable-width reduction is used only for public verification. */
 static Boolean gVerifyP384;
 

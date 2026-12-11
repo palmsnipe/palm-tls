@@ -1,0 +1,28 @@
+--- a/rsa-server.py
++++ b/rsa-server.py
+@@ -46,7 +46,11 @@
+     def run(*args):
+         subprocess.run(['openssl', *map(str, args)], check=True, capture_output=True)
++    reuse = os.environ.get('PALM_BENCH_RSA4096_SOURCE')
+     def request(name, subject):
+-        if name == 'root0' or (name == 'server' and os.environ.get('PALM_BENCH_RSA_LEAF') == '1'):
+-            run('genpkey', '-algorithm', 'RSA', '-pkeyopt', 'rsa_keygen_bits:2048',
++        if name == 'server' and reuse:
++            (directory / 'server.key').write_bytes((Path(reuse) / 'server.key').read_bytes())
++        elif name == 'root0' or (name == 'server' and os.environ.get('PALM_BENCH_RSA_LEAF') == '1'):
++            bits = 4096 if reuse and name == 'root0' else 2048
++            run('genpkey', '-algorithm', 'RSA', '-pkeyopt', f'rsa_keygen_bits:{bits}',
+                 '-pkeyopt', 'rsa_keygen_pubexp:65537', '-out', directory / f'{name}.key')
+         else:
+@@ -62,6 +66,11 @@
+         run(*args)
+     for i in range(anchors + 1):
++        if reuse and i:
++            (directory / f'root{i}.pem').write_bytes((Path(reuse) / f'root{i}.pem').read_bytes())
++            continue
+         request(f'root{i}', f'PalmTLS Benchmark Root {i}')
+         sign(f'root{i}', f'root{i}', 'root', True)
++    if reuse:
++        (directory / 'serial').write_text(f'{0x1001 + anchors:X}\n')
+     request('server', 'localhost')
+     sign('server','root0','leaf')
