@@ -136,6 +136,21 @@ matching coordinates. The control flow and addresses are independent of
 the private scalar. Operand-dependent multiplier timing on real XScale
 processors remains a separate consideration.
 
+For TLS key agreement on the built-in P-256 curve, wolfSSL validates the
+peer during import. The bridge sends the affine peer and private scalar
+to command 1 with mapping enabled. It checks the returned pair for
+infinity, copies the 32-byte big-endian X coordinate and clears the
+staged scalar and both output coordinates. A finite point with X equal
+to zero remains valid. The handshake profiler includes mapping in the
+multiply phase for this call.
+
+The fast path requires the built-in curve descriptor, a configured RNG,
+an affine peer with in-range coordinates and at least 32 output bytes.
+Unsupported inputs and native failures use the existing wolfSSL path.
+The mapped call uses the same native private multiplication and inversion
+as the previous two calls. It avoids allocating generic curve parameters
+and a result point. [Agreement measurements](bench/baselines/2026-12-10-arm-agreement)
+
 ECDSA verification dispatches its complete
 `u1*G + u2*Q` operation as one native call. Its public scalars share one
 257-doubling schedule. The generator uses width-7 signed digits and a
@@ -262,8 +277,8 @@ its error handling. [Binary import measurements](bench/baselines/2026-12-10-arm-
 
 The ARM profiles also export minimal-length unsigned magnitudes directly
 from 16-bit digits. This path writes the most significant byte first and
-supports odd output addresses. P-256 public coordinates and the ECDH
-result no longer require a second heap copy of the integer. When the
+supports odd output addresses. P-256 public coordinates and generic ECDH
+results no longer require a second heap copy of the integer. When the
 output might overlap active digits, wolfSSL uses its original copy.
 Minimal-length export remains variable-time. The separate fixed-length
 constant-time exporter used by RSA is unchanged.

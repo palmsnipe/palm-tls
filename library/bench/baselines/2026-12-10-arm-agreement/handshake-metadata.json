@@ -1,0 +1,565 @@
+{
+  "baseline_commit": "c7372a159ddbd8ac3ce09a64e0df913b555ec133",
+  "baseline_archive_sha256": "cf3ce5342c0ff5cc033e6c85103054be3bc484075bf3f9809090c7c1d02cb3a1",
+  "builds": {
+    "baseline": {
+      "prc_sha256": "0cf8300be5530d372c1e3b895bc20f5abe403e92feb3520010f23613d4ab187f",
+      "prc_bytes": 703051,
+      "armc_sha256": "ac85bdde90cca7441e46ce1f1c790414ef7bd3c9399d45e3198099ca44a2334b",
+      "armc_bytes": 51676
+    },
+    "candidate": {
+      "prc_sha256": "033a34d59185055d2c2ac2f274f17b13b88f0fe99cb32045c5586e51d5aa53b4",
+      "prc_bytes": 703991,
+      "armc_sha256": "ac85bdde90cca7441e46ce1f1c790414ef7bd3c9399d45e3198099ca44a2334b",
+      "armc_bytes": 51676
+    }
+  },
+  "fixtures": {
+    "mixed": {
+      "trust_anchor_count": 8,
+      "trust_bytes": 5097,
+      "trust_sha256": "9ec2493a0b11e2f36e6858c1858707e81980fa52789f0dbbeb0b8b08a4af1265",
+      "leaf_sha256": "07a66ab56842679461e1bca05759c4676bb23f47a93e4daba0f869eaec456362",
+      "port": 19443,
+      "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+      "tls13_group": "p256",
+      "root0_cert_sha256": "16efddeb81e71518ef12a45c9a16b19dd45a6cb310254cad801ffd9a354f035e",
+      "issuer_bits": 2048,
+      "server_public_key_sha256": "20fddd5382ba7dabb89817fa2fb813817969057a26d026959ad2fd38d4342405",
+      "leaf_key": "P-256",
+      "certificate_verify": "ecdsa_secp256r1_sha256",
+      "certificate_verify_scheme": "0x0403",
+      "client_code_sha256": "f00a7647d6590a4b2de0edb7361d1a42914f3949215827e79f33033b9de385de",
+      "runs_per_board_and_build": 3,
+      "board_order_per_build": [
+        "e2",
+        "tx",
+        "tx",
+        "e2",
+        "e2",
+        "tx"
+      ]
+    },
+    "rsa": {
+      "trust_anchor_count": 8,
+      "trust_bytes": 5097,
+      "trust_sha256": "16889052d92d54941956f141b856ca3240b520bf9f39de409c04ccf10973c5c7",
+      "leaf_sha256": "19877540bc2ac85b42d1074c07e870fad22c97a032566ab73b592df34fa2c862",
+      "port": 19443,
+      "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+      "tls13_group": "p256",
+      "root0_cert_sha256": "cb47cecf0af5a77821904e937f86af363e698e5de89e2e3ed91a790acc0ac0d0",
+      "issuer_bits": 2048,
+      "server_public_key_sha256": "b59c073cc860c5bbbb292f615007c4449345826b4cad94d521e7ae14efea6d84",
+      "leaf_key": "RSA-2048",
+      "certificate_verify": "rsa_pss_rsae_sha256",
+      "certificate_verify_scheme": "0x0804",
+      "client_code_sha256": "ff2f8865f67a2e82b5673575656886906d0b89c1563bde0d7825b2e42f2f3625",
+      "runs_per_board_and_build": 3,
+      "board_order_per_build": [
+        "e2",
+        "tx",
+        "tx",
+        "e2",
+        "e2",
+        "tx"
+      ]
+    },
+    "mixed4096": {
+      "trust_anchor_count": 8,
+      "trust_bytes": 5791,
+      "trust_sha256": "c2c9c50358ac3ebe97e33d80347581f9763131e380893c5797e7697511ca6c20",
+      "leaf_sha256": "c9249638a1a17a913447dd2c3b8dc99fcec34592c6b131245f0b7f048a839e1a",
+      "port": 19443,
+      "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+      "tls13_group": "p256",
+      "root0_cert_sha256": "153804a596f12f7c5928577a8f0576d39ed89e356b2cc7f50bd405fe05912a46",
+      "issuer_bits": 4096,
+      "server_public_key_sha256": "20fddd5382ba7dabb89817fa2fb813817969057a26d026959ad2fd38d4342405",
+      "leaf_key": "P-256",
+      "certificate_verify": "ecdsa_secp256r1_sha256",
+      "certificate_verify_scheme": "0x0403",
+      "client_code_sha256": "3a32155a24a1ab0f4bdd3748cc30192298a4f33c24b7b599728e6132bc21c183",
+      "runs_per_board_and_build": 1,
+      "board_order_per_build": [
+        "e2",
+        "tx"
+      ]
+    },
+    "p256": {
+      "trust_anchor_count": 8,
+      "trust_bytes": 4560,
+      "trust_sha256": "8cbf846c6f56a1c84bfe1bdfa6ed449e1102a608a4722a5ea7bfd2005ce8381a",
+      "leaf_sha256": "89938ee3285702303239ea68297a822f3798a0fc1346bc9aabc6718adfc0a7b4",
+      "port": 19443,
+      "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+      "tls13_group": "p256",
+      "root0_cert_sha256": "8dc82b94682d35242885d3f1eb54788f446bbe0ba6f2f3c8240f8c31f75a2ed7",
+      "issuer_bits": 256,
+      "server_public_key_sha256": "7cdfb6e05080cecbe078c76c063570a137901757e23e075f4e41c6485391df78",
+      "leaf_key": "P-256",
+      "certificate_verify": "ecdsa_secp256r1_sha256",
+      "certificate_verify_scheme": "0x0403",
+      "client_code_sha256": "bf145630c7f6520f69221dd15d978c61aed8219a9cd61b639673f379985e582b",
+      "runs_per_board_and_build": 3,
+      "board_order_per_build": [
+        "e2",
+        "tx",
+        "tx",
+        "e2",
+        "e2",
+        "tx"
+      ]
+    }
+  },
+  "runs": [
+    {
+      "fixture": "mixed",
+      "board": "e2",
+      "build": "baseline",
+      "run": 1,
+      "prc_sha256": "4ac4e2e65bec96c299e0a2a00aa230f79f6e97c0e8313921d28b0592ab3e4925",
+      "palm_backup_sha256": "88a0cb864911afabcf0fc2df19b364fa6a6f48094de39156265fa029c043fc6b",
+      "results_sha256": "f3b811ff6188e4de5c1b3ec086d73924cc39464c92fc2df8d21b2705c5f18c2e",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed",
+      "board": "e2",
+      "build": "baseline",
+      "run": 2,
+      "prc_sha256": "4ac4e2e65bec96c299e0a2a00aa230f79f6e97c0e8313921d28b0592ab3e4925",
+      "palm_backup_sha256": "088e8a9642aeb68a5c00baa6afbb9bb08fef02cd257357b0919f7ac4d9c12b33",
+      "results_sha256": "5007625d1ed47c211011cae0e1d330b643d0f0c945724e4b4d95b0a3565033a0",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed",
+      "board": "e2",
+      "build": "baseline",
+      "run": 3,
+      "prc_sha256": "4ac4e2e65bec96c299e0a2a00aa230f79f6e97c0e8313921d28b0592ab3e4925",
+      "palm_backup_sha256": "192b2ec5fcd40ba6574f6d6b319811d036a84783dd8a1233b41fe05a561fb208",
+      "results_sha256": "fa3fd9a9514d1d546a4f0639a31159c66a921dd0be4ef17b1c3c9f9b75b06064",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed",
+      "board": "tx",
+      "build": "baseline",
+      "run": 1,
+      "prc_sha256": "4ac4e2e65bec96c299e0a2a00aa230f79f6e97c0e8313921d28b0592ab3e4925",
+      "palm_backup_sha256": "dfaaaa26fa7ca07459f63ca563a5854d306fa0c867ec6ae64d296354dbe9b897",
+      "results_sha256": "68b1305cede6cd1e10c1816ab847f3b58be6bd95341ddc9600dcd310ec8e3eb0",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed",
+      "board": "tx",
+      "build": "baseline",
+      "run": 2,
+      "prc_sha256": "4ac4e2e65bec96c299e0a2a00aa230f79f6e97c0e8313921d28b0592ab3e4925",
+      "palm_backup_sha256": "e2b83695e9edc8e28739f45c0eabdb1e451d5bf2a606f980f0c20dedb6e63e4e",
+      "results_sha256": "96dce9643505579973992e7490c7ea8e960bb7aa36883d3f6640200f3773fe8b",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed",
+      "board": "tx",
+      "build": "baseline",
+      "run": 3,
+      "prc_sha256": "4ac4e2e65bec96c299e0a2a00aa230f79f6e97c0e8313921d28b0592ab3e4925",
+      "palm_backup_sha256": "04c2bb006b1d7e1a3147ccc3580c06954c18c02285a03dfa987622513ac9516b",
+      "results_sha256": "c2a3cd8b13811bc60e7bbce8498c79ac6ca6b21928a4dea5b3d1a1463bc5062b",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed",
+      "board": "e2",
+      "build": "candidate",
+      "run": 1,
+      "prc_sha256": "4ac4e2e65bec96c299e0a2a00aa230f79f6e97c0e8313921d28b0592ab3e4925",
+      "palm_backup_sha256": "878fc5c30460e260d205c508cc79f1df27db22f083a23afd22c54074b54a8cf7",
+      "results_sha256": "caf2b28d46da70d3d135c0be55455468263632e1fc6d43782f2383c77226cdb1",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed",
+      "board": "e2",
+      "build": "candidate",
+      "run": 2,
+      "prc_sha256": "4ac4e2e65bec96c299e0a2a00aa230f79f6e97c0e8313921d28b0592ab3e4925",
+      "palm_backup_sha256": "26a3f856950f19fef0cc45cc2f65feca7191c9014b49506942b3b335d64d5206",
+      "results_sha256": "ef83588dc76476ce5db74868099e20424b2f7aaa3f94ff2b7364de6371a2ca0b",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed",
+      "board": "e2",
+      "build": "candidate",
+      "run": 3,
+      "prc_sha256": "4ac4e2e65bec96c299e0a2a00aa230f79f6e97c0e8313921d28b0592ab3e4925",
+      "palm_backup_sha256": "3f225c48830a0fb215150c584ae5678abeeb454eaa5b2f9eafa80676dca60810",
+      "results_sha256": "1755d089498b8d29e948c09b9d9baadf9fe828146d655ef178d61edbfd7562af",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed",
+      "board": "tx",
+      "build": "candidate",
+      "run": 1,
+      "prc_sha256": "4ac4e2e65bec96c299e0a2a00aa230f79f6e97c0e8313921d28b0592ab3e4925",
+      "palm_backup_sha256": "bd7e0dda685e16d7c92ae2bae29a50d565f5490df7d6594a96459a1faad88f1b",
+      "results_sha256": "2d15d599acd61a7c539431656d98a5155d60c4088ab0ed0bf3b38d4a889aff32",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed",
+      "board": "tx",
+      "build": "candidate",
+      "run": 2,
+      "prc_sha256": "4ac4e2e65bec96c299e0a2a00aa230f79f6e97c0e8313921d28b0592ab3e4925",
+      "palm_backup_sha256": "18572a2f12374151e0c6269671478828ed3dd2b844cecb728d56490892ad1c7c",
+      "results_sha256": "2f98983d750a9491992ca656616647f25447f39ec2f4ef6f4e362c24a30c1aca",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed",
+      "board": "tx",
+      "build": "candidate",
+      "run": 3,
+      "prc_sha256": "4ac4e2e65bec96c299e0a2a00aa230f79f6e97c0e8313921d28b0592ab3e4925",
+      "palm_backup_sha256": "464a29f730c941a29b649863afc2cbebfa9c7dca270b155f3b81cbd0059337bf",
+      "results_sha256": "7dda517cbff58e6f71800ea8c979979d988528e0a7b1e49b97acac3277952ed5",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "rsa",
+      "board": "e2",
+      "build": "baseline",
+      "run": 1,
+      "prc_sha256": "1afbb86eb5ba1fcb9aad428346e769818f10c37527cecf4678001f595f21fcd9",
+      "palm_backup_sha256": "69e3705cb6b741f266e2bef38452f61303c364f2be3dea07a3499bdeac0c44c9",
+      "results_sha256": "6f2cd85ea7b778f47c565b09ebb00e9f1889ae038731e218f8f1b8b6a1af4717",
+      "server_log_sha256": "dcb419db174e98d5e9324a453ed254290d96a9abd77d52b35798c3152e62e2c3"
+    },
+    {
+      "fixture": "rsa",
+      "board": "e2",
+      "build": "baseline",
+      "run": 2,
+      "prc_sha256": "1afbb86eb5ba1fcb9aad428346e769818f10c37527cecf4678001f595f21fcd9",
+      "palm_backup_sha256": "c169d3ee3093f2828d74f08d4280c177d9ad44544fd08323b70a2e86892b41ed",
+      "results_sha256": "b930269926ec115ed6731196c846474d2af32a0faefb6a07ba365e7417351d51",
+      "server_log_sha256": "dcb419db174e98d5e9324a453ed254290d96a9abd77d52b35798c3152e62e2c3"
+    },
+    {
+      "fixture": "rsa",
+      "board": "e2",
+      "build": "baseline",
+      "run": 3,
+      "prc_sha256": "1afbb86eb5ba1fcb9aad428346e769818f10c37527cecf4678001f595f21fcd9",
+      "palm_backup_sha256": "30c12e62e2cd66bb9f692d207aba7fbf59e37e80c8fa8cdf44dabfb10bd1f411",
+      "results_sha256": "b930269926ec115ed6731196c846474d2af32a0faefb6a07ba365e7417351d51",
+      "server_log_sha256": "dcb419db174e98d5e9324a453ed254290d96a9abd77d52b35798c3152e62e2c3"
+    },
+    {
+      "fixture": "rsa",
+      "board": "tx",
+      "build": "baseline",
+      "run": 1,
+      "prc_sha256": "1afbb86eb5ba1fcb9aad428346e769818f10c37527cecf4678001f595f21fcd9",
+      "palm_backup_sha256": "8f602dd45845399403ac8530401060e922d7a5ab7c8cf77ad615f50bfdde405d",
+      "results_sha256": "c1b04f9ba16a6246d6d06435dc5fe8a557c1132786f0355941c3925b67cd970f",
+      "server_log_sha256": "dcb419db174e98d5e9324a453ed254290d96a9abd77d52b35798c3152e62e2c3"
+    },
+    {
+      "fixture": "rsa",
+      "board": "tx",
+      "build": "baseline",
+      "run": 2,
+      "prc_sha256": "1afbb86eb5ba1fcb9aad428346e769818f10c37527cecf4678001f595f21fcd9",
+      "palm_backup_sha256": "56979f06c7407437e455faa4b13141747cfbb98f32e9e1fd5f72f99e9598fcde",
+      "results_sha256": "2184a5f6f85f882c599b3ba53078529a6f01f60ce5a669e4b7a286289df07e63",
+      "server_log_sha256": "dcb419db174e98d5e9324a453ed254290d96a9abd77d52b35798c3152e62e2c3"
+    },
+    {
+      "fixture": "rsa",
+      "board": "tx",
+      "build": "baseline",
+      "run": 3,
+      "prc_sha256": "1afbb86eb5ba1fcb9aad428346e769818f10c37527cecf4678001f595f21fcd9",
+      "palm_backup_sha256": "e525ffa11c80fac108dee62bdb67fc745571d4b725639941b5cb844061b360ea",
+      "results_sha256": "bf5877a8f7c759aebdd9abb3498ca67677a86e563fe210ae6b123698673dd9b6",
+      "server_log_sha256": "dcb419db174e98d5e9324a453ed254290d96a9abd77d52b35798c3152e62e2c3"
+    },
+    {
+      "fixture": "rsa",
+      "board": "e2",
+      "build": "candidate",
+      "run": 1,
+      "prc_sha256": "1afbb86eb5ba1fcb9aad428346e769818f10c37527cecf4678001f595f21fcd9",
+      "palm_backup_sha256": "426c0a36df1ffc34dc0d6ef1104015901abe3302faa1e40fef9feaaae543c862",
+      "results_sha256": "e9aadb23a6a8f40f1243e8783855189fc82e43d1bd4c88a58c2736b99416937c",
+      "server_log_sha256": "dcb419db174e98d5e9324a453ed254290d96a9abd77d52b35798c3152e62e2c3"
+    },
+    {
+      "fixture": "rsa",
+      "board": "e2",
+      "build": "candidate",
+      "run": 2,
+      "prc_sha256": "1afbb86eb5ba1fcb9aad428346e769818f10c37527cecf4678001f595f21fcd9",
+      "palm_backup_sha256": "ead4ca206f88ef3776627ac049214203ab97f4cf1fcd63f9f7083b6d9cec4ad5",
+      "results_sha256": "67450cea030ad78f539d624b3c13cda723e6eecb31b5001e4185e9380cdb28d9",
+      "server_log_sha256": "dcb419db174e98d5e9324a453ed254290d96a9abd77d52b35798c3152e62e2c3"
+    },
+    {
+      "fixture": "rsa",
+      "board": "e2",
+      "build": "candidate",
+      "run": 3,
+      "prc_sha256": "1afbb86eb5ba1fcb9aad428346e769818f10c37527cecf4678001f595f21fcd9",
+      "palm_backup_sha256": "65322c53791076c330ea6c33c6eb7a2b12c24354213440e2f0759b2bb4012df7",
+      "results_sha256": "1a0b4f59e935f039d2116fda92fc0a16f939bc4ea385e853a7b3f731f6223813",
+      "server_log_sha256": "dcb419db174e98d5e9324a453ed254290d96a9abd77d52b35798c3152e62e2c3"
+    },
+    {
+      "fixture": "rsa",
+      "board": "tx",
+      "build": "candidate",
+      "run": 1,
+      "prc_sha256": "1afbb86eb5ba1fcb9aad428346e769818f10c37527cecf4678001f595f21fcd9",
+      "palm_backup_sha256": "b344e9dc8962dbfe3bdc2a5f54dfbfb27c50f509d57ab5b8f89072087b93ef5b",
+      "results_sha256": "ab1f45882cbd651a702f2133073b0ef8a7e3e44178ee462487c9ac00f6dae5e6",
+      "server_log_sha256": "dcb419db174e98d5e9324a453ed254290d96a9abd77d52b35798c3152e62e2c3"
+    },
+    {
+      "fixture": "rsa",
+      "board": "tx",
+      "build": "candidate",
+      "run": 2,
+      "prc_sha256": "1afbb86eb5ba1fcb9aad428346e769818f10c37527cecf4678001f595f21fcd9",
+      "palm_backup_sha256": "ddf8fba822388c0f08bddca861d3d24de03b64f9e65d6b0f5336d628e27810de",
+      "results_sha256": "f6560198a973f11edce9898062caac977a14d21b88b628c35c9e20e3a2db65c8",
+      "server_log_sha256": "dcb419db174e98d5e9324a453ed254290d96a9abd77d52b35798c3152e62e2c3"
+    },
+    {
+      "fixture": "rsa",
+      "board": "tx",
+      "build": "candidate",
+      "run": 3,
+      "prc_sha256": "1afbb86eb5ba1fcb9aad428346e769818f10c37527cecf4678001f595f21fcd9",
+      "palm_backup_sha256": "d36cc62bfec0cbd05a8c8d4aea81a7fb56c950df136b90eeb83e926e3786c4ca",
+      "results_sha256": "51584700e8144459b04aca38e4dcaf8181a485031814120fc22901fe862d4fa9",
+      "server_log_sha256": "dcb419db174e98d5e9324a453ed254290d96a9abd77d52b35798c3152e62e2c3"
+    },
+    {
+      "fixture": "mixed4096",
+      "board": "e2",
+      "build": "baseline",
+      "run": 1,
+      "prc_sha256": "8b9c021fbc5226fc864616525a2b3d2a75e5f5ab650dad6a49545fda917bb49c",
+      "palm_backup_sha256": "05c025e1ccdd1ca1a856e8ec54a41d0c14f0a989689ba7fd30063edbf2474a5d",
+      "results_sha256": "02f65b3c45331876924c7214660e7e63d1d876902f7ecebc68d54c10774980ac",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed4096",
+      "board": "tx",
+      "build": "baseline",
+      "run": 1,
+      "prc_sha256": "8b9c021fbc5226fc864616525a2b3d2a75e5f5ab650dad6a49545fda917bb49c",
+      "palm_backup_sha256": "3e0b3eb097334a07ac4e954434192b5064a7d6a083096e9dee5d9af2c425876d",
+      "results_sha256": "01a15d327b0989cd28cb9472c8f07e799b367289389ee82260abeff1dac19179",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed4096",
+      "board": "e2",
+      "build": "candidate",
+      "run": 1,
+      "prc_sha256": "8b9c021fbc5226fc864616525a2b3d2a75e5f5ab650dad6a49545fda917bb49c",
+      "palm_backup_sha256": "ee93fda45d89b1b6510da4a6918cc6930b3e96e090bb29d16ec2c37f914ef72f",
+      "results_sha256": "0b9f0e7013c5f26cc6a199f5a6f109e93318e5cef0d9b1fbcbd80a5c9d97906b",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed4096",
+      "board": "tx",
+      "build": "candidate",
+      "run": 1,
+      "prc_sha256": "8b9c021fbc5226fc864616525a2b3d2a75e5f5ab650dad6a49545fda917bb49c",
+      "palm_backup_sha256": "e2823a7d65615f6dd8fb84e66bfe05428fffc214f8abec118ad2fd369f70261a",
+      "results_sha256": "b7a7db7e54f170d404cf1e40e188a364f7d5e88ea6a92bd488ff6ffda8585972",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "p256",
+      "board": "e2",
+      "build": "baseline",
+      "run": 1,
+      "prc_sha256": "5eaec281b83d16467233cd617261f96f715d4304942aefe082f662a9fcaa5749",
+      "palm_backup_sha256": "9616cf8395aae861badfcb60e5d05936acc176bc9f6f279c87d7a6b7b85ba13d",
+      "results_sha256": "84098a2bc7a897b0f72454c91b56429a63c77bd2e24a533bbabfe7fdb8c6b4e9",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "p256",
+      "board": "e2",
+      "build": "baseline",
+      "run": 2,
+      "prc_sha256": "5eaec281b83d16467233cd617261f96f715d4304942aefe082f662a9fcaa5749",
+      "palm_backup_sha256": "b447cea7f40c169bc6be3815b5c0733ffd21e2fc674f3c3d9cd6b1369a87134a",
+      "results_sha256": "43289a9aeeb62749f68aa5967211fd1617c78237e4ace10b971d97a451b484b1",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "p256",
+      "board": "e2",
+      "build": "baseline",
+      "run": 3,
+      "prc_sha256": "5eaec281b83d16467233cd617261f96f715d4304942aefe082f662a9fcaa5749",
+      "palm_backup_sha256": "86d55914b3517e7f3ac1cd9a6a5f29f921c8d5e035dbd419d15b733a871d3065",
+      "results_sha256": "0a8fd74d9f94388055ed991c6699108155e2a6a2b9782569d11bf1c80bdec14a",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "p256",
+      "board": "tx",
+      "build": "baseline",
+      "run": 1,
+      "prc_sha256": "5eaec281b83d16467233cd617261f96f715d4304942aefe082f662a9fcaa5749",
+      "palm_backup_sha256": "4f9e387d7580648de6257db34b862ba31e41a205ef39a6d059c9a29e619dc551",
+      "results_sha256": "2362bba85ac5bc4d791c932af187bfe072c1ebf61879120a002e580357279f99",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "p256",
+      "board": "tx",
+      "build": "baseline",
+      "run": 2,
+      "prc_sha256": "5eaec281b83d16467233cd617261f96f715d4304942aefe082f662a9fcaa5749",
+      "palm_backup_sha256": "73fa8660ae95d0b090cd3fb46b1dd16125a910c98b888abd800fded1a27e517e",
+      "results_sha256": "8db781d5239a656eb02de6985d4b02ba3b712be03c6638eee75d9f0f4988ad94",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "p256",
+      "board": "tx",
+      "build": "baseline",
+      "run": 3,
+      "prc_sha256": "5eaec281b83d16467233cd617261f96f715d4304942aefe082f662a9fcaa5749",
+      "palm_backup_sha256": "7f784527268d9f8b8b0625cbe28758b0035575f7573058f09e8cbe0918d4fb11",
+      "results_sha256": "ad6c6995cb33847a424f8c6f26eb745b518a2737c9a5f36c8ec63b5c7ecb29fd",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "p256",
+      "board": "e2",
+      "build": "candidate",
+      "run": 1,
+      "prc_sha256": "5eaec281b83d16467233cd617261f96f715d4304942aefe082f662a9fcaa5749",
+      "palm_backup_sha256": "ef5a4a2032023d3937ee7e129a751ec7e0676798ab1af3fb4484d39541fbb155",
+      "results_sha256": "7cfda99450114fee18f63a1b3993e5697c6709635ec68bf5f07e862b3ba9f6c1",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "p256",
+      "board": "e2",
+      "build": "candidate",
+      "run": 2,
+      "prc_sha256": "5eaec281b83d16467233cd617261f96f715d4304942aefe082f662a9fcaa5749",
+      "palm_backup_sha256": "e47b90423b4091db8b4c530239a960b2baab7ba474d4c2750cdaaf17cc580dbd",
+      "results_sha256": "22115a165134bfea3f2879d6e31960e32d582518bffb184566f4f9da9740aa7f",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "p256",
+      "board": "e2",
+      "build": "candidate",
+      "run": 3,
+      "prc_sha256": "5eaec281b83d16467233cd617261f96f715d4304942aefe082f662a9fcaa5749",
+      "palm_backup_sha256": "9b0fd7ed1d41e8b7392c8a752027725eb733d706894b1d1c51629a59fd05d2b2",
+      "results_sha256": "679b52faac4ab02fa42237ad9a359e67a78ee2fdc60b92bbea04f42184a6315e",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "p256",
+      "board": "tx",
+      "build": "candidate",
+      "run": 1,
+      "prc_sha256": "5eaec281b83d16467233cd617261f96f715d4304942aefe082f662a9fcaa5749",
+      "palm_backup_sha256": "6a23b874f487add6d65289152b36685f97f524394f8bdddb002f338988629502",
+      "results_sha256": "ac9b8e896e3b18ad840ac4def26c6e3ff56fa31bb18f1babbc36aa135dc7295a",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "p256",
+      "board": "tx",
+      "build": "candidate",
+      "run": 2,
+      "prc_sha256": "5eaec281b83d16467233cd617261f96f715d4304942aefe082f662a9fcaa5749",
+      "palm_backup_sha256": "9b9f1819ccd27748b205c7d80b872a59b3a5c60c9d221cc7c25ddd73dedf640b",
+      "results_sha256": "a62ddbb9bd2205a96e96182952d0903c35692db13bda610acf9db2bbc1b51c39",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "p256",
+      "board": "tx",
+      "build": "candidate",
+      "run": 3,
+      "prc_sha256": "5eaec281b83d16467233cd617261f96f715d4304942aefe082f662a9fcaa5749",
+      "palm_backup_sha256": "5239f6f6bf1332c152d1a6b4fe35aab415d668430c23e19e8c3f929ed52a68da",
+      "results_sha256": "9321aef2e0e7dd34457a3d6c8183cb492a2bef4189012f708a8ffb24356eb6a5",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    }
+  ],
+  "boards": {
+    "e2": "Tungsten E2 (PXA255)",
+    "tx": "Palm TX (PXA270)"
+  },
+  "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+  "sessions_sha256": {
+    "e2": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+    "tx": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374"
+  },
+  "mips": 100,
+  "tick_hz": 100,
+  "tls": "TLSv1.3",
+  "cipher": "TLS_AES_256_GCM_SHA384",
+  "ecdhe_group": "p256",
+  "client_source_sha256": "845ffeacbb8b644007d6a667c29a86e525e3c9b90ce1558b563425c8945e036b",
+  "stock_server_source_sha256": "bd5d1b1f4fc2c0af45ea74a49c3410c49c544270d73b22f048a100a6ab6d30de",
+  "prior_server_patch_sha256": "7baa5c96561bd843e8b09e72ee511b6ff79f677e117e247be582d1cfebdf14b5",
+  "patched_server_sha256": "924cb5070131a70a911d27406acf8d155eb8a3d7da2efd764d68ae8a59cc0b0a",
+  "rsa4096_server_sha256": "95d6f13a362f81e6c47399a431c3782b1a58ac0c5788c7a0c5ea53bbad3a4971",
+  "reproduction_patches_sha256": {
+    "reproduce-import.patch": "bcad10ffa138da9f62f7e19700e465bd63b1e29895144c09ff6d29f1e0accd56",
+    "rsa4096-server.patch": "67c5c9bd3baf1b0655d793343f7e7afd89cd439e9989950e44cf5a80a2056ade"
+  },
+  "control_fixture_archive_sha256": "68299e37a562ca2e1a9b9e413f218161f01ca51771cacc8a4aadf37b3595619b",
+  "reproduction": "Use the reproduction procedure in 2026-12-10-arm-import with the Full ARM PRCs from c7372a1 and the agreement candidate.",
+  "reused_records": "All 300 baseline observations on four certificate chains were extracted again from the original Palm databases. The rows and 20 database and server-log hashes match the c7372a1 archive.",
+  "prior_handshake_samples_sha256": "8e0b25f25224338d6298f94c71e139278753550aae427431e28316081a2b372d",
+  "method": "Each session used the unprofiled release benchmark and a fresh copy of its board image with a local OpenSSL server. Five triples started with a cache purge and ran cold full, warm full and resumed handshakes in that order. One cp-uarm process ran at a time.",
+  "validation": "CA store and localhost hostname verification. The server recorded the selected P-256 key share, exact cipher, one ClientHello, session reuse and the live CertificateVerify signature scheme. Every exchange checked a release-probe request and OK response, followed by successful TLS close.",
+  "timing": "The Palm clock runs at 100 Hz. Each open starts after TCP connect and ends when the handshake succeeds. Cold full includes engine loading. Application I/O and close are excluded. Reductions use individual open_ticks observations and unrounded arithmetic.",
+  "certificate_chain": "Each fixture has eight trust anchors. The p256 control uses a P-256 issuer, a P-256 leaf and ECDSA with SHA-256. The other three issuers use RSA with exponent 65537 and PKCS#1 v1.5 signatures with SHA-256. The mixed fixtures share the P-256 server key and the same seven other P-256 anchors. The rsa fixture has an RSA-2048 leaf. Each fixture is held fixed across builds.",
+  "changed_resources": [
+    "TlsC:1",
+    "TlsC:2",
+    "TlsC:3",
+    "TlsC:11",
+    "TlsC:12",
+    "TlsC:13",
+    "TlsC:14",
+    "TlsR:1",
+    "TlsR:2"
+  ],
+  "files_sha256": {
+    "handshake-samples.csv": "0d75e389a737b293919fa13464052dab6c9f5e54ca16f755b88d55833a239ad0",
+    "handshake-summary.csv": "72d48e2ffef224c093ee28d8e23715b680061a27a23e4d5863bd1094279115a8",
+    "handshake-comparison.csv": "0425c5881fa56b1a3cfe8f62c10942bc16f3a412e0f11c9ccfa7d91e14eb92f7"
+  }
+}

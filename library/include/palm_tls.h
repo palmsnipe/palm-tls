@@ -223,8 +223,8 @@ typedef struct PalmTlsSessionProfile {
 } PalmTlsSessionProfile;
 
 /* Exclusive breakdown of TLS 1.3 server key-share processing. Import
- * excludes nested public-key validation; multiply returns Jacobian coordinates
- * and map covers the separate affine conversion. */
+ * excludes nested public-key validation. Multiply includes affine conversion
+ * when performed in the same ARM call. Map counts separate conversions. */
 typedef enum PalmTlsEcdhePhase {
     palmTlsEcdheOther = 0,
     palmTlsEcdheImport,

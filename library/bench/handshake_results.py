@@ -100,7 +100,7 @@ def load(text, dragonball=False):
             raise ValueError('full handshake did not verify a signature')
         if name.endswith('_resumed') and profiles[name,sample,0,'certificate'][1]:
             raise ValueError('resumed handshake processed a certificate')
-    load_ecdhe(text, grouped, profiles)
+    load_ecdhe(text, grouped, profiles, dragonball)
     load_startup(text, grouped, profiles)
     load_signature(text, grouped, profiles)
     load_signature_sources(text, grouped, profiles)
@@ -138,7 +138,7 @@ def load_signature_detail(text, rows, profiles, tag, labels):
     return details
 
 
-def load_ecdhe(text, rows, profiles):
+def load_ecdhe(text, rows, profiles, dragonball=False):
     detailed={}
     for line in text.splitlines():
         if not line.startswith('# ecdhe,'): continue
@@ -153,8 +153,11 @@ def load_ecdhe(text, rows, profiles):
     for name,sample in rows:
         if sum(detailed[name,sample,p][0] for p in ECDHE_PHASES)!=profiles[name,sample,0,'key_agreement'][0]:
             raise ValueError('ECDHE phases do not partition key agreement')
-        if any(not detailed[name,sample,p][1] for p in ECDHE_PHASES):
-            raise ValueError('ECDHE subphase was not exercised')
+        for phase in ECDHE_PHASES:
+            ticks,calls=detailed[name,sample,phase]
+            # Mapped ARM multiplication includes the affine conversion.
+            if not calls and (dragonball or phase!='map' or ticks):
+                raise ValueError('ECDHE subphase was not exercised')
     return detailed
 
 

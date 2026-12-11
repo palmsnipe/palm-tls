@@ -1,0 +1,38 @@
+diff --git a/wolfcrypt/src/ecc.c b/wolfcrypt/src/ecc.c
+--- a/wolfcrypt/src/ecc.c
++++ b/wolfcrypt/src/ecc.c
+@@ -236,4 +236,6 @@
+     const ecc_point* pointP, ecc_point* resultP, mp_int* modulusP, int map);
+ extern int PalmTlsArmletP256Map(ecc_point* pointP, mp_int* modulusP);
++extern int PalmTlsArmletP256Agree(const mp_int* scalar, const ecc_point* peer,
++    byte* out);
+ extern int PalmTlsArmletP256Validate(const ecc_point* pointP, int* resultP);
+ extern int PalmTlsArmletP256IsPoint(const ecc_point* pointP, const mp_int* aP,
+@@ -5129,4 +5131,27 @@
+         mp_digit mp = 0;
+         DECLARE_CURVE_SPECS(3);
++
++#if defined(PALM_WOLFSSL_ARMLET_MATH) && defined(ECC_TIMING_RESISTANT) && \
++    !defined(WOLFSSL_CHECK_VER_FAULTS) && !defined(WOLFSSL_ASYNC_CRYPT)
++        /* The mapped ARM multiply already returns a padded affine X. Only
++         * skip curve and point allocation for the exact built-in domain.
++         * Keep wolfSSL's length, RNG and error handling on fallback. */
++        if (err == MP_OKAY && private_key->rng != NULL && *outlen >= 32 &&
++                private_key->dp != NULL && private_key->dp->id == ECC_SECP256R1 &&
++                private_key->dp == wc_ecc_get_curve_params(private_key->idx)) {
++            int handled;
++#ifdef PALM_WOLFSSL_HANDSHAKE_PROFILE
++            PalmTlsEcdheProfileEnter(palmTlsEcdheMultiply);
++#endif
++            handled = PalmTlsArmletP256Agree(k, point, out);
++#ifdef PALM_WOLFSSL_HANDSHAKE_PROFILE
++            PalmTlsEcdheProfileLeave();
++#endif
++            if (handled) {
++                *outlen = 32;
++                goto errout;
++            }
++        }
++#endif
+
+         /* load curve info */

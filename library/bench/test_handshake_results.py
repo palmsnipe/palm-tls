@@ -44,16 +44,24 @@ class HandshakeResultsTests(unittest.TestCase):
                               'cache_full_warm,0,0,10,1,1,0,1,100'),dragonball=True)
 
     def test_detailed_ecdhe(self):
-        text=fixture()
-        for case in CASES:
-            for sample in range(5):
-                for phase in ECDHE_PHASES:
-                    text+=f'# ecdhe,{case},{sample},{phase},0,1\n'
+        def detailed(dragonball=False):
+            cases=CASES_68K if dragonball else CASES
+            return fixture(dragonball)+''.join(
+                f'# ecdhe,{case},{sample},{phase},0,1\n'
+                for case in cases for sample in range(5) for phase in ECDHE_PHASES)
+        text=detailed()
         load(text)
+        load(text.replace(',map,0,1', ',map,0,0'))
+        with self.assertRaisesRegex(ValueError,'subphase was not exercised'):
+            load(detailed(True).replace(',map,0,1', ',map,0,0'),dragonball=True)
         with self.assertRaises(ValueError):
             load(text.replace(',multiply,0,1', ',multiply,1,1'))
         with self.assertRaises(ValueError):
-            load(text.replace(',map,0,1', ',map,0,0'))
+            load(text.replace(',multiply,0,1', ',multiply,0,0'))
+        with self.assertRaisesRegex(ValueError,'subphase was not exercised'):
+            load(text.replace(',map,0,1', ',map,1,0')
+                     .replace(',0,key_agreement,0,0', ',0,key_agreement,1,1')
+                     .replace(',0,other,10,1', ',0,other,9,1'))
         with self.assertRaises(ValueError):
             load(text+'# ecdhe,cache_resumed,0,map,0,1\n')
 

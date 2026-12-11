@@ -1,0 +1,108 @@
+{
+  "fixture": "mixed",
+  "cipher": "TLS_AES_128_GCM_SHA256",
+  "group": "p256",
+  "frequency": 100,
+  "regressions": [
+    "cancel_opening",
+    "cooperative_slot_isolation",
+    "hostname_mode_and_bad_ca",
+    "owned_exact_trust",
+    "purge",
+    "tls12_full_and_resumed"
+  ],
+  "runs": [
+    {
+      "board": "e2",
+      "build": "baseline",
+      "opens": 30,
+      "calls": {
+        "other": 30,
+        "import": 30,
+        "validate": 30,
+        "multiply": 30,
+        "map": 30
+      },
+      "ticks": {
+        "other": 24,
+        "import": 0,
+        "validate": 0,
+        "multiply": 34,
+        "map": 6
+      },
+      "agreement_mean_ms": 21.33,
+      "palm_backup_sha256": "05fb57c740e1e6038309be80799c17ab849535aac20876e9b8aee927cdb7e49b",
+      "server_log_sha256": "b147b43f5c497fe211ca111ffb13cb260d95231767dc2568fc9dc2ee298414ff",
+      "client_sha256": "be932e74af996a7dc5d0713340454af35b714d17682f3d9f92a60322b8347b9b"
+    },
+    {
+      "board": "e2",
+      "build": "candidate",
+      "opens": 30,
+      "calls": {
+        "other": 30,
+        "import": 30,
+        "validate": 30,
+        "multiply": 30,
+        "map": 0
+      },
+      "ticks": {
+        "other": 5,
+        "import": 3,
+        "validate": 2,
+        "multiply": 34,
+        "map": 0
+      },
+      "agreement_mean_ms": 14.67,
+      "palm_backup_sha256": "14fdb3b53d5dfc6d399fadd08b086de7c07f8bd5e8dfccfea12447a657b73f39",
+      "server_log_sha256": "b147b43f5c497fe211ca111ffb13cb260d95231767dc2568fc9dc2ee298414ff",
+      "client_sha256": "be932e74af996a7dc5d0713340454af35b714d17682f3d9f92a60322b8347b9b"
+    },
+    {
+      "board": "tx",
+      "build": "baseline",
+      "opens": 30,
+      "calls": {
+        "other": 30,
+        "import": 30,
+        "validate": 30,
+        "multiply": 30,
+        "map": 30
+      },
+      "ticks": {
+        "other": 26,
+        "import": 0,
+        "validate": 0,
+        "multiply": 34,
+        "map": 5
+      },
+      "agreement_mean_ms": 21.67,
+      "palm_backup_sha256": "062a238c363720a95b7a8d28a75f752aff2317b3e475686f86fa23be243d38d4",
+      "server_log_sha256": "b147b43f5c497fe211ca111ffb13cb260d95231767dc2568fc9dc2ee298414ff",
+      "client_sha256": "be932e74af996a7dc5d0713340454af35b714d17682f3d9f92a60322b8347b9b"
+    },
+    {
+      "board": "tx",
+      "build": "candidate",
+      "opens": 30,
+      "calls": {
+        "other": 30,
+        "import": 30,
+        "validate": 30,
+        "multiply": 30,
+        "map": 0
+      },
+      "ticks": {
+        "other": 7,
+        "import": 1,
+        "validate": 1,
+        "multiply": 35,
+        "map": 0
+      },
+      "agreement_mean_ms": 14.67,
+      "palm_backup_sha256": "dcdf875f1863550cba519c6a9b6dba3839d08f48d7fc94a9c7d2539f6f7dbf27",
+      "server_log_sha256": "b147b43f5c497fe211ca111ffb13cb260d95231767dc2568fc9dc2ee298414ff",
+      "client_sha256": "be932e74af996a7dc5d0713340454af35b714d17682f3d9f92a60322b8347b9b"
+    }
+  ]
+}

@@ -1,5 +1,16 @@
 # PalmTLS performance review
 
+## Single-call P-256 key agreement on ARM devices
+
+Compared with `c7372a1`, the profiled TLS 1.3 key-agreement phase fell
+from 21.3 to 14.7 ms on the emulated Tungsten E2 and from 21.7 to 14.7 ms
+on the Palm TX. In separate unprofiled tests, mean warm opens fell from
+122.8 to 118.0 ms and from 124.2 to 118.2 ms respectively. Each open
+mean covers 50 observations at 100 MIPS with a 10 ms guest clock tick.
+Mapping the point in the same ARM call saves 6,266 temporary heap bytes
+in TLS 1.3 and 3,194 in TLS 1.2. The Full ARM PRC grew by 940 bytes.
+[Timings, linked code checks and reproduction](bench/baselines/2026-12-10-arm-agreement)
+
 ## Binary integer export on ARM devices
 
 Compared with `fe8e778`, direct export of P-256 coordinates and shared

@@ -217,8 +217,10 @@ The current handshake app requests the optional 288-byte ECDHE profile and
 adds 150 `# ecdhe` rows (five exclusive phases × 30 samples). It requires a
 complete detail whose sum exactly matches each key-agreement phase. The reader
 still accepts earlier results without this extension. The five phases separate
-remaining setup/export, import, validation, scalar multiplication, and mapping;
-zero ticks retain entry counts at the Palm clock's 10 ms resolution.
+remaining setup/export, import, validation, scalar multiplication and mapping.
+Zero ticks retain entry counts at the Palm clock's 10 ms resolution. When
+ARM P-256 multiplication includes affine conversion, the multiply phase
+covers both operations and the map row reports zero calls and zero ticks.
 
 For arithmetic comparisons, reuse the *same* fixture so trust bytes, leaf
 certificate, ports, and benchmark application code remain identical:

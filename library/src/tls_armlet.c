@@ -1176,6 +1176,45 @@ int PalmTlsArmletP256Map(ecc_point *pointP, mp_int *modulusP)
     return FP_OKAY;
 }
 
+/* wolfSSL has selected the built-in P-256 domain. Use command 1's mapped
+ * result directly, keeping the projective point entirely on ARM. Return
+ * false without touching the caller's buffer if wolfSSL should retry. */
+#ifdef PALM_WOLFSSL_BROWSER
+__attribute__((section(".p256_agreement_bridge")))
+#endif
+int PalmTlsArmletP256Agree(const mp_int *scalarP, const ecc_point *pointP,
+                           UInt8 *outputP)
+{
+    PalmTlsArmletMultiplyRequest *requestP = gRequestP;
+    UInt16 index;
+    UInt8 nonzero = 0;
+    if (!gArmletEnabled || !gArmletEntryP || !requestP || !outputP || !pointP)
+        return false;
+    const fp_int *zP = pointP->z;
+    if (!zP || zP->sign != FP_ZPOS || fp_cmp_d((fp_int *)zP, 1) != FP_EQ ||
+        !P256CoordinateInRange(pointP->x) ||
+        !P256CoordinateInRange(pointP->y) ||
+        !WriteBigEndian256(requestP->right, pointP->x) ||
+        !WriteBigEndian256(requestP->right + 32, pointP->y) ||
+        !WriteBigEndian256(requestP->left, scalarP))
+        return false;
+
+    gRawP256PointP = 0;
+    requestP->version = PALM_TLS_ARMLET_VERSION;
+    requestP->leftUsed = 1;
+    requestP->rightUsed = 0;
+    requestP->command = PALM_TLS_ARMLET_COMMAND_P256_MUL;
+    if (PceNativeCall(gArmletEntryP, requestP) == PALM_TLS_ARMLET_P256_SUCCESS) {
+        /* The kernel rejects Z = 0. Also retain wolfSSL's affine infinity
+         * check over both coordinates. A finite point can have X = 0. */
+        for (index = 0; index < 64; index++) nonzero |= requestP->output[index];
+        if (nonzero) MemMove(outputP, requestP->output, 32);
+    }
+    MemSet(requestP->left, 32, 0);
+    MemSet(requestP->output, 64, 0);
+    return nonzero != 0;
+}
+
 static Boolean IsP256Order(const mp_int *orderP)
 {
     static const UInt16 digits[16] = {
