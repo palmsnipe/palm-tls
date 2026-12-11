@@ -422,6 +422,19 @@ static Boolean RunOrderKnownAnswer(void)
 }
 
 #if defined(PALM_WOLFSSL_WIDE_CERTS) && !defined(PALM_WOLFSSL_BROWSER)
+/* A zero skip leaves the entire bounded search to wolfSSL. */
+UInt32 PalmTlsArmletPemPrefix(const UInt8 *input, UInt32 length)
+{
+    PalmTlsArmletMultiplyRequest *requestP = gRequestP;
+    if (length < 64 || !gArmletEnabled) return 0;
+    requestP->version = PALM_TLS_ARMLET_VERSION;
+    requestP->command = PALM_TLS_ARMLET_COMMAND_PEM_PREFIX;
+    PutRequest32(requestP->left, (UInt32)input);
+    PutRequest32(requestP->left + 4, length);
+    UInt32 skip = PceNativeCall(gArmletEntryP, requestP);
+    return skip <= length ? skip : 0;
+}
+
 UInt32 PalmTlsArmletBase64Prefix(const UInt8 *input, UInt32 length,
                                 UInt8 *output, UInt32 capacity, UInt32 *written)
 {

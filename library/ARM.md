@@ -248,6 +248,17 @@ and failed native calls use wolfSSL's HKDF implementation.
 [SHA-256 measurements](bench/baselines/2026-12-08-arm-sha256) ·
 [SHA-384 measurements](bench/baselines/2026-12-10-arm-hkdf-sha384)
 
+The dedicated ARM TLS 1.3 engine uses two native calls when importing
+a typical public CA certificate. Command 22 skips aligned words until
+it encounters a hyphen or NUL. It returns the exact byte offset so
+wolfSSL can match the PEM footer within the original input bounds.
+Inputs shorter than 64 bytes and failed calls keep the original search.
+Command 16 decodes complete Base64 quartets with a byte lookup table.
+wolfSSL handles the first incomplete, padded or invalid quartet and
+the remaining input. Private key decoding stays on its constant-time
+path. Reusing a parsed trust bundle avoids both calls.
+[CA import timings and decoder checks](bench/baselines/2026-12-11-arm-pem)
+
 The dedicated ARM TLS 1.3 engine keeps four successful issuer signature
 checks per trust context. ECDSA/SHA-256 and RSA PKCS#1 v1.5/SHA-256
 share the same space. After issuer selection, a hit requires matching

@@ -72,6 +72,9 @@
  * Left holds wolfSSL's 40 random bytes. Output is k || x || y, each
  * 32 bytes big endian. Reject a zero residue without writing output. */
 #define PALM_TLS_ARMLET_COMMAND_P256_KEYGEN 21
+/* Public PEM search. Left holds a big-endian input address and byte
+ * count. Return the number of bytes before the first '-' or NUL. */
+#define PALM_TLS_ARMLET_COMMAND_PEM_PREFIX 22
 #define PALM_TLS_ARMLET_GCM_CACHE_INIT 1
 #define PALM_TLS_ARMLET_GCM_CACHE_ADDRESS 84
 #define PALM_TLS_ARMLET_GCM_CACHE_BYTES 756

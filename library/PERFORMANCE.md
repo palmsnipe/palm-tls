@@ -1,5 +1,17 @@
 # PalmTLS performance review
 
+## ARM trust anchor import
+
+Compared with `3c9f771`, moving the PEM footer scan to ARM and speeding
+up public Base64 decoding cut mean cold TLS 1.3 open time with eight
+trust anchors from 194.50 to 184.00 ms on the PXA255 emulator (5.4%)
+and 198.33 to 188.50 ms on the PXA270 (5.0%). All four certificate
+chains improved on both boards. Pooled warm and resumed medians held
+at 80 and 60 ms. With 32 roots, mean trust setup alone fell from
+203 to 171 ms and 207.5 to 173.5 ms respectively. Full ARM grew
+484 bytes. Standalone 68K package resources stayed unchanged.
+[TLS timings, trust profiles and PEM checks](bench/baselines/2026-12-11-arm-pem)
+
 ## ARM P-256 key agreement with signed windows
 
 Compared with `25ed848`, the mapped P-256 general-point multiply

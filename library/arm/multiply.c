@@ -4122,18 +4122,45 @@ static u32 P256Field(const volatile u8 *leftP, const volatile u8 *rightP,
 
 #include "ed25519_field.inc"
 
-/* Stop before padding or an irregular line break. wolfSSL resumes at that
- * exact quartet and retains its normal padding, whitespace and error rules. */
-static u32 Base64Digit(u8 c)
+static u32 HasZeroByte(u32 word)
 {
-    if ((u32)(c - 'A') < 26U) return c - 'A';
-    if ((u32)(c - 'a') < 26U) return c - 'a' + 26U;
-    if ((u32)(c - '0') < 10U) return c - '0' + 52U;
-    if (c == '+') return 62;
-    if (c == '/') return 63;
-    return 255;
+    return (word - 0x01010101U) & ~word & 0x80808080U;
 }
 
+/* Skip only the part of a public CA body that cannot start a PEM footer.
+ * A hit identifies a word, not a byte. Resolve it in input order and leave
+ * both the marker and embedded NUL handling to wolfSSL. */
+static u32 PemPrefix(const u8 *input, u32 length)
+{
+    u32 i = 0;
+    while (i < length && !ARMLET_ALIGNED(input + i)) {
+        if (input[i] == 0 || input[i] == '-') return i;
+        i++;
+    }
+    while (length - i >= 4U) {
+        u32 word = *(const AliasU32 *)(input + i);
+        if (HasZeroByte(word) | HasZeroByte(word ^ 0x2d2d2d2dU)) break;
+        i += 4;
+    }
+    while (i < length && input[i] != 0 && input[i] != '-') i++;
+    return i;
+}
+
+/* Public certificate input only. Store digit + 1 so every unspecified
+ * byte (including padding) maps to an out-of-range unsigned value. */
+static u32 Base64Digit(u8 c)
+{
+    static const u8 value[256] = {
+        ['+'] = 63, ['/'] = 64,
+        ['0'] = 53,54,55,56,57,58,59,60,61,62,
+        ['A'] = 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,
+        ['a'] = 27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52
+    };
+    return (u32)value[c] - 1U;
+}
+
+/* Stop before padding or an irregular line break. wolfSSL resumes at that
+ * exact quartet and retains its normal padding, whitespace and error rules. */
 #ifndef PALM_ARMLET_HOST_TEST
 static
 #endif
@@ -4212,15 +4239,18 @@ u32 PalmTlsArmletEntry(const void *emulStateP, void *userDataP,
         return Ed25519Field(leftP, rightP, outputP, requestP[1], requestP[2]);
     if (requestP[3] == PALM_TLS_ARMLET_COMMAND_P256_FIELD)
         return P256Field(leftP, rightP, outputP, requestP[1], requestP[2]);
-#ifndef PALM_ARMLET_HOST_TEST
     if (requestP[3] == PALM_TLS_ARMLET_COMMAND_BASE64_PREFIX) {
         u32 written;
-        u32 used = PalmTlsBase64Prefix((const u8 *)ReadBigEndian32(leftP),
-            ReadBigEndian32(leftP + 4), (u8 *)ReadBigEndian32(leftP + 8),
+        u32 used = PalmTlsBase64Prefix(ARMLET_POINTER(ReadBigEndian32(leftP)),
+            ReadBigEndian32(leftP + 4), ARMLET_POINTER(ReadBigEndian32(leftP + 8)),
             ReadBigEndian32(leftP + 12), &written);
         WriteBigEndian32(outputP, written);
         return used;
     }
+    if (requestP[3] == PALM_TLS_ARMLET_COMMAND_PEM_PREFIX)
+        return PemPrefix(ARMLET_POINTER(ReadBigEndian32(leftP)),
+                         ReadBigEndian32(leftP + 4));
+#ifndef PALM_ARMLET_HOST_TEST
     if (requestP[3] == PALM_TLS_ARMLET_COMMAND_RSA_MULTIPLY ||
         requestP[3] == PALM_TLS_ARMLET_COMMAND_RSA_REDUCE) {
         const volatile u8 *a = (const volatile u8 *)ReadBigEndian32(leftP + PALM_TLS_ARMLET_RSA_INPUT_A);

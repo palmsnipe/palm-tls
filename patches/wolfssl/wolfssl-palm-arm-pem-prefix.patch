@@ -1,0 +1,17 @@
+diff --git a/wolfcrypt/src/asn.c b/wolfcrypt/src/asn.c
+--- a/wolfcrypt/src/asn.c
++++ b/wolfcrypt/src/asn.c
+@@ -27542,4 +27542,13 @@
+     /* find footer */
++#ifdef PALM_WOLFSSL_PARSED_CA_CACHE
++    if (type == CA_TYPE && footer[0] == '-') {
++        /* Skip only bytes that cannot begin a footer. Keep wolfSSL's
++         * bounded search, including its stop at the first NUL. */
++        size_t span = (size_t)(bufferEnd - headerEnd);
++        word32 skip = PalmTlsArmletPemPrefix((const byte*)headerEnd, span);
++        footerEnd = XSTRNSTR(headerEnd + skip, footer, span - skip);
++    } else
++#endif
+     footerEnd = XSTRNSTR(headerEnd, footer,
+         (size_t)((const char*)buff + sz - headerEnd));
+     if (!footerEnd) {

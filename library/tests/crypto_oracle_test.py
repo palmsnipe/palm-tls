@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check host C or the extracted ARM image against independent crypto oracles."""
 import argparse
+import base64
 import ctypes
 import hashlib
 import hmac
@@ -335,7 +336,7 @@ def aes_whole_request(vector, base, decrypt, tag_size, src_skew, dst_skew, aad_s
     return data, memory, dst
 
 
-def aes_whole_invoke(backend, data, skew, memory):
+def invoke_with_memory(backend, data, skew, memory):
     if isinstance(backend, Arm):
         base = backend.DATA + 0x2000
         backend.machine.mem_write(base, bytes(memory))
@@ -357,6 +358,64 @@ def aes_whole_invoke(backend, data, skew, memory):
         return result
     finally:
         host_base.value = previous
+
+
+def public_pem(backend):
+    base = backend.DATA + 0x2000 if isinstance(backend, Arm) else 0
+    count = 0
+    for skew in range(4):
+        src = 8 + skew
+        bodies = [b'A' * n for n in (*range(12), 63, 64, 65, 4095, 4096, 65537)]
+        bodies += [b'A' * n + marker + b'--END' for n in range(17)
+                   for marker in (b'-', b'\0', b'\x01\0', b',-', b'\xff\x80')]
+        bodies += [bytes(range(1, 256)), b'\xff' * 1023 + b'\0', b'B' * 64 + b'-']
+        for body in bodies:
+            data = request(22)
+            data[LEFT:LEFT + 8] = (base + src).to_bytes(4, 'big') + len(body).to_bytes(4, 'big')
+            memory = bytearray(b'\xa5' * src + body + b'\0---')
+            before = data + memory
+            stop = min((body + c).index(c) for c in (b'-', b'\0'))
+            assert invoke_with_memory(backend, data, skew, memory) == stop
+            assert data + memory == before
+            count += 1
+
+        # Exhaust all byte values in each digit position. An invalid quartet
+        # must leave its preceding line break for the original decoder.
+        for digit in range(256):
+            quartet = bytearray(b'Az0/')
+            quartet[skew] = digit
+            good = digit in b'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+            newline = (b'', b'\n', b'\r\n')[digit % 3]
+            body = b'QUJD' + newline + quartet + b'Zg=='
+            capacity = (2, 3, 5, 6)[digit % 4] if digit < 32 else 9
+            consumed = 4 if capacity >= 3 else 0
+            if good and capacity >= 6:
+                consumed += len(newline) + 4
+            expected = base64.b64decode(body[:consumed])
+            dst = src + len(body) + 8
+            memory = bytearray(b'\xa5' * src + body + b'\xa5' * (capacity + 16))
+            data = request(16)
+            fields = base + src, len(body), base + dst, capacity
+            data[LEFT:LEFT + 16] = b''.join(x.to_bytes(4, 'big') for x in fields)
+            wanted = memory.copy()
+            wanted[dst:dst + len(expected)] = expected
+            result = data.copy()
+            result[OUTPUT:OUTPUT + 4] = len(expected).to_bytes(4, 'big')
+            assert invoke_with_memory(backend, data, skew, memory) == consumed
+            assert data == result and memory == wanted
+            count += 1
+
+    if isinstance(backend, Arm):
+        # An overread here would cross into unmapped memory.
+        end = backend.DATA + 0x40000
+        for size in (*range(17), 63, 64, 65, 65537):
+            if size:
+                backend.machine.mem_write(end - size, b'A' * size)
+            data = request(22)
+            data[LEFT:LEFT + 8] = (end - size).to_bytes(4, 'big') + size.to_bytes(4, 'big')
+            assert backend.invoke(data) == size
+            count += 1
+    return count
 
 
 def aes_whole(backend, rng):
@@ -398,7 +457,7 @@ def aes_whole(backend, rng):
         expected_tag = data[LEFT + 68:LEFT + 84]
         if status == SUCCESS and not decrypt:
             expected_tag[:tag_size] = bytes.fromhex(vector['tag'])[:tag_size]
-        assert aes_whole_invoke(backend, data, req_skew, memory) == status, ('GCM record status', context)
+        assert invoke_with_memory(backend, data, req_skew, memory) == status, ('GCM record status', context)
         assert memory == expected, ('GCM record external buffer', context)
         assert data[LEFT + 4:LEFT + 36] == bytes(32), ('GCM record key erasure', context)
         if status != ERROR:
@@ -532,7 +591,7 @@ def aes_cached(backend, rng):
                                             end=base + origin + len(pool) - 1)
             backend.machine.ctl_remove_cache(backend.CODE, backend.CODE + 0x10000)
         try:
-            actual = aes_whole_invoke(backend, data, skew, memory)
+            actual = invoke_with_memory(backend, data, skew, memory)
         finally:
             if hook is not None:
                 backend.machine.hook_del(hook)
@@ -1380,6 +1439,7 @@ def main():
     rng = random.Random(0x50414c4d)
     if isinstance(backend, Host):
         poly_padded(backend)
+    pem_cases = public_pem(backend)
     chacha_records = chacha(backend, rng)
     records = aes(backend, rng)
     whole_records = aes_whole(backend, random.Random(0x47434d))
@@ -1409,7 +1469,7 @@ def main():
           f'{validations} point validations, '
           f'{signatures} ECDSA valid/tampered cases, {ed_fields} Ed25519 field cases, '
           f'{products} generic products, {public_cases} public-key arithmetic cases, '
-          f'{rsa_cases} RSA-65537 cases, '
+          f'{rsa_cases} RSA-65537 cases, {pem_cases} public PEM cases, '
           f'{sha256_cases} SHA-256 vectors, '
           f'{sha_cases} SHA-384/512 vectors, '
           f'{hmac_cases} HMAC-SHA256 and {hmac384_cases} HMAC-SHA384 vectors; '

@@ -1,0 +1,31 @@
+{
+  "baseline": "3c9f771d0f954a9a59e3258c6457c135e1615f4d",
+  "unicorn": "2.1.4",
+  "inputs_sha256": {
+    "baseline/library-tls13.elf": "b2b1c6886b008b6ebb596d13f2d092e08fcb3d1ab00b5e81c6075d22e92f82cd",
+    "baseline/armc0001.bin": "6bc9769e435461a151425db6bc6f42f50f59d6baa44c862c3d5b3b591a2b69a8",
+    "candidate/library-tls13.elf": "435a76915ae5b889f1066cca52d8c72dcf7efb6f8c71554e1c3647f78d9e85c4",
+    "candidate/armc0001.bin": "8ba8a548e0454f498b0dd14cef7325180617a3a9550e17e2443c150ae3d1f066",
+    "mixed/trust.pem": "9ec2493a0b11e2f36e6858c1858707e81980fa52789f0dbbeb0b8b08a4af1265",
+    "trust32/trust.pem": "f7dcf6ba080a89a29286b40052efa61f78a610c9bf6efe433fbb61995d815eb2"
+  },
+  "command": "python3 -B count-pem.py baseline candidate mixed/trust.pem trust32/trust.pem m68k-none-elf-nm > instructions.csv",
+  "fixtures": {
+    "mixed/trust.pem": "One RSA-2048 root and seven P-256 roots from the mixed handshake fixture.",
+    "trust32/trust.pem": "Thirty-two P-256 roots from the trust profile fixture."
+  },
+  "scope": [
+    "Each row totals all calls to the linked TLS 1.3 PemToDer with CA_TYPE and the remaining bytes of the bundle.",
+    "The 68K count includes the bridge. The ARM count includes native dispatch. They measure different instruction sets and are not added together.",
+    "FreeDer, allocation internals, Palm trap internals, PACE translation and downstream certificate verification are excluded.",
+    "Disabled means the same linked engine with native support switched off.",
+    "Counts depend on the exact generated certificates, alignment and linked code."
+  ],
+  "controls_passed": [
+    "Both CPU models agree for each row, with Python-verified DER bytes and exact input consumption.",
+    "Each enabled candidate conversion made one bounded command 22 search and one command 16 Base64 call. The disabled mode made no native calls.",
+    "Command 22 returned the offset of the first hyphen or NUL, or the full input length. Forced command failure fell back to the original search.",
+    "The native routines stayed within their input and output bounds and preserved unrelated request bytes.",
+    "Both modes preserved noncanonical padding bits, whitespace handling, malformed body and footer errors, and recovery of a second certificate after an invalid first body."
+  ]
+}

@@ -1,0 +1,17 @@
+build,cpu,mode,anchors,pem_bytes,der_bytes,instructions_68k,instructions_arm,base64_calls,scan_calls,base64_instructions_arm,scan_instructions_arm
+baseline,pxa255,native,8,5097,3434,65662,71847,8,0,71847,0
+baseline,pxa255,disabled,8,5097,3434,160726,0,0,0,0,0
+baseline,pxa270,native,8,5097,3434,65662,71847,8,0,71847,0
+baseline,pxa270,disabled,8,5097,3434,160726,0,0,0,0,0
+candidate,pxa255,native,8,5097,3434,14867,70099,8,8,54978,15121
+candidate,pxa255,disabled,8,5097,3434,160878,0,0,0,0,0
+candidate,pxa270,native,8,5097,3434,14867,70099,8,8,54978,15121
+candidate,pxa270,disabled,8,5097,3434,160878,0,0,0,0,0
+baseline,pxa255,native,32,18300,12203,236737,254728,32,0,254728,0
+baseline,pxa255,disabled,32,18300,12203,572752,0,0,0,0,0
+baseline,pxa270,native,32,18300,12203,236737,254728,32,0,254728,0
+baseline,pxa270,disabled,32,18300,12203,572752,0,0,0,0,0
+candidate,pxa255,native,32,18300,12203,56525,249857,32,32,195885,53972
+candidate,pxa255,disabled,32,18300,12203,573360,0,0,0,0,0
+candidate,pxa270,native,32,18300,12203,56525,249857,32,32,195885,53972
+candidate,pxa270,disabled,32,18300,12203,573360,0,0,0,0,0
