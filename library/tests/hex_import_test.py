@@ -20,8 +20,15 @@ WRAPPER = '#include <stdlib.h>\n#include <wolfssl/wolfcrypt/tfm.h>\nvoid* wolfSS
 def build_tfm(source, build, settings, extra_wrapper=''):
     """Compile the vendor TFM with the Palm digit types and host allocation stubs."""
     build.mkdir()
+    # On x86-64, tfm.h selects FP_64BIT even with assembly disabled. That
+    # bypasses the 16-bit importer despite our explicit fp_digit typedef.
+    settings += '#define NO_TFM_64BIT\n'
     (build / 'user_settings.h').write_text(settings)
-    (build / 'wrapper.c').write_text(WRAPPER + extra_wrapper)
+    (build / 'wrapper.c').write_text(WRAPPER + '''
+#if defined(FP_32BIT) || defined(FP_64BIT)
+#error The Palm TFM tests require the 16-bit binary import path
+#endif
+''' + extra_wrapper)
     output = build / ('tfm.dylib' if sys.platform == 'darwin' else 'tfm.so')
     command = shlex.split(os.environ.get('CC', 'cc')) + [
         '-shared', '-fPIC', '-O1', '-DWOLFSSL_USER_SETTINGS',
