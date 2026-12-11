@@ -1,0 +1,61 @@
+{
+  "fixture": "mixed",
+  "cipher": "TLS_AES_128_GCM_SHA256",
+  "group": "p256",
+  "frequency": 100,
+  "regressions": [
+    "cancel_opening",
+    "cooperative_slot_isolation",
+    "hostname_mode_and_bad_ca",
+    "owned_exact_trust",
+    "purge",
+    "tls12_full_and_resumed"
+  ],
+  "runs": [
+    {
+      "board": "e2",
+      "build": "baseline",
+      "session_sha256": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+      "library_sha256": "f3f749d11d5e3416839717985b15fbdc3d018166edefd08d611ac25f739a9621",
+      "prc_sha256": "76b9276fe94d4ab4cd6fc2df0afa50b41afe227d5accc1eb3feb6d8ff5980380",
+      "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+      "database_zip_sha256": "64538d8c957402d756da5b17be9771f453b5e9c2ac2951dbd4d40420e4e8f6cf",
+      "server_log_sha256": "b147b43f5c497fe211ca111ffb13cb260d95231767dc2568fc9dc2ee298414ff",
+      "results_sha256": "2d57c85a7c748909cafac2b9b0b0a6f5eb1456126a3a9165402d50359c8018f8"
+    },
+    {
+      "board": "tx",
+      "build": "baseline",
+      "session_sha256": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374",
+      "library_sha256": "f3f749d11d5e3416839717985b15fbdc3d018166edefd08d611ac25f739a9621",
+      "prc_sha256": "76b9276fe94d4ab4cd6fc2df0afa50b41afe227d5accc1eb3feb6d8ff5980380",
+      "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+      "database_zip_sha256": "8e8007fcafdebbda245c54113a021ee8c7ff3fed434ff63e0ff1dadc76daf74d",
+      "server_log_sha256": "b147b43f5c497fe211ca111ffb13cb260d95231767dc2568fc9dc2ee298414ff",
+      "results_sha256": "a951e000a60bdd8ce9abba875cc6601ddd10995c853dee6615810997ecbdc14b"
+    },
+    {
+      "board": "e2",
+      "build": "candidate",
+      "session_sha256": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+      "library_sha256": "a8c5b3e3603fa6adb8e1c22c01e88a84d0b8fe90fb4e8d6bb9f62f2e77484eff",
+      "prc_sha256": "91e86df4f55ca6ee4d76e8f8b1cc6a4a0cb65c5febbac1cfcf8ce6f01b142402",
+      "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+      "database_zip_sha256": "6e0fc144500164bb19ab5d3e6c6b62f273fca7d315d0526c718c261e9e70b8bc",
+      "server_log_sha256": "b147b43f5c497fe211ca111ffb13cb260d95231767dc2568fc9dc2ee298414ff",
+      "results_sha256": "acfa65edea7e68bcc21f163554303caa621388d00aedb9da291fb7dc0b56d063"
+    },
+    {
+      "board": "tx",
+      "build": "candidate",
+      "session_sha256": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374",
+      "library_sha256": "a8c5b3e3603fa6adb8e1c22c01e88a84d0b8fe90fb4e8d6bb9f62f2e77484eff",
+      "prc_sha256": "91e86df4f55ca6ee4d76e8f8b1cc6a4a0cb65c5febbac1cfcf8ce6f01b142402",
+      "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+      "database_zip_sha256": "400a78bc5f91727a7104e146c098addbc846737dd36e1ae04bdc576fbac105fa",
+      "server_log_sha256": "b147b43f5c497fe211ca111ffb13cb260d95231767dc2568fc9dc2ee298414ff",
+      "results_sha256": "1bcae4a94acdb5e85bb6e506dd5c59a769185ee60d11e688e1fd5c32c723420c"
+    }
+  ],
+  "agreement_profile_csv_sha256": "29969a7eb1fe9294bec00fb120154aef28ad8507bbf69ee4ae838cc3dd7ac53c"
+}

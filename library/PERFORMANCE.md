@@ -1,5 +1,17 @@
 # PalmTLS performance review
 
+## ARM P-256 key agreement with signed windows
+
+Compared with `25ed848`, the mapped P-256 general-point multiply
+used 6.16% fewer native instructions. Peak stack use fell from
+2,744 to 2,264 bytes. With both images in the same emulator session,
+median time per call fell from 11.37 to 10.70 ms on the PXA255 and
+13.13 to 12.30 ms on the PXA270. The candidate was faster in all
+20 paired batches. Across 720 TLS 1.3 opens, 20 of 24 medians held
+steady, two improved and two slowed by one 10 ms tick. The ARM image
+grew 248 bytes and fixed-base multiplication used 16 more stack bytes.
+[Paired measurements, TLS timings and signed-digit tests](bench/baselines/2026-12-11-arm-p256-window)
+
 ## ARM certificate processing with an empty trusted-peer table
 
 Against `96ebf87`, skipping the preliminary exact-peer lookup when

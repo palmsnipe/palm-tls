@@ -726,6 +726,16 @@ def field_traces(backend):
         machine.ctl_remove_cache(backend.CODE, backend.CODE + 0x10000)
 
 
+def signed_window_scalar():
+    # Pack both signs of every odd table entry into one 256-bit scalar.
+    # Each radix-32 prefix stays odd, so recoding recovers these exact digits.
+    k = (1 << 95) + 1
+    for digit in range(1, 32, 2):
+        k = 32 * k + digit
+        k = 32 * k - digit
+    return k
+
+
 def secret_scalar_traces(backend):
     """Compare native key generation and multiplication across private inputs."""
     import hashlib
@@ -746,7 +756,7 @@ def secret_scalar_traces(backend):
         scalars = (1, N - 1, int('10' * 32, 16), N + 30)
         draws = (1, (N << 64) - 1, (N << 64) + 1, (1 << 320) - 1)
         for name, base, inputs in (('fixed base', G, scalars),
-                                   ('general point', multiply(7, G), scalars),
+                                   ('general point', multiply(7, G), scalars + (signed_window_scalar(),)),
                                    ('key generation', None, draws)):
             reference=None
             for scalar in inputs:
@@ -861,34 +871,49 @@ def p256(backend, rng):
         scalars.append(sum(columns << (54 * tooth + window)
                            for window in range(4) for tooth in range(5)
                            if (start + window) & (1 << tooth)))
-    scalars.append(0xfedcba9876543210)  # All general-point window digits.
+    scalars.append(0xfedcba9876543210)
     q = multiply(7, G)
-    for base in (G, q):
+    products = list(itertools.product(scalars, (G, q)))
+    # At N-2 the final add nearly cancels. At N-16 and N-18 its digit
+    # crosses from -31 to +31. Compare N-30 with the N+30 reduction above.
+    signed = signed_window_scalar()
+    products += [(k, q) for k in (31, 33, N - 2, N - 16, N - 18, N - 30, signed, N - signed)]
+    # A finite peer with X=0 also exercises the co-Z table construction.
+    b = (G[1]**2 - G[0]**3 + 3 * G[0]) % P
+    y = pow(b, (P + 1) // 4, P)
+    assert y * y % P == b
+    products.append((signed, (0, y)))
+    for scalar, base, mapped in itertools.product((0, N), (G, q), (False, True)):
         data = request(1)
-        data[1] = 1
+        data[1] = mapped
+        data[LEFT:LEFT + 32] = integer(scalar)
         data[RIGHT:RIGHT + 64] = point(base)
-        assert backend.invoke(data) == ERROR, 'zero scalar must return infinity/error'
+        data[OUTPUT:] = b'\xa5' * (REQUEST_SIZE - OUTPUT)
+        original = data.copy()
+        assert backend.invoke(data) == ERROR, 'zero or order scalar must return infinity/error'
+        assert data == original, 'infinity modified request'
+    for index, (scalar, base) in enumerate(products):
+        expected = multiply(scalar, base)
         for mapped in (False, True):
-            data=request(1);data[1]=mapped
-            data[LEFT:LEFT+32]=integer(N)
-            data[RIGHT:RIGHT+64]=point(base)
-            data[OUTPUT:OUTPUT+96]=b'\xa5'*96
-            assert backend.invoke(data)==ERROR, 'order scalar must return infinity/error'
-            assert data[OUTPUT:OUTPUT+96]==b'\xa5'*96, 'infinity modified output'
-    for index, scalar in enumerate(scalars):
-        for base in (G, q):
-            expected = point(multiply(scalar, base))
-            for mapped in (False, True):
-                data = request(1)
-                data[1] = mapped
-                data[LEFT:LEFT + 32] = integer(scalar)
-                data[RIGHT:RIGHT + 64] = point(base)
-                assert backend.invoke(data, index % 4) == SUCCESS, ('P256 multiply', index)
-                if not mapped:
-                    data[RIGHT:RIGHT + 96] = data[OUTPUT:OUTPUT + 96]
-                    data[3] = 5
-                    assert backend.invoke(data, index % 4) == SUCCESS
-                assert data[OUTPUT:OUTPUT + 64] == expected, ('P256 affine oracle', index)
+            data = request(1)
+            data[1] = mapped
+            data[LEFT:LEFT + 32] = integer(scalar)
+            data[RIGHT:RIGHT + 64] = point(base)
+            data[OUTPUT:] = b'\xa5' * (REQUEST_SIZE - OUTPUT)
+            original = data.copy()
+            end = OUTPUT + (64 if mapped else 96)
+            assert backend.invoke(data, index % 4) == SUCCESS, ('P256 multiply', index)
+            assert data[:OUTPUT] == original[:OUTPUT] and data[end:] == original[end:]
+            if not mapped:
+                # Check Montgomery/Jacobian output independently of the ARM mapper.
+                x, y, z = (int.from_bytes(data[i:i + 32], 'big') for i in range(OUTPUT, end, 32))
+                assert max(x, y, z) < P and z != 0, ('P256 raw coordinates', index)
+                assert x * montgomery % P == expected[0] * z**2 % P, ('P256 raw X', index)
+                assert y * montgomery**2 % P == expected[1] * z**3 % P, ('P256 raw Y', index)
+                data[RIGHT:RIGHT + 96] = data[OUTPUT:end]
+                data[3] = 5
+                assert backend.invoke(data, index % 4) == SUCCESS
+            assert data[OUTPUT:OUTPUT + 64] == point(expected), ('P256 affine oracle', index)
     vectors = [(rng.randrange(1, N), rng.randrange(1, N), G, q)
                for _ in range(8)]
     # Exercise every stored odd multiple and every negative width-7 digit,
@@ -932,7 +957,7 @@ def p256(backend, rng):
         else:
             assert status == SUCCESS, ('double-scalar status', index)
             assert data[OUTPUT:OUTPUT + 64] == point(expected), ('double-scalar oracle', index)
-    return len(values), len(scalars) * 4, len(vectors)
+    return len(values), len(products) * 2, len(vectors)
 
 
 def order_scalars(backend, rng):

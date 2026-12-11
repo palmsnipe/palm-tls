@@ -1,0 +1,64 @@
+{
+  "mips": 100,
+  "baseline_commit": "25ed848eb4fca967c4fe07c7725ea8b8158fc9d4",
+  "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+  "sessions_sha256": {
+    "e2": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+    "tx": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374"
+  },
+  "client_source_sha256": "69c2b9423b52b1f1336320baafeb1fed455954e40ae96ccef0243d8bbaa3323c",
+  "bindings": {
+    "baseline": {
+      "code_sha256": "167ec8004f945e348ad7c95ae8ead2be698216b97afa2f0c76ad3a3436f07b12",
+      "armc_sha256": "df73a7ac51cb1efa68baea53173e7f5e73300a8f5e770f6d7c01a3772c488b60",
+      "armc_bytes": 52380,
+      "benchmark_sha256": "9d9ff65d0081ab368a91cb7cc4c882b71b7a2357a2fff8484a4d83ac9793e20a",
+      "library_source_sha256": "f3f749d11d5e3416839717985b15fbdc3d018166edefd08d611ac25f739a9621",
+      "test_source_sha256": "4d8057713ad433700a7d6f71bba88c6ec96c6c74bad048ff0df5098fef874628"
+    },
+    "candidate": {
+      "code_sha256": "167ec8004f945e348ad7c95ae8ead2be698216b97afa2f0c76ad3a3436f07b12",
+      "armc_sha256": "6bc9769e435461a151425db6bc6f42f50f59d6baa44c862c3d5b3b591a2b69a8",
+      "armc_bytes": 52628,
+      "benchmark_sha256": "ecfcec0f89ef397333f1eca19479c9328a123d540ce4740cc26ed03ad0ec6509",
+      "library_source_sha256": "a8c5b3e3603fa6adb8e1c22c01e88a84d0b8fe90fb4e8d6bb9f62f2e77484eff",
+      "test_source_sha256": "4d8057713ad433700a7d6f71bba88c6ec96c6c74bad048ff0df5098fef874628"
+    }
+  },
+  "runs": [
+    {
+      "build": "baseline",
+      "board": "e2",
+      "run": 1,
+      "database_zip_sha256": "888062ca69cdd91a03a743a5ec85987837e37794479b81795f9561da3e0bc2be",
+      "results_sha256": "85fbc4e2d1ce02c44cc68cb8da7907cc1314dd8ee9165c3476feba3d27df6e39"
+    },
+    {
+      "build": "baseline",
+      "board": "tx",
+      "run": 1,
+      "database_zip_sha256": "6b8fcb61a7915f0aa73a584da17d97a078efd58d8000efb47cde2e10c833cd36",
+      "results_sha256": "4f9df58e746011f87f3b0ae3dc54cb71291922ab7f357d8ecb11065b1dbf2e54"
+    },
+    {
+      "build": "candidate",
+      "board": "tx",
+      "run": 1,
+      "database_zip_sha256": "1636d3d9c17abeb859126e2f81351e49762f3688892007ed591913ffaac5c6d4",
+      "results_sha256": "995d19e2c40b58bc0d9984b5ff12477530bbafa9e64b704c7c3eae8c6d0b44f4"
+    },
+    {
+      "build": "candidate",
+      "board": "e2",
+      "run": 1,
+      "database_zip_sha256": "84ce83cee34be30e3293a583bfe8b98b8ff9211c9fa2a5761844a8988c0341e6",
+      "results_sha256": "daaee4b7c4879f97f83b2ec322cda9da9a7de26bbfeaed11fb991ada3d8cfdaf"
+    }
+  ],
+  "offline_samples_csv_sha256": "594b0192f93e3eafb6b1e3b216550794ea2c509a945b9c08cfdbcc9951924dca",
+  "timer": "Five timed batches per case and board after one checked warmup. The 100 Hz Palm clock covers repeated BenchOperation calls, including PceNativeCall. Setup, final result verification and all reporting are outside the timer.",
+  "library": "No library was installed. Both direct tests use the app\u2019s embedded armc:1 copied from the corresponding Full ARM PRC. Any subsequent optional engine tests using a pre-existing library are excluded.",
+  "other_emulators_at_launch": 0,
+  "guest_closure": "Each sample batch passed its known-answer check. We re-extracted every guest database and verified the app resources, recording only the two native P-256 cases.",
+  "offline_script_sha256": "26da34f201f248f978e62a37b732c1a2e8425315422a7a54e9d70ac6e4a80f27"
+}

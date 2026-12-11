@@ -127,8 +127,8 @@ capacity.
 ## Scope
 
 The ARM variant moves each complete P-256 operation across the architecture
-boundary as one call. General points use a four-bit window with 15 nonzero
-multiples. Generator multiplication uses three interleaved five-tooth comb
+boundary as one call. General points use a signed five-bit window with
+16 odd multiples. Generator multiplication uses three interleaved five-tooth comb
 tables with 31 entries each. The first of 18 windows initializes the
 accumulator, leaving 17 point doublings. Both private lookup paths read
 every row in order and use conditional register moves to retain the
@@ -168,6 +168,19 @@ Unsupported inputs and native failures use the existing wolfSSL path.
 The mapped call uses the same native private multiplication and inversion
 as the previous two calls. It avoids allocating generic curve parameters
 and a result point. [Agreement measurements](bench/baselines/2026-12-10-arm-agreement)
+
+For a general point Q, the ARMlet builds Q, 3Q, …, 31Q by repeatedly
+adding 2Q at a shared Jacobian Z. Each new row stores the ratio of
+successive Z values. A backward pass converts all rows to affine form
+with one inversion and no separate product array.
+
+The ARMlet reduces the scalar modulo the group order n and selects
+the odd representative k or n−k with a mask. Starting at Q, it performs
+51 rounds of five doublings and one addition. Every round scans all
+16 rows and applies the digit sign with a mask. A final masked Y
+negation accounts for the choice of n−k. Zero modulo n gives infinity
+and leaves the output untouched.
+[Signed windows, exceptional cases and timings](bench/baselines/2026-12-11-arm-p256-window)
 
 ECDSA verification dispatches its complete
 `u1*G + u2*Q` operation as one native call. Its public scalars share one

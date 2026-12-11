@@ -2936,21 +2936,20 @@ static void SelectMixedCoordinate(Fe256 *resultP,
                                   const volatile Fe256 *affineP,
                                   u32 keepMask, u32 sumMask, u32 affineMask)
 {
+#if defined(__clang__)
+#pragma clang loop unroll(full)
+#endif
     for (u32 limb = 0; limb < 8U; limb++)
         resultP->v[limb] = (accumulatorP->v[limb] & keepMask) |
             (sumP->v[limb] & sumMask) | (affineP->v[limb] & affineMask);
 }
 
-/* Unscaled mixed addition (madd-2004-hmv). Finite inputs must be distinct.
- * applyAddition is 0 or 1. The masks select the accumulator for 0,
- * the affine point when adding to infinity, or the sum otherwise. */
-static void PointAddMixed(Point256 *resultP, const Point256 *pointP,
-                          const Fe256 *affineXP, const Fe256 *affineYP,
-                          u32 applyAddition)
+/* Unscaled mixed addition (madd-2004-hmv). For distinct finite
+ * inputs this is the sum. The output may overwrite the accumulator. */
+static void PointAddMixedRaw(Point256 *resultP, const Point256 *pointP,
+                             const Fe256 *affineXP, const Fe256 *affineYP)
 {
     Fe256 zSquared, u2, s2, h, hh, hhh, r, v, temporary;
-    Point256 result;
-    u32 wasInfinity = FeIsZero(&pointP->z);
     FeSquare(&zSquared, &pointP->z);
     FeMultiply(&u2, affineXP, &zSquared);
     FeMultiply(&temporary, &pointP->z, &zSquared);
@@ -2960,14 +2959,25 @@ static void PointAddMixed(Point256 *resultP, const Point256 *pointP,
     FeSquare(&hh, &h);
     FeMultiply(&hhh, &h, &hh);
     FeMultiply(&v, &pointP->x, &hh);
-    FeSquare(&result.x, &r);
-    FeSubtract(&result.x, &result.x, &hhh);
-    FeSubtractTwice(&result.x, &result.x, &v);
-    FeSubtract(&temporary, &v, &result.x);
-    FeMultiply(&result.y, &r, &temporary);
+    FeSquare(&resultP->x, &r);
+    FeSubtract(&resultP->x, &resultP->x, &hhh);
+    FeSubtractTwice(&resultP->x, &resultP->x, &v);
+    FeSubtract(&temporary, &v, &resultP->x);
+    FeMultiply(&s2, &r, &temporary);
     FeMultiply(&temporary, &pointP->y, &hhh);
-    FeSubtract(&result.y, &result.y, &temporary);
-    FeMultiply(&result.z, &pointP->z, &h);
+    FeSubtract(&resultP->y, &s2, &temporary);
+    FeMultiply(&resultP->z, &pointP->z, &h);
+}
+
+/* Generator comb digits can be zero. Discard the sum for a zero
+ * digit and select the affine operand when adding to infinity. */
+static void PointAddMixed(Point256 *resultP, const Point256 *pointP,
+                          const Fe256 *affineXP, const Fe256 *affineYP,
+                          u32 applyAddition)
+{
+    Point256 result;
+    u32 wasInfinity = FeIsZero(&pointP->z);
+    PointAddMixedRaw(&result, pointP, affineXP, affineYP);
     u32 keepMask = applyAddition - 1U;
     u32 affineMask = 0U - (applyAddition & wasInfinity);
     u32 sumMask = ~(keepMask | affineMask);
@@ -3165,30 +3175,8 @@ void PalmTlsArmletTestDoublingField(const u8 *inputP, u8 *outputP,
 }
 #endif
 
-/* Entry zero (Q) is already affine. Batch-normalize X and Y for the
- * remaining entries, which have nonzero Z for a valid point of prime order.
- * The window only reads X and Y from these entries. */
-static void NormalizeWindowCoordinates(Point256 *tableP)
-{
-    Fe256 products[14], inverse;
-    FeCopy(&products[0], &tableP[1].z);
-    for (int index = 2; index < 15; index++)
-        FeMultiply(&products[index - 1], &products[index - 2], &tableP[index].z);
-    FeInverse(&inverse, &products[13]);
-    for (int index = 14; index > 0; index--) {
-        Fe256 zInverse, squared, cubed;
-        const Fe256 *zInverseP = &inverse;
-        if (index > 1) {
-            FeMultiply(&zInverse, &inverse, &products[index - 2]);
-            FeMultiply(&inverse, &inverse, &tableP[index].z);
-            zInverseP = &zInverse;
-        }
-        FeSquare(&squared, zInverseP);
-        FeMultiply(&cubed, &squared, zInverseP);
-        FeMultiply(&tableP[index].x, &tableP[index].x, &squared);
-        FeMultiply(&tableP[index].y, &tableP[index].y, &cubed);
-    }
-}
+/* One row for each odd multiple from Q through 31Q. */
+#define P256_WINDOW_ROWS 16U
 
 /* Both callers pass a zero-based, in-range row and a positive public
  * row count. Load every word from the same addresses. Each working
@@ -3265,10 +3253,10 @@ static void SelectWindowCoordinate(Fe256 *resultP,
 {
 #if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
     const volatile Fe256 *firstP = y ? &tableP[0].y : &tableP[0].x;
-    SelectPrivateCoordinate(resultP, firstP, selection, sizeof(Point256), 15U);
+    SelectPrivateCoordinate(resultP, firstP, selection, sizeof(Point256), P256_WINDOW_ROWS);
 #else
     Fe256 selected = {{0}};
-    for (u32 index = 0; index < 15U; index++) {
+    for (u32 index = 0; index < P256_WINDOW_ROWS; index++) {
         u32 mask = 0U - EqualSmall(index, selection);
         const volatile Fe256 *coordP = y ? &tableP[index].y : &tableP[index].x;
 #if defined(__clang__)
@@ -3321,47 +3309,63 @@ static u32 P256WritePoint(Point256 *resultP, volatile u8 *outputP, u32 map)
     return PALM_TLS_ARMLET_SUCCESS;
 }
 
+static u32 BuildOddWindow(Point256 *tableP);
+static u32 ReadOddScalar(Order256 *resultP, const volatile u8 *scalarP);
+
+static void ConditionalNegateY(Fe256 *yP, u32 mask)
+{
+    Fe256 negative;
+    FeSubtract(&negative, &kZero, yP);
+    for (u32 i = 0; i < 8U; i++)
+        yP->v[i] ^= (negative.v[i] ^ yP->v[i]) & mask;
+}
+
+/* For odd K, let A_i = (K >> (5*i)) | 1. A_51 is always 1 and
+ * A_i = 32*A_(i+1) + d_i with odd d_i in [-31,31]. The four bits
+ * starting at 5*i+1 give the row, complemented if bit 5*i+5 is clear.
+ * All offsets and the cross-word test depend only on the window. */
+static void SelectOddMultiple(Affine256 *selectedP, const Point256 *tableP,
+                              const Order256 *scalarP, u32 window)
+{
+    u32 bit = 5U * window + 1U;
+    u32 shift = bit & 31U;
+    u32 bits = scalarP->v[bit >> 5] >> shift;
+    if (shift > 27U)
+        bits |= scalarP->v[(bit >> 5) + 1U] << (32U - shift);
+    u32 negative = ((bits >> 4) & 1U) - 1U;
+    u32 row = (bits ^ negative) & (P256_WINDOW_ROWS - 1U);
+    SelectWindowCoordinate(&selectedP->x, tableP, row, 0U);
+    SelectWindowCoordinate(&selectedP->y, tableP, row, 1U);
+    ConditionalNegateY(&selectedP->y, negative);
+}
+
 /* Keep the general-point table off the generator path's stack. */
 static __attribute__((noinline)) u32 P256MultiplyGeneralPoint(
     const volatile u8 *scalarP, const volatile u8 *inputP,
     volatile u8 *outputP, u32 map)
 {
-    Point256 table[15], result;
-    int window;
-    u32 index;
+    Point256 table[P256_WINDOW_ROWS], result;
     Order256 scalar;
-    ReduceP256Scalar(&scalar, scalarP);
+    Affine256 selected;
     FeReadBigEndian(&table[0].x, inputP);
     FeReadBigEndian(&table[0].y, inputP + 32);
     FeCopy(&table[0].z, &kR);
-    /* Build even multiples by doubling, then add Q for the odd rows. */
-    for (index = 1; index < 15U; index += 2U) {
-        PointDouble(&table[index], &table[index / 2U]);
-        PointAddMixed(&table[index + 1U], &table[index],
-                      &table[0].x, &table[0].y, 1U);
+    if (!BuildOddWindow(table))
+        return PALM_TLS_ARMLET_ERROR;
+    u32 negate = ReadOddScalar(&scalar, scalarP);
+    PointCopy(&result, &table[0]);
+    /* Before addition, 32*A is positive and larger than |d|. Only the
+     * last window can reach n. Equality modulo n would need 32*A=n+d.
+     * Since A is odd and n=17 mod 64, d must be 15, giving K=n+30>n.
+     * Opposites occur only at K=n, producing the required infinity. */
+    for (int window = 50; window >= 0; window--) {
+        for (u32 i = 0; i < 5U; i++)
+            PointDouble(&result, &result);
+        SelectOddMultiple(&selected, table, &scalar, (u32)window);
+        PointAddMixedRaw(&result, &result, &selected.x, &selected.y);
     }
-    NormalizeWindowCoordinates(table);
-    PointSetInfinity(&result);
-    /* The scalar is below n, so a nonzero accumulator coefficient is
-     * a multiple of 16 below n. It cannot equal a digit in 1..15. */
-    for (window = 63; window >= 0; window--) {
-        Affine256 selected;
-        u32 bit = (u32)window * 4U;
-        u32 digit = (scalar.v[bit >> 5] >> (bit & 31U)) & 0x0fU;
-        /* Use Q for a zero digit, then discard its addition. */
-        u32 selection = (digit | EqualSmall(digit, 0)) - 1U;
-        if (window != 63) {
-            for (index = 0; index < 4; index++)
-                PointDouble(&result, &result);
-        }
-        SelectWindowCoordinate(&selected.x, table, selection, 0U);
-        SelectWindowCoordinate(&selected.y, table, selection, 1U);
-        if (window == 63)
-            PointStartWindow(&result, &selected, EqualSmall(digit, 0) ^ 1U);
-        else
-            PointAddMixed(&result, &result, &selected.x, &selected.y,
-                          EqualSmall(digit, 0) ^ 1U);
-    }
+    ConditionalNegateY(&result.y, negate);
+    ClearSecret(&selected, sizeof(selected));
     ClearSecret(&scalar, sizeof(scalar));
     return P256WritePoint(&result, outputP, map);
 }
@@ -3475,8 +3479,11 @@ typedef struct PublicPointTable {
 
 /* Co-Z addition with update (Goundar et al., IACR ePrint 2010/309).
  * Both public points share a nonzero Z. Update stepP to the sum's Z.
- * The result may alias oddP. For H=0, leave the inputs and output intact. */
-static u32 PointAddSameZ(Point256 *resultP, Point256 *stepP, const Point256 *oddP)
+ * The result may alias oddP. For H=0, leave the inputs and output intact.
+ * For an odd-multiple window we need the ratio Z_new/Z_old = H instead
+ * of the full Z in each row. The step always has the full Z. */
+static u32 PointAddSameZ(Point256 *resultP, Point256 *stepP,
+                         const Point256 *oddP, u32 storeRatio)
 {
     Fe256 h, r, hSquared, oddX, temporary;
     FeSubtract(&h, &oddP->x, &stepP->x);
@@ -3496,7 +3503,42 @@ static u32 PointAddSameZ(Point256 *resultP, Point256 *stepP, const Point256 *odd
     FeMultiply(&resultP->y, &r, &temporary);
     FeSubtract(&resultP->y, &resultP->y, &stepP->y);
     FeMultiply(&stepP->z, &stepP->z, &h);
-    FeCopy(&resultP->z, &stepP->z);
+    resultP->z = storeRatio ? h : stepP->z;
+    return 1;
+}
+
+/* The peer Q is public. Keep 2Q at the same Z as the current odd
+ * multiple. No odd multiple through 29Q equals +/-2Q for valid Q. */
+static u32 BuildOddWindow(Point256 *tableP)
+{
+    Point256 twice;
+    Fe256 squared, cubed, inverse;
+    PointDouble(&twice, tableP);
+    if (FeIsZero(&twice.z))
+        return 0;
+    /* Use the 3Q slot for Q rescaled to the initial Z of 2Q. */
+    FeSquare(&squared, &twice.z);
+    FeMultiply(&cubed, &squared, &twice.z);
+    FeMultiply(&tableP[1].x, &tableP[0].x, &squared);
+    FeMultiply(&tableP[1].y, &tableP[0].y, &cubed);
+    const Point256 *oddP = &tableP[1];
+    for (u32 i = 1; i < P256_WINDOW_ROWS; i++) {
+        if (!PointAddSameZ(&tableP[i], &twice, oddP, 1))
+            return 0;
+        oddP = &tableP[i];
+    }
+    /* Normalize X and Y in reverse with one inversion. Multiplying
+     * by each stored ratio recovers the previous inverse Z. Q was
+     * already affine, so no prefix-product array is needed. */
+    FeInverse(&inverse, &twice.z);
+    for (u32 i = P256_WINDOW_ROWS - 1U; i > 0; i--) {
+        FeSquare(&squared, &inverse);
+        FeMultiply(&cubed, &squared, &inverse);
+        FeMultiply(&tableP[i].x, &tableP[i].x, &squared);
+        FeMultiply(&tableP[i].y, &tableP[i].y, &cubed);
+        if (i > 1U)
+            FeMultiply(&inverse, &inverse, &tableP[i].z);
+    }
     return 1;
 }
 
@@ -3529,7 +3571,7 @@ static void BuildPublicPointTable(PublicPointTable *tableP,
         const Point256 *previousP = oddP;
         for (; index < 8U; index++) {
             Point256 *entryP = &tableP->jacobian[index].point;
-            if (!PointAddSameZ(entryP, &twice, previousP))
+            if (!PointAddSameZ(entryP, &twice, previousP, 0))
                 break;
             previousP = entryP;
         }
@@ -3583,7 +3625,7 @@ static u32 PointDoubleAddDigit(Point256 *resultP, const PublicPointTable *tableP
 {
     Point256 sum, scaled;
     return AddWnafDigit(&sum, resultP, tableP, digit, &scaled) &&
-        PointAddSameZ(resultP, &scaled, &sum);
+        PointAddSameZ(resultP, &scaled, &sum, 0);
 }
 
 /* ECDSA verification needs u1*G + u2*Q. Keeping both public scalar products,
@@ -3899,6 +3941,20 @@ static void ReduceP256Scalar(Order256 *resultP, const volatile u8 *scalarP)
 {
     OrderRead(resultP, scalarP);
     OrderSubtractMod(resultP, resultP, &kOrder);
+}
+
+/* Choose K = k for odd k and K = n-k for even k, including zero.
+ * Return the mask for negating the final point when K = n-k. */
+static u32 ReadOddScalar(Order256 *resultP, const volatile u8 *scalarP)
+{
+    Order256 negative;
+    ReduceP256Scalar(resultP, scalarP);
+    u32 mask = (resultP->v[0] & 1U) - 1U;
+    OrderSubtract(&negative, &kOrder, resultP);
+    for (u32 i = 0; i < 8U; i++)
+        resultP->v[i] ^= (negative.v[i] ^ resultP->v[i]) & mask;
+    ClearSecret(&negative, sizeof(negative));
+    return mask;
 }
 
 static void OrderWrite(volatile u8 *bytesP, const Order256 *valueP)
