@@ -89,7 +89,6 @@ SECTIONS
     } > tls2
 
     .tls3 : {
-        *tls_armlet_browser.o(.p256_verify_bridge)
         *tls_palm*.o(.text .text.* .rodata .rodata.*)
         *tls_drbg*.o(.text .text.* .rodata .rodata.*)
         *libwolfssl*.a:src_libwolfssl_la-coding.o(.text .text.* .rodata .rodata.*)
@@ -104,6 +103,8 @@ SECTIONS
     } > tls3
 
     .tls5 : {
+        /* Leave room for the Browser engine's 16-bit TFM importer in tls3. */
+        *tls_armlet_browser.o(.p256_verify_bridge)
         *tls_armlet_browser.o(.rsa_armlet)
         *tls_armlet_browser.o(.sha512_armlet)
         *tls_armlet_browser.o(.aes_gcm_self_test)

@@ -17,6 +17,25 @@ from pathlib import Path
 SETTINGS = "#define MP_16BIT\n#define WC_16BIT_CPU\n#define USE_FAST_MATH\n#define HAVE_ECC\n#define TFM_ECC256\n#define WOLFSSL_NO_ASM\n#define NO_ASM\n#define NO_RSA\n#define NO_DSA\n#define NO_DH\n#define NO_PWDBASED\n#define SINGLE_THREADED\n#define NO_FILESYSTEM\n#define NO_DEV_RANDOM\n#define WOLFSSL_NO_SOCK\n#define PALM_WOLFSSL_FAST_HEX\n/* Model Palm's integer storage on a host whose int is 32 bits. */\n#include <stdint.h>\n#define WOLFSSL_BIGINT_TYPES\n#define SIZEOF_FP_DIGIT 2\ntypedef uint16_t fp_digit;\ntypedef uint32_t fp_word;\ntypedef int32_t fp_sword;\n"
 WRAPPER = '#include <stdlib.h>\n#include <wolfssl/wolfcrypt/tfm.h>\nvoid* wolfSSL_Malloc(size_t n) { return malloc(n); }\nvoid wolfSSL_Free(void* p) { free(p); }\nvoid mp_reverse(unsigned char* p, int n) { int i; for(i=0;i<n/2;i++) { unsigned char c=p[i];p[i]=p[n-1-i];p[n-1-i]=c; } }\nint hex_test(const char* s,int radix,unsigned short* out,int* used,int* sign) {\n fp_int a; int r=mp_read_radix(&a,s,radix); int i; *used=a.used; *sign=a.sign;\n for(i=0;i<FP_SIZE;i++) out[i]=a.dp[i]; return r;\n}\nint hex_capacity(void) {return FP_SIZE;}\nint hex_digit_bits(void) {return DIGIT_BIT;}\n'
 
+def build_tfm(source, build, settings, extra_wrapper=''):
+    """Compile the vendor TFM with the Palm digit types and host allocation stubs."""
+    build.mkdir()
+    (build / 'user_settings.h').write_text(settings)
+    (build / 'wrapper.c').write_text(WRAPPER + extra_wrapper)
+    output = build / ('tfm.dylib' if sys.platform == 'darwin' else 'tfm.so')
+    command = shlex.split(os.environ.get('CC', 'cc')) + [
+        '-shared', '-fPIC', '-O1', '-DWOLFSSL_USER_SETTINGS',
+        '-I' + str(build), '-I' + str(source),
+        str(source / 'wolfcrypt/src/tfm.c'), str(build / 'wrapper.c'),
+        '-o', str(output)]
+    result = subprocess.run(command, text=True, capture_output=True)
+    if result.returncode:
+        raise RuntimeError(result.stdout + result.stderr)
+    lib = ctypes.CDLL(str(output))
+    assert lib.hex_digit_bits() == 16
+    return lib
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', type=Path, default=Path('../.palm-tls/src/wolfssl'))
@@ -24,27 +43,13 @@ def main():
     source = args.source.resolve()
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        (root / 'wrapper.c').write_text(WRAPPER)
         libs = []
         for name, settings in [('fast', SETTINGS), ('generic', SETTINGS.replace(
                 '#define PALM_WOLFSSL_FAST_HEX', '/* generic reference */'))]:
-            build = root / name
-            build.mkdir()
-            (build / 'user_settings.h').write_text(settings)
-            output = build / ('tfm.dylib' if sys.platform == 'darwin' else 'tfm.so')
-            command = shlex.split(os.environ.get('CC', 'cc')) + [
-                '-shared', '-fPIC', '-O1', '-DWOLFSSL_USER_SETTINGS',
-                '-I' + str(build), '-I' + str(source),
-                str(source / 'wolfcrypt/src/tfm.c'), str(root / 'wrapper.c'),
-                '-o', str(output)]
-            result = subprocess.run(command, text=True, capture_output=True)
-            if result.returncode:
-                raise RuntimeError(result.stdout + result.stderr)
-            lib = ctypes.CDLL(str(output))
+            lib = build_tfm(source, root / name, settings)
             lib.hex_test.argtypes = [ctypes.c_char_p, ctypes.c_int,
                 ctypes.POINTER(ctypes.c_ushort), ctypes.POINTER(ctypes.c_int),
                 ctypes.POINTER(ctypes.c_int)]
-            assert lib.hex_digit_bits() == 16
             libs.append(lib)
         capacity = libs[0].hex_capacity()
         assert capacity == libs[1].hex_capacity()

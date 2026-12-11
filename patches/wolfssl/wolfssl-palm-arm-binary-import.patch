@@ -1,0 +1,50 @@
+diff --git a/wolfcrypt/src/tfm.c b/wolfcrypt/src/tfm.c
+--- a/wolfcrypt/src/tfm.c
++++ b/wolfcrypt/src/tfm.c
+@@ -4342,15 +4342,35 @@
+ #endif
+ #else
+-  /* read the bytes in one at a time - unknown number of bits in digit */
+-  for (; c > 0; c--) {
+-     int err = fp_mul_2d (a, 8, a);
+-     if (err != FP_OKAY) {
+-         return err;
+-     }
+-     a->dp[0] |= *b++;
+-
+-     if (a->used == 0) {
+-         a->used = 1;
+-     }
++#if defined(PALM_WOLFSSL_ARMLET_MATH) && DIGIT_BIT == 16
++  /* Read big-endian bytes in pairs, starting with the most significant
++   * digit. Certificate fields may begin at odd addresses. At capacity,
++   * keep the original final-shift error and partial result, including
++   * when a longer input was truncated above. */
++  if ((word32)c < maxC) {
++      fp_digit* digit;
++      a->used = (c + 1) / 2;
++      digit = a->dp + a->used;
++      if (c & 1)
++          *--digit = *b++;
++      while (digit != a->dp) {
++          fp_digit hi = *b++;
++          *--digit = (fp_digit)((hi << 8) | *b++);
++      }
++  }
++  else
++#endif
++  {
++    /* read the bytes in one at a time - unknown number of bits in digit */
++    for (; c > 0; c--) {
++       int err = fp_mul_2d (a, 8, a);
++       if (err != FP_OKAY) {
++           return err;
++       }
++       a->dp[0] |= *b++;
++
++       if (a->used == 0) {
++           a->used = 1;
++       }
++    }
+   }
+ #endif

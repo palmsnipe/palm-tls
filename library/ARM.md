@@ -252,6 +252,14 @@ full 512-bit product using the sparse P-256 prime, support in-place results
 and erase the 64-byte product buffer. The separate group-order arithmetic
 is unchanged. [P-256 measurements and reduction details](bench/baselines/2026-12-08-arm-p256)
 
+On ARM devices the 68K part of wolfSSL runs under PACE. Its binary integer
+importer reads big-endian byte pairs directly into 16-bit TFM digits,
+starting at the most significant digit. Odd lengths start with one byte,
+and odd addresses require no special alignment. This avoids shifting the
+entire integer for every byte and adds no native calls. The importer keeps
+wolfSSL's original loop for full-capacity and truncated inputs to preserve
+its error handling. [Binary import measurements](bench/baselines/2026-12-10-arm-import)
+
 Generic TFM multiplication and the wide public-key path pack both inputs
 into 32-bit words once per call. The shorter operand supplies the multiplier
 for each row. Its words occupy the slots where the row carries will be

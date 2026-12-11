@@ -1,5 +1,16 @@
 # PalmTLS performance review
 
+## Binary integer import on ARM devices
+
+Compared with `01f901d`, reading two bytes per 16-bit digit cut median
+warm TLS 1.3 opens from 270 to 130 ms with an RSA-2048 issuer and a P-256
+server key on both the emulated Tungsten E2 and Palm TX. With RSA-2048
+for both keys, warm opens fell from 390 to 140 ms. The smaller RSA-4096
+issuer sample fell from 630 to 160 ms and the P-256-only control from
+130 to 110 ms. The Full ARM PRC grew by 240 bytes. The native ARM image
+and all resources in the 68K-only libraries stayed byte-for-byte identical.
+[Handshake results, linked instruction counts and reproduction](bench/baselines/2026-12-10-arm-import)
+
 ## ARM RSA public exponentiation
 
 Compared with `cd17458`, a warm TLS 1.3 handshake with an RSA-2048 issuer
