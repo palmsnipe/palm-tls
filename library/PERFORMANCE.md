@@ -1,5 +1,16 @@
 # PalmTLS performance review
 
+## 68K TLS 1.2 repeat handshakes
+
+On the stock-speed m515 emulator, the median repeat full TLS 1.2 open
+fell from 5,075 ms with the published v0.1.15 library to 4,175 ms
+(**900 ms saved, 17.7%**). Cold opens stayed at 6,850 ms. A fresh
+trust store still has to authorize the issuer before the client can
+reuse an identical ECDSA/SHA-256 certificate signature check. Each
+full handshake verifies the server's live signature. The Full and
+Modern 68K packages grew by 750 bytes with the same local toolchain.
+[Timings, verification controls and reproduction](bench/baselines/2026-12-10-dragonball-tls12-signatures)
+
 ## PalmTLS 0.1.15 compared with 0.1.14
 
 On the stock-speed m515 emulator, median repeat full handshakes fell

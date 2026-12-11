@@ -1,0 +1,129 @@
+{
+  "baseline_commit": "af42f602127927b5d89e80205c46eeb19caecd00",
+  "platform": "Palm OS 4.1 m515 in CloudpilotEmu, 1x DragonBall speed, private saved session copies, local NetLib redirection.",
+  "method": "Two sessions per build. Each session runs five TLS 1.3 cold/warm pairs followed by the two rejection checks and three TLS 1.2 cold/warm pairs. Each cold open follows a purge. Warm opens reuse the resident engine. Full handshakes with CA and hostname verification, fresh key exchange and application-data validation. No resumption. Median is computed over individual samples.",
+  "clock": "100 Hz guest ticks. Engine load plus handshake, excluding TCP setup and post-handshake application I/O.",
+  "server": "TLS 1.3 uses X25519. The TLS 1.2 listener restricts the group to P-256. The server trace extracts the TLS 1.3 key share only.",
+  "comparison": "All four sessions used fresh copies of the same m515 image. Medians pool individual 100 Hz observations from two runs per build.",
+  "validation": "Verified the saved Palm databases against all server results, including two TLS 1.3 rejections per session. TLS 1.2 API ticks cross-check open time. TLS 1.3 ECDHE and signature subphases partition their respective totals. Post-handshake record work is outside the open interval.",
+  "normalization": "The normalized PRC hash zeroes only database creation and modification timestamps at byte offsets 36 through 43.",
+  "details": "Fresh stock m515 sessions for both builds. The published release library was used byte for byte. TLS 1.3 signature source and phase timings each partition the signature duration. The standard TLS 1.2 extension reports API, engine load and handshake ticks only. Empty cells indicate unrecorded timings.",
+  "reproduction": "Use the stock m515 runner in 2026-12-09-dragonball-private-p256 twice with both Full 68K libraries and the same server fixture, as for release 0.1.15.",
+  "archived_release_provenance_sha256": "af612304014a2b0ef942b2f89c79a9d95101e18bade68f59d372bbc1e0b969a1",
+  "input": {
+    "emulator_sha256": "6894c538666df16dfce41b26704a6eb274fad1d621163a961fb8f17d68a7027e",
+    "session_sha256": "5f208009b2a26a044961a876b7461155916446ada671670d8eac0d996c175bb6",
+    "prc_sha256": "093b70ac6a2a0b7de127915488fa150540078e4b4a92f2a68211dd17e3e4156a",
+    "dragonball_overclock": 1
+  },
+  "fixture": {
+    "trust_anchor_count": 8,
+    "trust_bytes": 4560,
+    "trust_sha256": "956bd2d265a0c780fbe255835dbf6c437b6bed2e6aeb5c6dee799c58fa0673aa",
+    "leaf_sha256": "aea233816457e554350bbd55c4e553891e0a0a553b3fd52ac8458c40b4fe8d8b",
+    "port": 23443,
+    "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+    "tls13_group": "x25519"
+  },
+  "server_source_sha256": "bd5d1b1f4fc2c0af45ea74a49c3410c49c544270d73b22f048a100a6ab6d30de",
+  "timing_extension_sha256": "b0881d646adc4c313c03ae9d6c6a6773e7ec9b7ef4364efd1fe2d0f26f7364b4",
+  "builds": {
+    "baseline": {
+      "library_sha256": "1ed98e47425a85f7aa4e4cfceb109b3f758530612acb50556a753bcd9682b069",
+      "library_bytes": 647157,
+      "prc_sha256_with_creation_modification_times_zeroed": "29f22f2ef2e774ed099a63d9aa94e367fc350476e8556ede3c80110b9b59ada3",
+      "version": "0.1.15",
+      "commit": "af42f602127927b5d89e80205c46eeb19caecd00",
+      "run_id": 48713856740,
+      "run_attempt": 1,
+      "repository": "palmsnipe/palm-tls",
+      "wolfssl_commit": "3c5eead44904df64e6a5a1f4ebdce377d35a849a",
+      "toolchain_image": "ghcr.io/palmsnipe/palm-toolchain-sdk@sha256:2c441bfa432785cf90e34fb5f4efe241c07a9e3666ee475119d856f96db3299f",
+      "source": "Published Full 68K release, used byte for byte.",
+      "release_manifest_sha256": "aa5ab114077b527b7655bd4f06a1af2e5089974dd2f1e03ece8ee86512e83771",
+      "checksums_sha256": "0b6ef4e7bee691586233e59a4a41aab6694e8eb136a4c123602d1f1349260308"
+    },
+    "candidate": {
+      "library_sha256": "78928ec29bbaed103c5fe460bd507799bb96aea5100cc35c8fe6baa93b288bec",
+      "library_bytes": 647943,
+      "prc_sha256_with_creation_modification_times_zeroed": "f1505057474913f40b98bc6a74446c653b03e3261e5ff9f98e4ce6d68e1f2e23",
+      "source": "Local Full 68K candidate built from af42f60 with the TLS 1.2 optimization."
+    }
+  },
+  "runs": [
+    {
+      "build": "baseline",
+      "run": 1,
+      "library_sha256": "1ed98e47425a85f7aa4e4cfceb109b3f758530612acb50556a753bcd9682b069",
+      "results_sha256": "127132ed583d976d11a461eb55d5f14a080cc75b9b3f73908af2505d8f4ed6c4",
+      "palm_backup_sha256": "de4d925dcdf9cd125e28397b6c0ab4f415cb9c68b0bdffa976580ac17fe3489a",
+      "server_log_sha256": "72fbec517df939d5428ce8ee3e041a70056be5ba58e91a05f5d5672025e8da8e"
+    },
+    {
+      "build": "baseline",
+      "run": 2,
+      "library_sha256": "1ed98e47425a85f7aa4e4cfceb109b3f758530612acb50556a753bcd9682b069",
+      "results_sha256": "f932b9ec3585c490481ab37b1a99bdb8393d65a1d770b1d715465fb993f68761",
+      "palm_backup_sha256": "7bd8696b64f0a05eefecbab102cd92e6e498d5284f286a0d5055ecba9e75ccda",
+      "server_log_sha256": "72fbec517df939d5428ce8ee3e041a70056be5ba58e91a05f5d5672025e8da8e"
+    },
+    {
+      "build": "candidate",
+      "run": 1,
+      "library_sha256": "78928ec29bbaed103c5fe460bd507799bb96aea5100cc35c8fe6baa93b288bec",
+      "results_sha256": "809878d453ce68fdbcac50505d8ed3877ba2a6d6fa1e4f713708ebef8ff16d52",
+      "palm_backup_sha256": "64f56cb5a800c4e2cb2f6fbd66b03d61cb3540d501a0ea1185f1270d814812ea",
+      "server_log_sha256": "72fbec517df939d5428ce8ee3e041a70056be5ba58e91a05f5d5672025e8da8e"
+    },
+    {
+      "build": "candidate",
+      "run": 2,
+      "library_sha256": "78928ec29bbaed103c5fe460bd507799bb96aea5100cc35c8fe6baa93b288bec",
+      "results_sha256": "f0b2b1a2cda5511c73b9191fa9013d6c00484cc498096c76b293c2975578ad61",
+      "palm_backup_sha256": "76a9d961aeaf0a902f9fc86fc83d7a89a8d177f2546712a0c733dad35cd6eb3a",
+      "server_log_sha256": "72fbec517df939d5428ce8ee3e041a70056be5ba58e91a05f5d5672025e8da8e"
+    }
+  ],
+  "files_sha256": {
+    "samples.csv": "899ac05eccb763f7018a6bf2c9312d7cbaf16cb2723687c7cae7573912522600",
+    "connections.csv": "2ba20ab6aad325d41c70fc5f21d46c83177f2a4a7d3f6b7c4cf6dad3f9187c89",
+    "summary.csv": "a2e6b9c131d9df2c95d2366900c45c5e149eb7634975655b6fe7653cdc0c10c1",
+    "comparison.csv": "078b1fbe12628bfa3c19b65fb8d42a73bac4977a7a086264dd5bdbfcc00f84b2",
+    "controls.json": "4a0f5a35a86150893c9b1a463553d7c4a630fa159bb6a93f67283430ba72a4c7"
+  },
+  "changed_resources": [
+    "TlsC:1",
+    "TlsC:2",
+    "TlsC:3",
+    "TlsC:4",
+    "TlsC:11",
+    "TlsC:12",
+    "TlsC:13",
+    "TlsC:14",
+    "TlsC:15",
+    "TlsC:21",
+    "TlsC:22",
+    "TlsC:23",
+    "TlsC:24",
+    "TlsR:1",
+    "TlsR:2",
+    "TlsR:3"
+  ],
+  "local_comparison": {
+    "source": "Local build of v0.1.15 before the change, used only to isolate footprint and resource differences. Timings use the published release.",
+    "sha256": "c6acbf7f183cb6b633aa539b62c1fb43a22874d887a6f1f944d14735c736c2eb",
+    "library_bytes": 647193,
+    "changed_resources": [
+      "TlsC:1",
+      "TlsC:2",
+      "TlsC:3",
+      "TlsC:4",
+      "TlsR:1"
+    ]
+  },
+  "control_run": {
+    "results_sha256": "dc3e36754b6193ba340ac07683a14d7ef94401dd174fbf13daf90654a3b0067b",
+    "server_log_sha256": "e657033b952a55a4570155f8018dffa3ee59c51d8859c2f0b86a82d5b5cde82f",
+    "palm_backup_sha256": "463613a083e5889713d56cc46dba3f2954364d62beff87c74c2089086530cb16"
+  }
+}

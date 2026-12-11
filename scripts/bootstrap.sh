@@ -79,6 +79,7 @@ patches=(
   wolfssl-palm-arm-public-base64.patch
   wolfssl-palm-arm-p256-agreement.patch
   wolfssl-palm-m68k-ghash.patch
+  wolfssl-palm-slot-cert-signatures.patch
 )
 for patch_name in "${patches[@]}"; do
   apply_git_patch_once "$wolfssl" "$PALM_TLS_ROOT/patches/wolfssl/$patch_name" \
@@ -91,6 +92,7 @@ fingerprint="$({
   sha256_file "$TOOLCHAIN_PREFIX/bin/m68k-none-elf-gcc"
   sha256_file "$PALM_TLS_ROOT/scripts/bootstrap.sh"
   sha256_file "$PALM_TLS_ROOT/wolfssl/user_settings.h"
+  sha256_file "$PALM_TLS_ROOT/wolfssl/palm_cert_cache.h"
   sha256_file "$PALM_TLS_ROOT/library/include/palm_tls.h"
   for patch_name in "${patches[@]}"; do
     sha256_file "$PALM_TLS_ROOT/patches/wolfssl/$patch_name"
@@ -159,7 +161,7 @@ build_variant wolfssl-palm-browser-armlet \
   '-DWOLFSSL_USER_SETTINGS -DPALM_WOLFSSL_BROWSER -DPALM_WOLFSSL_ENABLE_ARMLET_MATH' \
   --disable-oldtls libwolfssl-browser-armlet.a copy
 build_variant wolfssl-palm \
-  '-DWOLFSSL_USER_SETTINGS -DPALM_WOLFSSL_TLS12_ONLY -DPALM_WOLFSSL_68K_GHASH -DPALM_WOLFSSL_68K_FIXED_BASE' \
+  '-DWOLFSSL_USER_SETTINGS -DPALM_WOLFSSL_TLS12_ONLY -DPALM_WOLFSSL_68K_GHASH -DPALM_WOLFSSL_68K_FIXED_BASE -DPALM_WOLFSSL_CERT_SIGNATURE_CACHE -DPALM_WOLFSSL_SLOT_CERT_CACHE' \
   --disable-oldtls libwolfssl.a install
 build_variant wolfssl-palm-armlet \
   '-DWOLFSSL_USER_SETTINGS -DPALM_WOLFSSL_TLS12_ONLY -DPALM_WOLFSSL_ENABLE_ARMLET_MATH' \

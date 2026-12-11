@@ -4,6 +4,7 @@
 #include <PalmOS.h>
 #include "palm_tls.h"
 #include "tls_segments.h"
+#include "palm_cert_cache.h"
 #include "tls_drbg.h"
 #include "tls_handshake_profile.h"
 
@@ -61,7 +62,12 @@ typedef struct PalmTlsEngineControl {
     Char resumeHostname[256];
     Char activeHostname[256];
     UInt8 peerFingerprint[PALM_TLS_FINGERPRINT_SIZE];
-    Char alpn[256];
+    /* Pinned TLS 1.3 and the dedicated TLS 1.2 engine are mutually
+     * exclusive. Unloading an engine clears every slot before reuse. */
+    union {
+        Char alpn[256];
+        PalmTlsCertCache certCache;
+    };
     Boolean pinned;
     Boolean pinMatched;
     Boolean browserStylusRandom;

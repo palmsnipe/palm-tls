@@ -486,6 +486,11 @@ static void CloseSession(PalmTlsEngineControl *controlP, Boolean saveResume)
     controlP->sessionP = 0;
     if (!saveResume || !controlP->contextReusable) FreeContext(controlP);
     if (!saveResume) FreeResume(controlP);
+#ifdef PALM_WOLFSSL_SLOT_CERT_CACHE
+    /* A failed or cancelled handshake must not prime the next open. */
+    if (!saveResume)
+        MemSet(&controlP->certCache, sizeof(controlP->certCache), 0);
+#endif
     controlP->sessionId = 0;
     controlP->active = false;
     controlP->opening = false;
@@ -809,6 +814,17 @@ static int ConfigureContext(const PalmTlsEngineParams *paramsP)
         WOLFSSL_VERIFY_NONE : WOLFSSL_VERIFY_PEER, 0);
     PalmTlsHandshakeProfileLeave();
     if (ret != WOLFSSL_SUCCESS) { FreeContext(controlP); return ret; }
+#ifdef PALM_WOLFSSL_SLOT_CERT_CACHE
+    /* TLS 1.2 always builds a new context. Attach only after loading this
+     * open's trust store. wolfSSL must find the issuer again before it can
+     * match the signed bytes, issuer key and signature in this slot. */
+    Boolean cacheSignatures = paramsP->verifyMode == palmTlsVerifyCaStore &&
+        !(paramsP->options & PALM_TLS_SESSION_NO_CONTEXT_REUSE);
+    if (!cacheSignatures || StrCompare(controlP->activeHostname, paramsP->hostnameP))
+        MemSet(&controlP->certCache, sizeof(controlP->certCache), 0);
+    if (cacheSignatures)
+        PalmTlsBindCertCache(wolfSSL_CTX_GetCertManager(contextP), &controlP->certCache);
+#endif
     StrNCopy(controlP->contextHostname, paramsP->hostnameP,
              sizeof(controlP->contextHostname));
     controlP->contextHostname[sizeof(controlP->contextHostname) - 1] = '\0';

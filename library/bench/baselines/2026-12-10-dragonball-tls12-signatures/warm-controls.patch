@@ -1,0 +1,75 @@
+--- a/timed.c
++++ b/timed.c
+@@ -179,6 +179,7 @@
+
+ #define BENCH_DEFER 0x80000000UL
+ #define BENCH_TLS12 0x40000000UL
++#define BENCH_BADSIG 0x20000000UL
+
+ typedef struct Connection {
+     Int16 socket;
+@@ -203,7 +204,8 @@
+     if (c->socket < 0) return false;
+     MemSet(&address, sizeof(address), 0);
+     address.family = netSocketAddrINET;
+-    address.port = NetHToNS(options & BENCH_TLS12 ? HANDSHAKE_TLS12_PORT :
++    address.port = NetHToNS(options & BENCH_BADSIG ? HANDSHAKE_SLOW_PORT :
++        options & BENCH_TLS12 ? HANDSHAKE_TLS12_PORT :
+         options & BENCH_DEFER ? HANDSHAKE_SLOW_PORT : HANDSHAKE_PORT);
+     address.addr = NetHToNL(0x7f000001UL);
+     error = NetLibSocketConnect(net, c->socket, (NetSocketAddrType *)&address,
+@@ -220,7 +222,7 @@
+     params.trustedPeerP = trust;
+     params.trustedPeerLength = trustLength;
+     params.timeoutTicks = options & BENCH_DEFER ? 1 : SysTicksPerSecond();
+-    params.options = (options & ~(BENCH_DEFER | BENCH_TLS12)) | PALM_TLS_SESSION_PROFILE | PALM_TLS_SESSION_COOPERATIVE;
++    params.options = (options & ~(BENCH_DEFER | BENCH_TLS12 | BENCH_BADSIG)) | PALM_TLS_SESSION_PROFILE | PALM_TLS_SESSION_COOPERATIVE;
+     c->open.structSize = sizeof(c->open);
+     start = TimGetTicks();
+     error = PalmTlsLibSessionOpen(tls, &params, &c->open);
+@@ -494,20 +496,38 @@
+         !Reject(tls, net, palmTlsVerifyCaStore, "localhost",
+         kHandshakeWrongTrust, sizeof(kHandshakeWrongTrust))) return false;
+     if (!Emit(db, "# regression,hostname_and_bad_ca,passed\n")) return false;
+-    for (sample = 0; sample < 3; sample++) {
+-        if (PalmTlsLibPurgeCache(tls) != errNone) return false;
+-        for (kind = 0; kind < 2; kind++) {
+-            Connection c;
+-            char row[120];
+-            Show(kind ? "TLS 1.2 repeat" : "TLS 1.2 cold");
++    /* Each rejection immediately follows a successful full repeat. The last
++     * group keeps the engine resident after failure and varies only reuse. */
++    for (sample = 0; sample < 4; sample++) {
++        Connection c;
++        char row[120];
++        if (sample < 3 && PalmTlsLibPurgeCache(tls) != errNone) return false;
++        for (kind = 0; kind < (sample == 3 ? 5 : 2); kind++) {
++            UInt32 options = BENCH_TLS12;
++            if (kind == 2) options |= PALM_TLS_SESSION_NO_CONTEXT_REUSE;
++            Show(kind == 2 ? "TLS 1.2 bypass" : "TLS 1.2 full");
+             EvtResetAutoOffTimer();
+-            if (!CheckedConnect(tls, net, &c, BENCH_TLS12, palmTlsVerifyCaStore,
++            if (!CheckedConnect(tls, net, &c, options, palmTlsVerifyCaStore,
+                 "localhost", kHandshakeTrust, sizeof(kHandshakeTrust), false, false))
+                 return false;
+             StrPrintF(row, "# tls12_open,%u,%u,%lu,%lu,%lu,%lu\n", sample,
+                 kind, c.elapsedOpenTicks, c.open.loadTicks, c.open.handshakeTicks,
+                 (UInt32)SysTicksPerSecond());
+             if (!Emit(db, row)) return false;
++        }
++        if (sample < 3) {
++            Boolean accepted;
++            Show("TLS 1.2 rejection");
++            EvtResetAutoOffTimer();
++            accepted = Connect(tls, net, &c, BENCH_TLS12 | (sample ? 0 : BENCH_BADSIG),
++                palmTlsVerifyCaStore, sample == 1 ? "wrong.localhost" : "localhost",
++                sample == 2 ? kHandshakeWrongTrust : kHandshakeTrust,
++                sample == 2 ? sizeof(kHandshakeWrongTrust) : sizeof(kHandshakeTrust));
++            DropSocket(net, &c);
++            StrPrintF(row, "# tls12_reject,%u,%u,%d,%lu,%u\n", sample, c.open.status,
++                c.open.tlsError, c.open.loadTicks, c.open.sessionReused);
++            if (!Emit(db, row) || accepted || c.open.status != palmTlsStatusHandshakeFailed ||
++                c.open.loadTicks || c.open.sessionReused) return false;
+         }
+     }
+     return Emit(db, "# regression,tls12_full,passed\n");

@@ -8,6 +8,7 @@ PREFIX := $(if $(PALM_TOOLCHAIN_PREFIX),$(PALM_TOOLCHAIN_PREFIX),$(abspath $(REP
 DEPS_PREFIX := $(if $(PALM_TLS_DEPS_PREFIX),$(PALM_TLS_DEPS_PREFIX),$(REPO)/.palm-tls/prefix)
 SDK := $(PREFIX)/palmdev/sdk/include
 WOLFSSL_SETTINGS := $(REPO)/wolfssl/user_settings.h
+ENGINE_CONTROL_HEADERS := src/tls_internal.h $(REPO)/wolfssl/palm_cert_cache.h
 CC := $(PREFIX)/bin/m68k-none-elf-gcc
 ARM_CC ?= clang
 ARM_CPU_FLAGS ?= -mcpu=arm7tdmi
@@ -66,7 +67,7 @@ COMMON_OBJECTS := $(PALM_BUILD)/palm_library.o $(PALM_BUILD)/tls_loader.o \
 COMMON_OBJECTS_68K := $(COMMON_OBJECTS) $(PALM_BUILD)/tls_armlet_68k.o
 COMMON_OBJECTS_ARM := $(COMMON_OBJECTS) $(PALM_BUILD)/tls_armlet.o
 LEGACY_RANDOM := $(PALM_BUILD)/tls_palm.o
-OBJECTS_12_68K := $(COMMON_OBJECTS_68K) $(LEGACY_RANDOM) $(PALM_BUILD)/tls_engine_12.o $(P256_FIXED_68K) $(COMBA_68K)
+OBJECTS_12_68K := $(COMMON_OBJECTS_68K) $(LEGACY_RANDOM) $(PALM_BUILD)/tls_engine_12_68k.o $(P256_FIXED_68K) $(COMBA_68K)
 OBJECTS_13_68K := $(COMMON_OBJECTS_68K) $(PALM_BUILD)/tls_palm_13.o $(PALM_BUILD)/tls_drbg.o $(PALM_BUILD)/tls_engine_13.o \
 	$(P256_FIXED_68K) $(COMBA_68K) $(X25519_68K)
 OBJECTS_11_68K := $(COMMON_OBJECTS_68K) $(LEGACY_RANDOM) $(PALM_BUILD)/tls_engine_11.o
@@ -149,23 +150,24 @@ $(DISPATCH): library.def | $(GENERATED)
 $(RESOURCE_RCP): resources/library.rcp app.mk | $(GENERATED)
 	sed 's/@LIB_VERSION@/$(LIB_VERSION)/g' $< > $@
 
-$(PALM_BUILD)/palm_library.o: src/palm_library.c include/palm_tls.h src/tls_internal.h src/tls_drbg.h src/tls_handshake_profile.h | $(PALM_BUILD)
+$(PALM_BUILD)/palm_library.o: src/palm_library.c include/palm_tls.h $(ENGINE_CONTROL_HEADERS) src/tls_drbg.h src/tls_handshake_profile.h | $(PALM_BUILD)
 	$(CC) $(COMMON_FLAGS) -c $< -o $@
-$(PALM_BUILD)/tls_loader.o: src/tls_loader.c include/palm_tls.h src/tls_segments.h src/tls_internal.h src/tls_drbg.h src/tls_handshake_profile.h | $(PALM_BUILD)
+$(PALM_BUILD)/tls_loader.o: src/tls_loader.c include/palm_tls.h src/tls_segments.h $(ENGINE_CONTROL_HEADERS) src/tls_drbg.h src/tls_handshake_profile.h | $(PALM_BUILD)
 	$(CC) $(COMMON_FLAGS) -fno-builtin-memset \
 		-fno-tree-loop-distribute-patterns -c $< -o $@
-$(PALM_BUILD)/tls_engine_12.o: src/tls_engine.c include/palm_tls.h src/tls_palm.h src/tls_internal.h src/tls_drbg.h src/tls_handshake_profile.h src/tls_verify_profile.h $(WOLFSSL_SETTINGS) | $(PALM_BUILD)
+$(PALM_BUILD)/tls_engine_12_68k.o: TLS12_ENGINE_FLAGS := -DPALM_WOLFSSL_SLOT_CERT_CACHE
+$(PALM_BUILD)/tls_engine_12.o $(PALM_BUILD)/tls_engine_12_68k.o: src/tls_engine.c include/palm_tls.h src/tls_palm.h $(ENGINE_CONTROL_HEADERS) src/tls_drbg.h src/tls_handshake_profile.h src/tls_verify_profile.h $(WOLFSSL_SETTINGS) | $(PALM_BUILD)
 	$(CC) $(filter-out -mpcrel -fpic,$(COMMON_FLAGS)) -DPALM_TLS_ENGINE_PROTOCOL=12 \
-		-DPALM_WOLFSSL_TLS12_ONLY -c $< -o $@
+		-DPALM_WOLFSSL_TLS12_ONLY $(TLS12_ENGINE_FLAGS) -c $< -o $@
 $(PALM_BUILD)/tls_engine_13.o: TLS13_ENGINE_FLAGS := -DPALM_WOLFSSL_68K_X25519 $(P256_KEYSHARE_FLAG)
 $(PALM_BUILD)/tls_engine_13_arm.o: TLS13_ENGINE_FLAGS := -DPALM_WOLFSSL_PARSED_CA_CACHE -DPALM_WOLFSSL_WIDE_CERTS
-$(PALM_BUILD)/tls_engine_13.o $(PALM_BUILD)/tls_engine_13_arm.o: src/tls_engine.c include/palm_tls.h src/tls_palm.h src/tls_internal.h src/tls_drbg.h src/tls_handshake_profile.h src/tls_verify_profile.h $(WOLFSSL_SETTINGS) | $(PALM_BUILD)
+$(PALM_BUILD)/tls_engine_13.o $(PALM_BUILD)/tls_engine_13_arm.o: src/tls_engine.c include/palm_tls.h src/tls_palm.h $(ENGINE_CONTROL_HEADERS) src/tls_drbg.h src/tls_handshake_profile.h src/tls_verify_profile.h $(WOLFSSL_SETTINGS) | $(PALM_BUILD)
 	$(CC) $(filter-out -mpcrel -fpic,$(COMMON_FLAGS)) -DPALM_TLS_ENGINE_PROTOCOL=13 \
 		-DWOLFSSL_NO_TLS12 $(TLS13_ENGINE_FLAGS) -c $< -o $@
-$(PALM_BUILD)/tls_engine_browser.o: src/tls_engine.c include/palm_tls.h src/tls_palm.h src/tls_internal.h src/tls_drbg.h src/tls_handshake_profile.h src/tls_verify_profile.h $(WOLFSSL_SETTINGS) | $(PALM_BUILD)
+$(PALM_BUILD)/tls_engine_browser.o: src/tls_engine.c include/palm_tls.h src/tls_palm.h $(ENGINE_CONTROL_HEADERS) src/tls_drbg.h src/tls_handshake_profile.h src/tls_verify_profile.h $(WOLFSSL_SETTINGS) | $(PALM_BUILD)
 	$(CC) $(filter-out -mpcrel -fpic,$(COMMON_FLAGS)) -DPALM_TLS_ENGINE_PROTOCOL=13 \
 		-DPALM_WOLFSSL_BROWSER -c $< -o $@
-$(PALM_BUILD)/tls_engine_11.o: src/tls_engine.c include/palm_tls.h src/tls_palm.h src/tls_internal.h src/tls_drbg.h src/tls_handshake_profile.h src/tls_verify_profile.h $(WOLFSSL_SETTINGS) | $(PALM_BUILD)
+$(PALM_BUILD)/tls_engine_11.o: src/tls_engine.c include/palm_tls.h src/tls_palm.h $(ENGINE_CONTROL_HEADERS) src/tls_drbg.h src/tls_handshake_profile.h src/tls_verify_profile.h $(WOLFSSL_SETTINGS) | $(PALM_BUILD)
 	$(CC) $(filter-out -mpcrel -fpic,$(COMMON_FLAGS)) -DPALM_TLS_ENGINE_PROTOCOL=11 \
 		-DPALM_WOLFSSL_TLS11_ONLY -c $< -o $@
 $(PALM_BUILD)/tls_palm.o: src/tls_palm.c src/tls_palm.h src/tls_drbg.h $(WOLFSSL_SETTINGS) | $(PALM_BUILD)

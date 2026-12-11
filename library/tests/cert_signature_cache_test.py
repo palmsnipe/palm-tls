@@ -8,20 +8,21 @@ from pathlib import Path
 
 vendor = Path(__file__).resolve().parents[2] / '.palm-tls/src/wolfssl'
 source = (vendor / 'wolfcrypt/src/asn.c').read_text()
-start = source.index('static int PalmCertSignatureKey(')
+start = source.index('#ifdef PALM_WOLFSSL_SLOT_CERT_CACHE\nvoid PalmTlsBindCertCache(')
 end = source.index('\n\n\n#ifndef IGNORE_NAME_CONSTRAINTS', start)
 cache = '#ifdef PALM_WOLFSSL_CERT_SIGNATURE_CACHE\n' + source[start:end]
 header = (vendor / 'wolfssl/internal.h').read_text()
-size = header.index('#define PALM_CERT_SIGNATURE_CACHE_SIZE ')
-fields = header.index('    byte            palmCertSignatures[')
-manager = (header[size:header.index('\n', size)] + '\ntypedef struct {\n' +
-           header[fields:header.index('#endif', fields)] + '} WOLFSSL_CERT_MANAGER;')
+fields = header.index('#ifdef PALM_WOLFSSL_SLOT_CERT_CACHE', header.index('struct WOLFSSL_CERT_MANAGER {'))
+manager = ('typedef struct WOLFSSL_CERT_MANAGER {\n' +
+           header[fields:header.index('\n#endif', fields)] +
+           '\n} WOLFSSL_CERT_MANAGER;')
 
 with tempfile.TemporaryDirectory() as directory:
     build = Path(directory)
     unit = build / 'test.c'
     unit.write_text('''
 #include <assert.h>
+#include "palm_cert_cache.h"
 #include <stdint.h>
 #include <string.h>
 #define PALM_WOLFSSL_CERT_SIGNATURE_CACHE
@@ -69,6 +70,14 @@ static int verify(WOLFSSL_CERT_MANAGER* cm, const byte* tbsP,
 }
 int main(void) {
     WOLFSSL_CERT_MANAGER a = {0}, b = {0};
+#ifdef PALM_WOLFSSL_SLOT_CERT_CACHE
+    PalmTlsCertCache first = {0}, second = {0};
+    PalmTlsCertCache* cache = &first;
+    PalmTlsBindCertCache(&a, &first);
+    PalmTlsBindCertCache(&b, &second);
+#else
+    PalmTlsCertCache* cache = &a.palmCertCache;
+#endif
     byte changed[] = {9, 9};
     const byte sameStream[] = {1, 2, 3, 4, 5, 6};
     int i;
@@ -88,23 +97,45 @@ int main(void) {
         ECDSAk, sig, sizeof(sig), CTC_SHA256wECDSA, changed, 2, NULL, &a) == -1);
     hashError = -2;
     assert(verify(&a, tbs, key, sig) == -1 && verifies == 10);
-    assert(a.palmCertSignatureCount == 1);
+    assert(cache->count == 1);
     hashError = verifyResult = 0;
     for (i = 0; i < PALM_CERT_SIGNATURE_CACHE_SIZE; ++i) {
         changed[0] = (byte)i;
         assert(verify(&a, changed, key, sig) == 0);
     }
-    assert(a.palmCertSignatureCount == PALM_CERT_SIGNATURE_CACHE_SIZE);
+    assert(cache->count == PALM_CERT_SIGNATURE_CACHE_SIZE);
     verifyResult = -1;
     assert(verify(&a, tbs, key, sig) == -1);
     assert(verify(&a, changed, key, sig) == 0);
     assert(verify(&b, tbs, key, sig) == 0);
+#ifdef PALM_WOLFSSL_SLOT_CERT_CACHE
+    /* A fresh TLS 1.2 manager can hit only the slot it is explicitly given. */
+    WOLFSSL_CERT_MANAGER fresh = {0};
+    assert(verify(&fresh, tbs, key, sig) == -1);
+    PalmTlsBindCertCache(&fresh, &first);
+    assert(verify(&fresh, tbs, key, sig) == -1);
+    assert(verify(&fresh, changed, key, sig) == 0);
+    PalmTlsBindCertCache(&fresh, &second);
+    assert(verify(&fresh, tbs, key, sig) == 0);
+    assert(verify(&fresh, changed, key, sig) == -1);
+    memset(&second, 0, sizeof(second));
+    assert(verify(&fresh, tbs, key, sig) == -1);
+    PalmTlsBindCertCache(&fresh, NULL);
+    verifyResult = 0;
+    assert(verify(&fresh, tbs, key, sig) == 0);
+    verifyResult = -1;
+    assert(verify(&fresh, tbs, key, sig) == -1);
+    assert(first.count == PALM_CERT_SIGNATURE_CACHE_SIZE && !second.count);
+#endif
     return 0;
 }
 ''')
     executable = build / 'test'
-    subprocess.run(shlex.split(os.environ.get('CC', 'cc')) + [
-        '-std=c17', '-Wall', '-Wextra', '-Werror', str(unit), '-o', str(executable)
-    ], check=True)
-    subprocess.run([executable], check=True)
-    print('Certificate signature cache identity, isolation, failure and eviction passed')
+    for mode in ([], ['-DPALM_WOLFSSL_SLOT_CERT_CACHE']):
+        subprocess.run(shlex.split(os.environ.get('CC', 'cc')) + [
+            '-std=c17', '-Wall', '-Wextra', '-Werror', *mode,
+            '-I', str(Path(__file__).resolve().parents[2] / 'wolfssl'),
+            str(unit), '-o', str(executable)
+        ], check=True)
+        subprocess.run([executable], check=True)
+    print('Certificate signature cache identity, slot binding, isolation, failure and eviction passed')

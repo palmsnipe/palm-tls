@@ -1,0 +1,83 @@
+diff --git a/wolfssl/internal.h b/wolfssl/internal.h
+--- a/wolfssl/internal.h
++++ b/wolfssl/internal.h
+@@ -2792,5 +2792,5 @@
+         #error Certificate signature cache requires the synchronous Palm verifier
+     #endif
+-    #define PALM_CERT_SIGNATURE_CACHE_SIZE 4
++    #include <palm_cert_cache.h>
+ #endif
+
+@@ -2798,8 +2798,9 @@
+ struct WOLFSSL_CERT_MANAGER {
+ #ifdef PALM_WOLFSSL_CERT_SIGNATURE_CACHE
+-    byte            palmCertSignatures[PALM_CERT_SIGNATURE_CACHE_SIZE]
+-                                      [WC_SHA256_DIGEST_SIZE];
+-    byte            palmCertSignatureCount;
+-    byte            palmCertSignatureNext;
++    #ifdef PALM_WOLFSSL_SLOT_CERT_CACHE
++    PalmTlsCertCache* palmCertCache; /* borrowed from this session's slot */
++    #else
++    PalmTlsCertCache palmCertCache;
++    #endif
+ #endif
+     Signer*         caTable[CA_TABLE_SIZE]; /* the CA signer table */
+diff --git a/wolfcrypt/src/asn.c b/wolfcrypt/src/asn.c
+--- a/wolfcrypt/src/asn.c
++++ b/wolfcrypt/src/asn.c
+@@ -18834,4 +18834,12 @@
+
+ #ifdef PALM_WOLFSSL_CERT_SIGNATURE_CACHE
++#ifdef PALM_WOLFSSL_SLOT_CERT_CACHE
++void PalmTlsBindCertCache(WOLFSSL_CERT_MANAGER* manager, PalmTlsCertCache* cache)
++{
++    if (manager != NULL)
++        manager->palmCertCache = cache;
++}
++#endif
++
+ static int PalmCertSignatureKey(byte* digest, const byte* buf, word32 bufSz,
+     const byte* key, word32 keySz, const byte* sig, word32 sigSz)
+@@ -18864,9 +18872,16 @@
+     int haveCacheKey;
+     int i;
++#ifdef PALM_WOLFSSL_SLOT_CERT_CACHE
++    PalmTlsCertCache* cache = manager != NULL ? manager->palmCertCache : NULL;
++#else
++    PalmTlsCertCache* cache = manager != NULL ? &manager->palmCertCache : NULL;
++#endif
++    _Static_assert(sizeof(cache->signatures[0]) == WC_SHA256_DIGEST_SIZE,
++        "Invalid Palm certificate signature digest size");
+
+ #ifdef PALM_WOLFSSL_HANDSHAKE_PROFILE
+     PalmTlsSignatureSourceEnter(palmTlsSignatureSourceCertificate);
+ #endif
+-    haveCacheKey = manager != NULL && sigCtx != NULL &&
++    haveCacheKey = cache != NULL && sigCtx != NULL &&
+         sigCtx->state == SIG_STATE_BEGIN && keyOID == ECDSAk &&
+         sigOID == CTC_SHA256wECDSA && sigParamsSz == 0 &&
+@@ -18875,6 +18890,6 @@
+         PalmCertSignatureKey(digest, buf, bufSz, key, keySz, sig, sigSz) == 0;
+     if (haveCacheKey) {
+-        for (i = 0; i < manager->palmCertSignatureCount; ++i) {
+-            if (XMEMCMP(digest, manager->palmCertSignatures[i],
++        for (i = 0; i < cache->count; ++i) {
++            if (XMEMCMP(digest, cache->signatures[i],
+                         sizeof(digest)) == 0) {
+                 result = 0;
+@@ -18886,10 +18901,10 @@
+         keyOID, sig, sigSz, sigOID, sigParams, sigParamsSz, rsaKeyIdx);
+     if (haveCacheKey && result == 0) {
+-        XMEMCPY(manager->palmCertSignatures[manager->palmCertSignatureNext],
++        XMEMCPY(cache->signatures[cache->next],
+             digest, sizeof(digest));
+-        manager->palmCertSignatureNext =
+-            (manager->palmCertSignatureNext + 1) % PALM_CERT_SIGNATURE_CACHE_SIZE;
+-        if (manager->palmCertSignatureCount < PALM_CERT_SIGNATURE_CACHE_SIZE)
+-            ++manager->palmCertSignatureCount;
++        cache->next =
++            (cache->next + 1) % PALM_CERT_SIGNATURE_CACHE_SIZE;
++        if (cache->count < PALM_CERT_SIGNATURE_CACHE_SIZE)
++            ++cache->count;
+     }
+ done:

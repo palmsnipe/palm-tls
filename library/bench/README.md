@@ -108,7 +108,8 @@ For certificate signature and live TLS `CertificateVerify` timings, use
 [Private P-256 key exchange and full TLS handshakes](baselines/2026-12-09-dragonball-private-p256) ·
 [Alternating P-256 signers on the m515](baselines/2026-12-10-dragonball-signer-tables) ·
 [68K AES-GCM records, private P-256 and full handshakes](baselines/2026-12-10-dragonball-ghash-p256) ·
-[Public P-256 point operations and full handshakes on the m515](baselines/2026-12-10-dragonball-p256-verification)
+[Public P-256 point operations and full handshakes on the m515](baselines/2026-12-10-dragonball-p256-verification) ·
+[Repeat TLS 1.2 certificate checks on the m515 against v0.1.15](baselines/2026-12-10-dragonball-tls12-signatures)
 
 ## DragonBall X25519 and P-256 key exchange
 
