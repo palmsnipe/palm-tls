@@ -1,0 +1,46 @@
+diff --git a/wolfcrypt/src/asn.c b/wolfcrypt/src/asn.c
+--- a/wolfcrypt/src/asn.c
++++ b/wolfcrypt/src/asn.c
+@@ -18842,11 +18842,18 @@
+ #endif
+
+ static int PalmCertSignatureKey(byte* digest, const byte* buf, word32 bufSz,
+-    const byte* key, word32 keySz, const byte* sig, word32 sigSz)
+-{
+-    /* Only ECDSA with SHA-256 and no parameters is cached. Lengths bind the
+-     * boundaries of the signed certificate bytes, issuer key and signature. */
++    const byte* key, word32 keySz, word32 keyOID,
++    const byte* sig, word32 sigSz, word32 sigOID)
++{
++    /* Bind the field boundaries and, when multiple algorithms are eligible,
++     * the exact issuer key and signature algorithm pair. */
++#ifdef PALM_WOLFSSL_RSA_CERT_SIGNATURE_CACHE
++    const word32 sizes[] = { bufSz, keySz, sigSz, keyOID, sigOID };
++#else
+     const word32 sizes[] = { bufSz, keySz, sigSz };
++    (void)keyOID;
++    (void)sigOID;
++#endif
+     wc_Sha256 sha;
+     int ret = wc_InitSha256(&sha);
+     if (ret == 0) {
+@@ -18883,11 +18890,16 @@
+     PalmTlsSignatureSourceEnter(palmTlsSignatureSourceCertificate);
+ #endif
+     haveCacheKey = cache != NULL && sigCtx != NULL &&
+-        sigCtx->state == SIG_STATE_BEGIN && keyOID == ECDSAk &&
+-        sigOID == CTC_SHA256wECDSA && sigParamsSz == 0 &&
++        sigCtx->state == SIG_STATE_BEGIN &&
++        ((keyOID == ECDSAk && sigOID == CTC_SHA256wECDSA)
++#ifdef PALM_WOLFSSL_RSA_CERT_SIGNATURE_CACHE
++         || (keyOID == RSAk && sigOID == CTC_SHA256wRSA)
++#endif
++        ) && sigParamsSz == 0 &&
+         buf != NULL && bufSz != 0 && key != NULL && keySz != 0 &&
+         sig != NULL && sigSz != 0 &&
+-        PalmCertSignatureKey(digest, buf, bufSz, key, keySz, sig, sigSz) == 0;
++        PalmCertSignatureKey(digest, buf, bufSz, key, keySz, keyOID,
++            sig, sigSz, sigOID) == 0;
+     if (haveCacheKey) {
+         for (i = 0; i < cache->count; ++i) {
+             if (XMEMCMP(digest, cache->signatures[i],

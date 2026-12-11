@@ -32,7 +32,8 @@ with tempfile.TemporaryDirectory() as directory:
 typedef uint8_t byte;
 typedef uint32_t word32;
 typedef struct { int state; } SignatureCtx;
-enum { SIG_STATE_BEGIN, ECDSAk, CTC_SHA256wECDSA };
+enum { SIG_STATE_BEGIN, ECDSAk, CTC_SHA256wECDSA, RSAk, CTC_SHA256wRSA,
+       CTC_RSASSAPSS, CTC_SHA384wRSA };
 ''' + manager + '''
 /* Keep the exact hash input for these short vectors and inject hash failure. */
 typedef struct { byte input[WC_SHA256_DIGEST_SIZE]; word32 length; } wc_Sha256;
@@ -67,6 +68,60 @@ static int verify(WOLFSSL_CERT_MANAGER* cm, const byte* tbsP,
     const byte* keyP, const byte* sigP) {
     return ConfirmSignatureWithCache(&ctx, tbsP, sizeof(tbs), keyP, sizeof(key),
         ECDSAk, sigP, sizeof(sig), CTC_SHA256wECDSA, NULL, 0, NULL, cm);
+}
+static int verifyRsa(WOLFSSL_CERT_MANAGER* cm, const byte* tbsP,
+    const byte* keyP, const byte* sigP) {
+    return ConfirmSignatureWithCache(&ctx, tbsP, sizeof(tbs), keyP, sizeof(key),
+        RSAk, sigP, sizeof(sig), CTC_SHA256wRSA, NULL, 0, NULL, cm);
+}
+static void testRsa(void) {
+    WOLFSSL_CERT_MANAGER cm = {0};
+#ifdef PALM_WOLFSSL_SLOT_CERT_CACHE
+    PalmTlsCertCache slot = {0};
+    PalmTlsBindCertCache(&cm, &slot);
+#endif
+    verifyResult = 0;
+    assert(verify(&cm, tbs, key, sig) == 0);
+    /* Equal bytes under a different algorithm must miss. Never cache failure. */
+    verifyResult = -1;
+    assert(verifyRsa(&cm, tbs, key, sig) == -1);
+    assert(verifyRsa(&cm, tbs, key, sig) == -1);
+    verifyResult = 0;
+    assert(verifyRsa(&cm, tbs, key, sig) == 0);
+    verifyResult = -1;
+#ifdef PALM_WOLFSSL_RSA_CERT_SIGNATURE_CACHE
+    WOLFSSL_CERT_MANAGER other = {0};
+    byte changed[] = {5, 7};
+    assert(verifyRsa(&cm, tbs, key, sig) == 0);
+    assert(verifyRsa(&other, tbs, key, sig) == -1);
+    assert(verifyRsa(&cm, changed, key, sig) == -1);
+    assert(verifyRsa(&cm, tbs, changed, sig) == -1);
+    assert(verifyRsa(&cm, tbs, key, changed) == -1);
+    hashError = -2;
+    assert(verifyRsa(&cm, tbs, key, sig) == -1);
+    hashError = 0;
+    ctx.state = SIG_STATE_BEGIN + 1;
+    assert(verifyRsa(&cm, tbs, key, sig) == -1);
+    ctx.state = SIG_STATE_BEGIN;
+    /* Even a successful uncached check must never make these pairs eligible. */
+    const word32 excluded[][3] = {
+        { RSAk, CTC_SHA256wRSA, 2 }, { RSAk, CTC_RSASSAPSS, 0 },
+        { RSAk, CTC_SHA384wRSA, 0 }, { ECDSAk, CTC_SHA256wRSA, 0 },
+        { RSAk, CTC_SHA256wECDSA, 0 }
+    };
+    for (unsigned i = 0; i < sizeof(excluded)/sizeof(excluded[0]); ++i) {
+        for (int result = 0; result >= -1; --result) {
+            verifyResult = result;
+            assert(ConfirmSignatureWithCache(&ctx, tbs, sizeof(tbs), key,
+                sizeof(key), excluded[i][0], sig, sizeof(sig), excluded[i][1],
+                changed, excluded[i][2], NULL, &cm) == result);
+        }
+    }
+    assert(cm.palmCertCache.count == 2);
+#else
+    assert(verifyRsa(&cm, tbs, key, sig) == -1);
+#endif
+    assert(verify(&cm, tbs, key, sig) == 0);
 }
 int main(void) {
     WOLFSSL_CERT_MANAGER a = {0}, b = {0};
@@ -127,15 +182,17 @@ int main(void) {
     assert(verify(&fresh, tbs, key, sig) == -1);
     assert(first.count == PALM_CERT_SIGNATURE_CACHE_SIZE && !second.count);
 #endif
+    testRsa();
     return 0;
 }
 ''')
     executable = build / 'test'
-    for mode in ([], ['-DPALM_WOLFSSL_SLOT_CERT_CACHE']):
+    for mode in ([], ['-DPALM_WOLFSSL_SLOT_CERT_CACHE'],
+                 ['-DPALM_WOLFSSL_RSA_CERT_SIGNATURE_CACHE']):
         subprocess.run(shlex.split(os.environ.get('CC', 'cc')) + [
             '-std=c17', '-Wall', '-Wextra', '-Werror', *mode,
             '-I', str(Path(__file__).resolve().parents[2] / 'wolfssl'),
             str(unit), '-o', str(executable)
         ], check=True)
         subprocess.run([executable], check=True)
-    print('Certificate signature cache identity, slot binding, isolation, failure and eviction passed')
+    print('ECDSA and RSA certificate cache identity, slot binding, isolation, failure and eviction passed')

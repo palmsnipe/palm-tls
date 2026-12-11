@@ -1,5 +1,16 @@
 # PalmTLS performance review
 
+## ARM TLS 1.3 repeat handshakes with RSA issuers
+
+Compared with `1e0c1ff`, the median repeat full open with a P-256
+server key fell from 120 to 100 ms with an RSA-2048 issuer and from
+150 to 100 ms with an RSA-4096 issuer on both the Tungsten E2 (PXA255)
+and Palm TX (PXA270) emulators. The larger issuer had five samples per
+build and board. The client reuses a successful certificate signature
+check and still verifies the live handshake signature. Cold and resumed
+medians stayed unchanged across all four chains. Full ARM grew by 56 bytes.
+[Timings, signature profiles and verification controls](bench/baselines/2026-12-11-arm-rsa-cert-cache)
+
 ## 68K P-256 verification scalars
 
 On the stock-speed m515 emulator, fixed-width order arithmetic and fewer

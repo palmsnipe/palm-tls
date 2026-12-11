@@ -223,10 +223,17 @@ mode, and exact trust bytes. This is independent of
 `PALM_TLS_SESSION_ALLOW_RESUME`: a full handshake can reuse its context without
 offering a ticket. Every connection creates a fresh `WOLFSSL`, ephemeral
 key share, I/O bindings, SNI, and hostname check. The 68K TLS 1.3 engine
-first offers X25519 and supports P-256 when requested. It can reuse
-a successful issuer signature check for the same ECDSA/SHA-256 certificate
-and issuer key. Certificate path, validity, hostname, and live
-`CertificateVerify` are checked on each full handshake.
+first offers X25519 and supports P-256 when requested.
+
+The dedicated TLS 1.3 engines can reuse up to four successful ECDSA/SHA-256
+issuer signature checks per context. On ARM, Full, Modern and TLS13 also
+accept RSA PKCS#1 v1.5/SHA-256 in the same four entries. After selecting
+the issuer, the ARM engine matches a SHA-256 digest of the key and signature
+algorithm identifiers, the signed certificate bytes, the issuer public key
+and the signature, including the lengths of all three byte strings. RSA-PSS
+and signatures with nonempty decoded parameters bypass this cache. Each full
+handshake still checks the certificate path, validity, hostname and live
+`CertificateVerify` when peer verification is enabled.
 
 The dedicated 68K TLS 1.2 engine creates a fresh context and loads the
 current trust store on every open. In CA-store mode, each slot remembers

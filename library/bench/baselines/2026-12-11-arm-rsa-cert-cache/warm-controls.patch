@@ -1,0 +1,87 @@
+--- a/release.c
++++ b/release.c
+@@ -75,11 +75,9 @@
+ }
+
+
+-/* Only the 0.1.3 public ABI is used. Time the complete SessionOpen path,
+- * including lazy engine loading, context/trust setup and key generation.
+- * DNS and TCP connection setup, ticket receipt and cleanup are excluded. */
++/* Keep the same hostname, trust, and port across four full handshakes. */
+ static Boolean Sample(DmOpenRef db, UInt16 tls, UInt16 net,
+-    const char *name, UInt16 sample, UInt32 options, UInt16 resumed)
++    const char *name, UInt16 sample)
+ {
+     NetSocketAddrINType address;
+     PalmTlsSessionOpenParams params;
+@@ -109,7 +107,7 @@
+     params.trustedPeerP = kHandshakeTrust;
+     params.trustedPeerLength = sizeof(kHandshakeTrust);
+     params.timeoutTicks = SysTicksPerSecond();
+-    params.options = options | PALM_TLS_SESSION_COOPERATIVE;
++    params.options = PALM_TLS_SESSION_COOPERATIVE | PALM_TLS_SESSION_PROFILE;
+     MemSet(&opened, sizeof(opened), 0);
+     opened.structSize = sizeof(opened);
+     deadline = TimGetTicks() + 60UL*SysTicksPerSecond();
+@@ -126,7 +124,15 @@
+         error = PalmTlsLibSessionHandshake(tls, &io, &opened);
+     }
+     elapsed = TimGetTicks()-start;
+-    if (error || opened.status != palmTlsStatusOk || opened.sessionReused != resumed) {
++    if (sample == 2) {
++        StrPrintF(row, "# flipped,%d,%u,%d,%u,%lu\n", error, opened.status,
++            opened.tlsError, opened.sessionReused, load);
++        ok = Emit(db, row) && !error && opened.status == palmTlsStatusHandshakeFailed &&
++            !opened.sessionReused && !load;
++        if (!error && opened.status == palmTlsStatusOk) goto close;
++        goto done;
++    }
++    if (error || opened.status != palmTlsStatusOk || opened.sessionReused) {
+         StrPrintF(row,"# failure,%s,%u,%d,%lu,%u\n",name,sample,error,
+             (UInt32)opened.status,opened.sessionReused);
+         Emit(db,row); goto done;
+@@ -154,6 +160,20 @@
+     result.structSize = sizeof(result);
+     error = PalmTlsLibSessionClose(tls,opened.sessionId,&result);
+     if(error || result.status != palmTlsStatusOk) ok = false;
++    if (ok) {
++        PalmTlsSessionSignatureSourceProfile profile;
++        PalmTlsSessionProfile *base = &profile.detail.startup.session.base;
++        MemSet(&profile, sizeof(profile), 0);
++        base->structSize = sizeof(profile);
++        ok = !PalmTlsLibGetSessionProfile(tls, opened.sessionId, base) &&
++            base->status == palmTlsStatusOk && !base->sessionReused;
++        StrPrintF(row, "# profile,%u,%u,%lu,%lu,%lu,%lu\n", sample, base->contextReused,
++            profile.sources.calls[palmTlsSignatureSourceCertificate],
++            profile.sources.ticks[palmTlsSignatureSourceCertificate],
++            profile.sources.calls[palmTlsSignatureSourceLive],
++            profile.sources.ticks[palmTlsSignatureSourceLive]);
++        ok = Emit(db, row) && ok;
++    }
+ done:
+     NetLibSocketClose(net,socket,SysTicksPerSecond(),&error);
+     return ok;
+@@ -161,16 +181,14 @@
+
+ static Boolean Run(DmOpenRef db, UInt16 tls, UInt16 net)
+ {
+-    UInt16 sample;
+     (void)kHandshakeWrongTrust; (void)kHandshakeLeaf;
+-    for(sample=0; sample<5; sample++) {
+-        if(PalmTlsLibPurgeCache(tls) != errNone ||
+-            !Sample(db,tls,net,"cold_full",sample,PALM_TLS_SESSION_ALLOW_RESUME,0) ||
+-            !Sample(db,tls,net,"warm_full",sample,0,0) ||
+-            !Sample(db,tls,net,"resumed",sample,PALM_TLS_SESSION_ALLOW_RESUME,1)) return false;
+-    }
+-    return true;
+-}
++    return PalmTlsLibPurgeCache(tls) == errNone &&
++        Sample(db, tls, net, "cold", 0) &&
++        Sample(db, tls, net, "warm", 1) &&
++        Sample(db, tls, net, "flipped", 2) &&
++        Sample(db, tls, net, "retry", 3);
++}
++
+ UInt32 PilotMain(UInt16 command, void *parameters, UInt16 flags)
+ {
+     DmOpenRef db;

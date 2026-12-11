@@ -217,10 +217,14 @@ and failed native calls use wolfSSL's HKDF implementation.
 [SHA-256 measurements](bench/baselines/2026-12-08-arm-sha256) ·
 [SHA-384 measurements](bench/baselines/2026-12-10-arm-hkdf-sha384)
 
-On a reused trust context, a bounded cache can reuse a successful issuer
-signature check for the same ECDSA/SHA-256 certificate and issuer key.
-Certificate path, dates, hostname, and live CertificateVerify are checked
-on each full handshake.
+The dedicated ARM TLS 1.3 engine keeps four successful issuer signature
+checks per trust context. ECDSA/SHA-256 and RSA PKCS#1 v1.5/SHA-256
+share the same space. After issuer selection, a hit requires matching
+algorithms, signed certificate bytes, issuer key and signature. This
+avoids repeating the public-key operation on a full handshake with the
+same chain. Certificate path, dates, hostname and live `CertificateVerify`
+are still checked. The Browser engine is unchanged.
+[Repeat full handshakes and verification controls](bench/baselines/2026-12-11-arm-rsa-cert-cache)
 
 AES-128-GCM and AES-256-GCM use a single `PceNativeCall` per TLS record.
 The 68K bridge passes the addresses of the AAD, input and output, the
