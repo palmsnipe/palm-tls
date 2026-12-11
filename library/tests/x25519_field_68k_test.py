@@ -127,19 +127,85 @@ def check_half_products(machine):
              (quarter - 1) * quarter, limit - 2, limit - 1)
     rng = random.Random(68128)
     pairs = list(itertools.product(edges, repeat=2))
+    # Isolate each word in both 64-bit rows, including both orders of
+    # each complementary pair and the borrow between the packed columns.
+    words = [0xffff << (16 * i) for i in range(8)]
+    pairs.extend(itertools.product(words, repeat=2))
     pairs.extend((rng.randrange(limit), rng.randrange(limit)) for _ in range(128))
     traces = {check_exact_half(machine, 'MultiplyHalf', a, b) for a, b in pairs}
     assert len(traces) == 1, 'half multiply has input-dependent traces'
 
     # Isolate each square and cross term, also across the 64-bit split.
     # The dense edge cases carry between consecutive columns and quarters.
-    limbs = [0xffff << (16 * i) for i in range(8)]
-    squares = [*edges, *(a | b for a, b in itertools.combinations_with_replacement(limbs, 2)),
+    squares = [*edges, *(a | b for a, b in itertools.combinations_with_replacement(words, 2)),
                *(rng.randrange(limit) for _ in range(128))]
     traces = {check_exact_half(machine, 'SquareHalf', a) for a in squares}
     assert len(traces) == 1, 'half square has input-dependent traces'
     print(f'# {len(pairs)} exact half products and {len(squares)} exact half squares with fixed traces')
     return len(pairs) + len(squares)
+
+
+def check_private_products(machine):
+    # Check the shared kernel before reduction can hide a bad carry.
+    # Include dense columns and calls with the same pointer for both inputs.
+    left, right, product = 0x101002, 0x102002, 0x103002
+    cpu = machine.cpu
+    rng = random.Random(680641)
+    count = 6000
+    for i in range(count):
+        a, b = rng.getrandbits(256), rng.getrandbits(256)
+        if i % 4 == 0:
+            a |= int('fffeffff' * 8, 16)
+        elif i % 4 == 1:
+            b |= int('fffffefe' * 8, 16)
+        elif i % 4 == 2:
+            b = a
+        cpu.mem_write(left, encode(a))
+        cpu.mem_write(right, encode(b))
+        cpu.mem_write(product - 2, b'OK' + bytes(64) + b'OK')
+        args = (product, left, left if i % 4 == 2 else right)
+        machine.invoke('PalmMultiplyPrivate256', args, False)
+        assert cpu.mem_read(product - 2, 68) == b'OK' + (a * b).to_bytes(64, 'big') + b'OK'
+        assert cpu.mem_read(left, 32) == encode(a) and cpu.mem_read(right, 32) == encode(b)
+    print(f'# {count} exact private products passed')
+    return count
+
+
+def check_reduction(machine):
+    # The first column folded is the top one. Exercise all possible
+    # quotients and the residues on either side of each 2^15 boundary.
+    # The remaining 15 columns can propagate the maximum carry of 39.
+    source, output = 0x101002, 0x102002
+    low_mask = (1 << 240) - 1
+    cases = set()
+    for q in range(79):
+        for offset in (-1, 0, 1):
+            top = (q << 15) + offset
+            if 0 <= top <= 39 * 0xffff:
+                high_word = min(0xffff, top // 38)
+                low_word = top - 38 * high_word
+                for rest in (0, low_mask):
+                    high = (high_word << 240) | rest
+                    low = (low_word << 240) | rest
+                    cases.add((high << 256) | low)
+    rng = random.Random(68512)
+    cases.add((1 << 512) - 1)
+    cases.update(rng.getrandbits(512) for _ in range(128))
+    traces = set()
+    for value in sorted(cases):
+        raw = b'OK' + value.to_bytes(64, 'big') + b'OK'
+        machine.cpu.mem_write(source - 2, raw)
+        machine.cpu.mem_write(output - 2, b'OK' + b'\xa5' * 32 + b'OK')
+        _, trace = machine.invoke('ReduceProduct', (output, source), True)
+        traces.add(trace)
+        data = machine.cpu.mem_read(output - 2, 36)
+        assert data[:2] == data[-2:] == b'OK'
+        assert machine.cpu.mem_read(source - 2, 68) == raw
+        result = decode(data[2:-2])
+        assert result % P == value % P and result >> 240 <= 0x8026, hex(value)
+    assert len(traces) == 1, 'field reduction has input-dependent traces'
+    print(f'# {len(cases)} full-width reductions with fixed traces')
+    return len(cases)
 
 
 def check_balanced_multipliers(machine):
@@ -167,8 +233,8 @@ def check_balanced_multipliers(machine):
             for a, b in fixtures:
                 sources.clear()
                 check(machine, operation, a, b if operation == 'multiply' else None)
-                # The final sixteen products fold the high half modulo 2^256 - 38.
-                assert sources[expected_count:] == [38] * 16, (operation, len(sources))
+                # Fold the top column at bit 255, then the 15 lower columns.
+                assert sources[expected_count:] == [38, 19] + [38] * 15, (operation, len(sources))
                 paired = sources[:expected_count]
                 assert all((x ^ y) == 0xffff for x, y in zip(paired[::2], paired[1::2]))
         finally:
@@ -280,7 +346,8 @@ def verify(machine):
     limbs = [0xffff << (16 * i) for i in range(16)]
     squares = (*edges, *(a | b for a, b in itertools.combinations_with_replacement(limbs, 2)),
                *(rng.randrange(LIMIT) for _ in range(256)))
-    cases = check_half_products(machine) + check_doubling(machine, products)
+    cases = check_half_products(machine) + check_private_products(machine)
+    cases += check_reduction(machine) + check_doubling(machine, products)
     for operation in OPERATIONS:
         if operation == 'square':
             fixtures = [(a, None) for a in squares]

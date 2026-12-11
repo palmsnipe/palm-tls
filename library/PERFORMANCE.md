@@ -1,5 +1,16 @@
 # PalmTLS performance review
 
+## 68K X25519 shared-secret computation
+
+Compared with `d5a5202` on the stock-speed m515 emulator, median X25519
+agreement fell from 1,560 to 1,450 ms in the standalone app and from
+1,560 to 1,460 ms in full TLS 1.3 handshakes. Median repeat opens fell
+from 3,360 to 3,230 ms for TLS 1.3. The faster private multiplier also
+benefits P-256, bringing TLS 1.2 repeat opens from 5,335 to 5,130 ms.
+The Full 68K PRC shrank by 328 bytes and peak X25519 agreement stack
+fell by 16 bytes on the linked fixture.
+[Timings, linked arithmetic checks and reproduction](bench/baselines/2026-12-10-dragonball-x25519-ladder)
+
 ## AES-GCM and private P-256 on 68K
 
 Against `b44b157`, the stock-speed m515 emulator encrypted 1 KiB AES-128-GCM

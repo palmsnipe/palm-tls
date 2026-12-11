@@ -1,0 +1,9 @@
+build,protocol,state,n,mean_ms,median_ms,min_ms,max_ms,load_median_ms,handshake_median_ms,keyshare_median_ms,key_agreement_median_ms,signature_median_ms,issuer_signature_median_ms,certificate_verify_median_ms,peer_validation_median_ms,peer_table_median_ms,recode_median_ms,double_median_ms,add_median_ms,compare_median_ms,signature_other_median_ms,trust_median_ms,certificate_median_ms,record_median_ms,post_record_median_ms,post_median_ms,kdf_median_ms,finished_median_ms,ecdhe_other_median_ms,ecdhe_import_median_ms,ecdhe_validate_median_ms,ecdhe_multiply_median_ms,ecdhe_map_median_ms
+baseline,TLS1.2,cold,6,7193.33,7200,7180,7200,150,7050,,,,,,,,,,,,,,,,,,,,,,,,
+candidate,TLS1.2,cold,6,7016.67,7015,7000,7050,150,6865,,,,,,,,,,,,,,,,,,,,,,,,
+baseline,TLS1.2,warm,6,5333.33,5335,5310,5350,0,5335,,,,,,,,,,,,,,,,,,,,,,,,
+candidate,TLS1.2,warm,6,5130,5130,5120,5140,0,5130,,,,,,,,,,,,,,,,,,,,,,,,
+baseline,TLS1.3,cold,10,6477,6475,6460,6500,210,6265,485,1560,3580,1815,1760,10,1720,0,460,1120,5,270,250,115,60,50,55,145,20,0,0,0,1440,120
+candidate,TLS1.3,cold,10,6350,6350,6330,6370,210,6140,450,1460,3585,1820,1765,10,1720,0,465,1130,5,255,250,110,65,50,60,145,25,0,0,0,1340,120
+baseline,TLS1.3,warm,10,3365,3360,3340,3390,0,3360,480,1560,915,10,900,0,0,0,215,580,0,120,0,115,55,45,50,135,30,0,0,0,1440,120
+candidate,TLS1.3,warm,10,3228,3230,3210,3240,0,3230,450,1460,920,10,910,0,0,0,255,520,0,125,0,115,60,50,50,145,30,0,0,0,1335,120

@@ -145,18 +145,31 @@ static void FieldSubtract(Field *out, const Field *left, const Field *right)
 
 static void ReduceProduct(Field *out, const u16 product[2 * LIMBS])
 {
-    u32 carry = 0;
 #ifdef __m68k__
     /* The native kernels write exact products most significant word first.
-     * Fold 38*high + low into the usual least-significant-first field. */
+     * Fold 38*high + low. Process the top column first and fold its bits
+     * above bit 254 into the low column using 2^255 = 19. This leaves
+     * at most 32767 in the top limb, so the incoming carry (at most 39)
+     * fits without a second pass over the field. */
     const u16 *low = product + 2 * LIMBS, *high = product + LIMBS;
     u16 *dest = out->limb;
-    u32 term;
-    /* MULU, MOVE and SWAP preserve X. Include the previous low-word
-     * carry in the next product addition, then drain X once at the end. */
+    u32 top, carry, term;
+    /* The top sum is at most 39*65535. Doubling it clears X and puts
+     * the quotient (at most 77) in the upper word. Its fold is at most
+     * 1463, so the next carry is bounded by (39*65535+1463) >> 16.
+     * SWAP, MULU and MOVE preserve X for each following column. */
     __asm__ volatile(
+        "move.w -32(%[high]),%[top]\n\t"
+        "mulu.w %[factor],%[top]\n\t"
+        "moveq #0,%[carry]\n\t"
+        "move.w (%[high]),%[carry]\n\t"
+        "add.l %[top],%[carry]\n\t"
+        "move.w %[carry],%[top]\n\t"
+        "and.w #0x7fff,%[top]\n\t"
         "add.l %[carry],%[carry]\n\t"
-        ".rept 16\n\t"
+        "swap %[carry]\n\t"
+        "mulu.w %[fold],%[carry]\n\t"
+        ".rept 15\n\t"
         "move.w -(%[high]),%[term]\n\t"
         "mulu.w %[factor],%[term]\n\t"
         "addx.l %[term],%[carry]\n\t"
@@ -165,18 +178,21 @@ static void ReduceProduct(Field *out, const u16 product[2 * LIMBS])
         "move.w %[zero],%[carry]\n\t"
         "swap %[carry]\n\t"
         ".endr\n\t"
-        "addx.w %[zero],%[carry]"
+        "addx.w %[top],%[carry]\n\t"
+        "move.w %[carry],(%[dest])"
         : [dest] "+&a"(dest), [high] "+&a"(high), [low] "+&a"(low),
-          [carry] "+&d"(carry), [term] "=&d"(term)
-        : [factor] "d"((u16)38), [zero] "d"((u16)0) : "cc", "memory");
+          [carry] "=&d"(carry), [term] "=&d"(term), [top] "=&d"(top)
+        : [factor] "d"((u16)38), [zero] "d"((u16)0), [fold] "d"((u16)19)
+        : "cc", "memory");
 #else
+    u32 carry = 0;
     for (unsigned i = 0; i < LIMBS; ++i) {
         carry += (u32)product[i + LIMBS] * 38 + product[i];
         out->limb[i] = (u16)carry;
         carry >>= 16;
     }
-#endif
     FoldCarry(out, carry);
+#endif
 }
 
 #ifdef __m68k__

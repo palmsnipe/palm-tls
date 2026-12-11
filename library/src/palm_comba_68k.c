@@ -98,62 +98,91 @@ enum { LIMBS = 16, HALF_LIMBS = LIMBS / 2 };
 static inline __attribute__((always_inline)) void MultiplyPrivate64(
     u16 *out, const u16 *left, const u16 *right)
 {
-    u16 correction[6];
-    u16 *dest = out + 8, *next = correction + 6;
-    u32 lower = 0, upper = 0, term, paired;
-    u16 source;
-
+    /* Cache a,b,c,d in A2,A3,left,right. Each right-hand word in
+     * D4..D7 is used for a and c first, then in reverse order for d
+     * and b in the next column. Leave it complemented between uses. */
     __asm__ volatile(
-        /* Emit the low word on the final row, with any 33rd bit in X. */
-        ".macro accumulate%= product, sum, next\n\t"
-        "add.l \\product,\\sum\n\t"
-        ".if (.Li%= == 1) + (.Lcol%= == 0)\n\t"
-        "move.w \\sum,-(\\next)\n\t"
-        "move.w %[zero],\\sum\n\t"
-        ".if .Lcol%= > 0 && .Lcol%= < 4\n\t"
-        "addx.w %[zero],\\sum\n\t"
+        "movem.w (%[right]),%%d4-%%d7\n\t"
+        "movem.w (%[left]),%%a2-%%a3\n\t"
+        "movea.w 6(%[left]),%[right]\n\t"
+        "movea.w 4(%[left]),%[left]\n\t"
+        /* Start both rows directly with their first product. */
+        "move.w %%a2,%%d0\n\t"
+        "mulu.w %%d4,%%d0\n\t"
+        "not.w %%d4\n\t"
+        "move.w %[left],%%d1\n\t"
+        "mulu.w %%d4,%%d1\n\t"
+        "moveq #0,%%d2\n\t"
+        "move.w %[left],%%d2\n\t"
+        "add.l %%d2,%%d1\n\t"
+        "move.w %%d0,14(%[out])\n\t"
+        "move.w %%d1,%%d3\n\t"
+        "swap %%d3\n\t"
+        "clr.w %%d0\n\t"
+        "clr.w %%d1\n\t"
+        "swap %%d0\n\t"
+        "swap %%d1\n\t"
+        "move.w %[right],%%d2\n\t"
+        "add.l %%d2,%%d1\n\t"
+        /* Pack the completed columns into freed source registers.
+         * SUBX.W followed by NEG.W replaces just the low word with X,
+         * which becomes bit 16 of the next carry after SWAP. */
+        ".macro column%= cur, prev, upper, first=0\n\t"
+        "move.w %%a2,%%d2\n\t"
+        "mulu.w \\cur,%%d2\n\t"
+        "add.l %%d2,%%d0\n\t"
+        "not.w \\cur\n\t"
+        "move.w %[left],%%d2\n\t"
+        "mulu.w \\cur,%%d2\n\t"
+        "add.l %%d2,%%d1\n\t"
+        "move.w %[right],%%d2\n\t"
+        "mulu.w \\prev,%%d2\n\t"
+        "add.l %%d2,%%d1\n\t"
+        "move.w %%d1,\\upper\n\t"
+        "swap \\upper\n\t"
+        "subx.w %%d1,%%d1\n\t"
+        "neg.w %%d1\n\t"
+        "swap %%d1\n\t"
+        "not.w \\prev\n\t"
+        "move.w %%a3,%%d2\n\t"
+        "mulu.w \\prev,%%d2\n\t"
+        "add.l %%d2,%%d0\n\t"
+        ".if \\first\n\t"
+        "move.w %%d0,12(%[out])\n\t"
+        ".else\n\t"
+        "move.w %%d0,%%d5\n\t"
+        "swap %%d5\n\t"
         ".endif\n\t"
-        "swap \\sum\n\t"
-        ".endif\n\t"
+        "subx.w %%d0,%%d0\n\t"
+        "neg.w %%d0\n\t"
+        "swap %%d0\n\t"
         ".endm\n\t"
-        ".set .Lcol%=,0\n\t"
-        ".rept 5\n\t"
-        ".if .Lcol%= < 2\n\t"
-        "moveq #0,%[term]\n\t"
-        "move.w (4+2*.Lcol%=)(%[left]),%[term]\n\t"
-        "add.l %[term],%[upper]\n\t"
-        ".endif\n\t"
-        ".set .Li%=,0\n\t"
-        ".rept 2\n\t"
-        ".if .Li%= <= .Lcol%= && .Lcol%= - .Li%= < 4\n\t"
-        "move.w (2*(.Lcol%= - .Li%=))(%[right]),%[source]\n\t"
-        "move.w (2*.Li%=)(%[left]),%[term]\n\t"
-        "mulu.w %[source],%[term]\n\t"
-        "not.w %[source]\n\t"
-        "move.w (4+2*.Li%=)(%[left]),%[paired]\n\t"
-        "mulu.w %[source],%[paired]\n\t"
-        "accumulate%= %[term],%[lower],%[dest]\n\t"
-        "accumulate%= %[paired],%[upper],%[next]\n\t"
-        ".endif\n\t"
-        ".set .Li%=,.Li%=+1\n\t"
-        ".endr\n\t"
-        ".set .Lcol%=,.Lcol%=+1\n\t"
-        ".endr\n\t"
-        "move.w %[lower],-(%[dest])\n\t"
-        "move.w %[upper],-(%[next])\n\t"
-        "move.w 4(%[left]),-(%[dest])\n\t"
-        "move.w 6(%[left]),-(%[dest])\n\t"
-        "lea 12(%[dest]),%[dest]\n\t"
-        "lea 12(%[next]),%[next]\n\t"
-        "sub.w %[term],%[term]\n\t"
-        ".rept 3\n\t"
-        "subx.l -(%[next]),-(%[dest])\n\t"
-        ".endr\n\t"
-        ".purgem accumulate%="
-        : [lower] "+&d"(lower), [upper] "+&d"(upper), [dest] "+&a"(dest),
-          [next] "+&a"(next), [term] "=&d"(term), [paired] "=&d"(paired),
-          [source] "=&d"(source)
-        : [left] "a"(left), [right] "a"(right), [zero] "d"((u16)0) : "cc", "memory");
+        "column%= %%d5,%%d4,%%d3,1\n\t"
+        "column%= %%d6,%%d5,%%d4\n\t"
+        "column%= %%d7,%%d6,%%d4\n\t"
+        ".purgem column%=\n\t"
+        /* The last products plus their carries fit in two longs. */
+        "move.w %[right],%%d2\n\t"
+        "mulu.w %%d7,%%d2\n\t"
+        "add.l %%d2,%%d1\n\t"
+        "not.w %%d7\n\t"
+        "move.w %%a3,%%d2\n\t"
+        "mulu.w %%d7,%%d2\n\t"
+        "add.l %%d2,%%d0\n\t"
+        /* Subtract the correction D1:D4:D3 from H:D0:D5. The bottom
+         * 32 bits of L*R are already in the result. */
+        "move.w %[right],%%d2\n\t"
+        "swap %%d2\n\t"
+        "move.w %[left],%%d2\n\t"
+        "sub.l %%d3,%%d5\n\t"
+        "subx.l %%d4,%%d0\n\t"
+        "subx.l %%d1,%%d2\n\t"
+        "move.l %%d5,8(%[out])\n\t"
+        "move.l %%d0,4(%[out])\n\t"
+        "move.l %%d2,(%[out])"
+        : [left] "+&a"(left), [right] "+&a"(right)
+        : [out] "a"(out)
+        : "d0", "d1", "d2", "d3", "d4", "d5", "d6", "d7", "a2", "a3", "cc", "memory");
 }
 
 /* Take |low - high|. The final borrow supplies both the XOR mask
