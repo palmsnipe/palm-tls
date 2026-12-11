@@ -1,0 +1,24 @@
+{
+  "builds": {
+    "baseline": {
+      "PalmTLSKeyExchangeBench.prc": "e1c32c01b04e6189616acbe5384bd32afc1d868dbc732664af46e3fa4dd61554",
+      "libwolfssl-tls13.a": "038efd57b9c5c84558a6317104d2e0accb5e413551745a64e89779b4a3b74ef5",
+      "key-exchange-code0001.bin": "7788e590042aad7c4445dc6856aa9b699406be2f1689da6706ae6c8b329af375",
+      "results.csv": "3fbdd6046a2ab5e7152e36f1cebe04b27db8c1120dcbb15996bd4d398d46beb1"
+    },
+    "candidate": {
+      "PalmTLSKeyExchangeBench.prc": "d124ebc5c10e1c9707dbfe281e1e5e50aa41507d9694b6b0425a30441112d156",
+      "libwolfssl-tls13.a": "fcadd9afeb76d384701ac1afed1add9fa1bd3f5d93a5bd5fcdd1e3d8f145e4d7",
+      "key-exchange-code0001.bin": "453561dda6621d2cd815058db4584f9f99e151239ea949a55c39c0aa93d48f14",
+      "results.csv": "93238a05f0988596adc8663d57b8609e997fbcfdd3dfc5dd8f8b11c884c5ce80"
+    }
+  },
+  "inputs": {
+    "dragonball_overclock": 1,
+    "emulator_sha256": "6894c538666df16dfce41b26704a6eb274fad1d621163a961fb8f17d68a7027e",
+    "session_sha256": "5f208009b2a26a044961a876b7461155916446ada671670d8eac0d996c175bb6",
+    "record-vectors.inc": "5f2b2c61485024f4d37c1b717b3babc4b050162d18c55207a91e32e32e16d2df",
+    "record.o": "8edd095332a702b384d12b737b15224b9a378a2ac5165eb2431def819c7d4e55"
+  },
+  "samples_sha256": "733857b59666282c275827d58e161a018d26038c6bfa696a843687b76bdf8595"
+}

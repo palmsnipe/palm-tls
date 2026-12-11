@@ -1,5 +1,15 @@
 # PalmTLS performance review
 
+## AES-GCM and private P-256 on 68K
+
+Against `b44b157`, the stock-speed m515 emulator encrypted 1 KiB AES-128-GCM
+records at 15.00 KiB/s, up from 2.48 KiB/s. Authenticated decryption rose
+from 2.38 to 12.00 KiB/s. P-256 key generation fell from 870 to 780 ms
+and agreement from 2,230 to 2,120 ms. Median repeat full handshakes fell
+from 5.560 to 5.335 s for TLS 1.2 with P-256 and from 3.630 to 3.360 s
+for TLS 1.3 with X25519. The Full 68K PRC grew by 564 bytes.
+[Record throughput, handshake timings and reproduction](bench/baselines/2026-12-10-dragonball-ghash-p256)
+
 ## Single-call P-256 key agreement on ARM devices
 
 Compared with `c7372a1`, the profiled TLS 1.3 key-agreement phase fell

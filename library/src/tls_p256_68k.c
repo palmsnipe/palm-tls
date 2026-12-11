@@ -54,9 +54,10 @@ static u16 FeIsZero(const Fe256 *value)
 
 _Static_assert(FIELD_LIMBS == 16, "68000 field carry chains use 16 words");
 
-/* Add p & mask in place. The limbs of p, from low to high, are six
- * FFFF, six zeros, one, zero, and two FFFF. */
-static void AddMaskedPrime(Fe256 *out, u16 mask)
+/* Add p & mask in place and return the final carry as a word mask.
+ * The limbs of p, from low to high, are six FFFF, six zeros, one,
+ * zero, and two FFFF. */
+static u16 AddMaskedPrime(Fe256 *out, u16 mask)
 {
     u16 *next = out->v;
     u16 word;
@@ -73,10 +74,12 @@ static void AddMaskedPrime(Fe256 *out, u16 mask)
         ADD_MASKED_LIMBS(1, one)
         ADD_MASKED_LIMBS(1, zero)
         ADD_MASKED_LIMBS(2, mask)
+        "subx.w %[word],%[word]"
         : [next] "+&a"(next), [word] "=&d"(word)
         : [mask] "d"(mask), [zero] "d"((u16)0), [one] "d"((u16)(mask & 1))
         : "cc", "memory");
 #undef ADD_MASKED_LIMBS
+    return word;
 }
 
 /* Input is below 2p. Restore p only when subtraction borrows and the
@@ -157,7 +160,7 @@ static void FeSubtractPublic(Fe256 *out, const Fe256 *left, const Fe256 *right)
         AdjustPrimePublic(out, true);
 }
 
-/* Shift a public value right by one, bringing in the low bit of high. */
+/* Shift right by one, bringing in the low bit of high. */
 static void FeShiftRight(Fe256 *value, u16 high)
 {
     u16 *end = value->v + FIELD_LIMBS;
@@ -638,17 +641,18 @@ static inline __attribute__((always_inline)) void PointDoubleWith(Point256 *poin
     add(&delta, &point->x, &delta);
     multiply(&temporary, &temporary, &delta);
     multiply(&point->z, &point->y, &point->z);
+    /* Use Z'=YZ, half the usual Jacobian Z. X' is scaled by 1/4
+     * and Y' by 1/8, giving alpha=3*(X^2-Z^4)/2 and beta=X*Y^2. */
     if (publicInputs) {
-        /* Use Z'=YZ, half the usual Jacobian Z. X' is scaled by 1/4
-         * and Y' by 1/8, giving alpha=3*(X^2-Z^4)/2 and beta=X*Y^2. */
         FeThreeHalvesPublic(&alpha, &temporary);
     }
     else {
-        add(&alpha, &temporary, &temporary);
-        add(&alpha, &alpha, &temporary);
-        add(&point->z, &point->z, &point->z);
-        add(&beta, &beta, &beta);
-        add(&beta, &beta, &beta);
+        /* Halve t by shifting t + (t odd ? p : 0), including its 257th
+         * bit. Always run the full carry chain for private inputs. */
+        u16 mask = (u16)(0U - (temporary.v[0] & 1U));
+        alpha = temporary;
+        FeShiftRight(&alpha, AddMaskedPrime(&alpha, mask));
+        FeAdd(&alpha, &alpha, &temporary);
     }
     square(&point->x, &alpha);
     subtract(&point->x, &point->x, &beta);
@@ -656,10 +660,6 @@ static inline __attribute__((always_inline)) void PointDoubleWith(Point256 *poin
     subtract(&temporary, &beta, &point->x);
     multiply(&point->y, &alpha, &temporary);
     square(&temporary, &gamma);
-    if (!publicInputs) {
-        for (unsigned i = 0; i < 3; ++i)
-            add(&temporary, &temporary, &temporary);
-    }
     if (sameZ) {
         /* With Z'=YZ, these are the original point's X and Y at Z'. */
         sameZ->x = beta;
@@ -749,17 +749,28 @@ static void PointAddDigit(Point256 *point, const Affine256 *affine, u16 apply,
     SelectMixed(&point->z, &sum.z, &scale->z, keep, add, start);
 }
 
-static void SelectGenerator(Affine256 *selected, u16 digit)
+/* Both tables start each row with X and Y. Scan that entire prefix
+ * in 32-bit chunks, skipping the peer table's normalized Z. */
+static void SelectAffine(Affine256 *selected, const volatile void *table,
+    unsigned rows, unsigned stride, u16 digit)
 {
-    const volatile Affine256 *table = kGeneratorComb;
+    _Static_assert(sizeof(Affine256) == 16 * sizeof(u32) &&
+        sizeof(Point256) == sizeof(Affine256) + sizeof(Fe256), "68K point layout");
+    const volatile uint8_t *entry = table;
     memset(selected, 0, sizeof(*selected));
-    digit |= IsZero(digit); /* G is the dummy operand for digit zero. */
-    for (u16 row = 1; row <= P256_COMB_DIGITS; ++row) {
-        u16 mask = (u16)(0U - IsZero(row ^ digit));
-        for (unsigned i = 0; i < FIELD_LIMBS; ++i) {
-            selected->x.v[i] |= table[row - 1].x.v[i] & mask;
-            selected->y.v[i] |= table[row - 1].y.v[i] & mask;
-        }
+    digit |= IsZero(digit); /* The first row is the dummy for digit zero. */
+    for (u16 row = 1; row <= rows; ++row, entry += stride) {
+        const volatile uint8_t *src = entry;
+        Affine256 *dest = selected;
+        u32 word, mask = 0UL - IsZero(row ^ digit);
+        __asm__ volatile(
+            ".rept 16\n\t"
+            "move.l (%[src])+,%[word]\n\t"
+            "and.l %[mask],%[word]\n\t"
+            "or.l %[word],(%[dest])+\n\t"
+            ".endr"
+            : [src] "+&a"(src), [dest] "+&a"(dest), [word] "=&d"(word)
+            : [mask] "d"(mask) : "cc", "memory");
     }
 }
 
@@ -831,7 +842,8 @@ void PalmTlsP256MakePublic(const mp_int *scalar, const mp_int *randomizer,
     for (int window = P256_COMB_WINDOWS - 1; window >= 0; --window) {
         u16 digit = GeneratorCombDigit(scalar, (unsigned)window);
         PointDouble(&work.point);
-        SelectGenerator(&work.selected, digit);
+        SelectAffine(&work.selected, kGeneratorComb, P256_COMB_DIGITS,
+            sizeof(Affine256), digit);
         PointAddDigit(&work.point, &work.selected, IsZero(digit) ^ 1U, &work.scale);
     }
 
@@ -965,20 +977,6 @@ static int BuildPeerTable(Point256 *table, const Affine256 *peer)
     return NormalizePublicPoints(table + 1, WINDOW_POINTS - 1, products);
 }
 
-static void SelectPeer(Affine256 *selected, const volatile Point256 *table,
-    u16 digit)
-{
-    memset(selected, 0, sizeof(*selected));
-    digit |= IsZero(digit);
-    for (u16 row = 1; row <= WINDOW_POINTS; ++row) {
-        u16 mask = (u16)(0U - IsZero(row ^ digit));
-        for (unsigned i = 0; i < FIELD_LIMBS; ++i) {
-            selected->x.v[i] |= table[row - 1].x.v[i] & mask;
-            selected->y.v[i] |= table[row - 1].y.v[i] & mask;
-        }
-    }
-}
-
 /* The wolfSSL caller supplies an affine peer, fresh randomizer in scratch->z,
  * and room for 32 output bytes. The finite shared point contributes only X. */
 int PalmTlsP256Agree(const mp_int *scalar, const ecc_point *peer,
@@ -1014,7 +1012,7 @@ int PalmTlsP256Agree(const mp_int *scalar, const ecc_point *peer,
         u16 digit = (scalar->dp[window / 4] >> (WINDOW_BITS * (window % 4))) & WINDOW_POINTS;
         for (unsigned i = 0; i < WINDOW_BITS; ++i)
             PointDouble(&work.point);
-        SelectPeer(&work.selected, table, digit);
+        SelectAffine(&work.selected, table, WINDOW_POINTS, sizeof(Point256), digit);
         PointAddDigit(&work.point, &work.selected, IsZero(digit) ^ 1U, &work.scale);
     }
     PalmTlsEcdheProfileLeave();

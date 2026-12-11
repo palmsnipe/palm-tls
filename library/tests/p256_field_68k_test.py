@@ -9,7 +9,7 @@ from pathlib import Path
 
 from unicorn import UC_HOOK_CODE, m68k_const
 
-from crypto_oracle_test import P
+from crypto_oracle_test import G, P, add
 from p256_fixed_68k_test import M68k
 
 LIMBS = struct.Struct('>16H')
@@ -190,6 +190,78 @@ def check_private_schedule(machine):
     return 2 * len(pairs)
 
 
+def doubling_cases():
+    # The private half operates on t = (X^2 - Z^4)R mod p. Construct real
+    # curve points for each side of the t + p carry boundary, including
+    # even values where adding p must be masked off.
+    boundary = (1 << 256) - P
+    b = (G[1]**2 - G[0]**3 + 3 * G[0]) % P
+    cases = [(None, 0), (G, 1), (G, P - 1)]
+    for t in (1, 2, boundary - 2, boundary - 1, boundary, boundary + 1,
+              boundary + 2, P - 3, P - 2, P - 1):
+        for z in range(1, 64):
+            x2 = (1 + t * MONTGOMERY_INVERSE * pow(z, -4, P)) % P
+            x = pow(x2, (P + 1) // 4, P)
+            y2 = (x**3 - 3 * x + b) % P
+            y = pow(y2, (P + 1) // 4, P)
+            if x*x % P == x2 and y*y % P == y2:
+                cases.append(((x, y), z))
+                break
+        else:
+            raise AssertionError(f'no doubling fixture for {t:#x}')
+    rng = random.Random(68257)
+    point = G
+    while len(cases) < 32:
+        point = add(point, G)
+        cases.append((point, rng.randrange(1, P)))
+    return cases
+
+
+def check_doubling(machine, cases, baseline=False):
+    def jacobian(point, z):
+        coordinates = (point[0] * z**2, point[1] * z**3, z) if point else (0, 0, 0)
+        return b'OK' + b''.join(encode((c << 256) % P) for c in coordinates) + b'OK'
+
+    address = 0x101002
+    traces = []
+    for point, z in cases:
+        machine.cpu.mem_write(address - 2, jacobian(point, z))
+        _, trace = machine.invoke('PointDouble', (address,), True)
+        traces.append(trace)
+        actual = machine.cpu.mem_read(address - 2, 3 * LIMBS.size + 4)
+        # Double in affine coordinates independently. With input Y = y*z^3
+        # the scaled formula must return Z' = Y*z, even for a blinded point.
+        doubled = add(point, point)
+        new_z = point[1] * z**4 % P if point else 0
+        expected = jacobian(doubled, new_z)
+        if baseline and actual != expected:
+            expected = jacobian(doubled, 2 * new_z)  # Earlier Z' = 2YZ.
+        assert actual == expected, (point, z)
+    assert len(set(traces)) == 1, 'private doubling has input-dependent instructions or addresses'
+    return [trace[0] for trace in traces]
+
+
+def check_selection(machine):
+    table, out = 0x101002, 0x103002
+    rng = random.Random(68063)
+    count = 0
+    for rows, stride in ((63, 64), (15, 96)):
+        data = rng.randbytes(rows * stride)
+        machine.cpu.mem_write(table, data)
+        traces = set()
+        for digit in range(rows + 1):
+            machine.cpu.mem_write(out - 2, b'OK' + b'\xa5' * 64 + b'OK')
+            args = struct.pack('>IIHHH', out, table, rows, stride, digit)
+            _, trace = machine.invoke('SelectAffine', args, True)
+            traces.add(trace)
+            offset = (max(1, digit) - 1) * stride  # zero selects the dummy first row
+            assert machine.cpu.mem_read(out - 2, 68) == b'OK' + data[offset:offset + 64] + b'OK'
+            count += 1
+        assert len(traces) == 1, 'private selection has digit-dependent instructions or addresses'
+        assert machine.cpu.mem_read(table, len(data)) == data
+    return count
+
+
 def check_batch_normalization(cpu):
     points, products = 0x101002, 0x102002
     radix = 1 << 256
@@ -283,6 +355,8 @@ def verify(cpu):
         count += check_batch_normalization(cpu)
     if 'FeInversePublic' in cpu.symbols:
         count += check_public_inverse(cpu)
+    if 'SelectAffine' in cpu.symbols:
+        count += check_selection(cpu)
     return count + check_reduction(cpu) + check_private_reduction(cpu) + check_private_schedule(cpu)
 
 
@@ -293,13 +367,18 @@ def main():
     parser.add_argument('--baseline', type=Path, help='compare instructions on 32 identical fixtures')
     args = parser.parse_args()
     candidate = M68k(args.elf, args.nm)
-    print(f'# {verify(candidate)} linked field cases passed')
+    cases = doubling_cases()
+    doubles = check_doubling(candidate, cases)
+    print(f'# {verify(candidate) + len(cases)} linked field and point cases passed')
     if args.baseline:
         baseline = M68k(args.baseline, args.nm)
         rng = random.Random(68016)
         pairs = [(rng.randrange(P), rng.randrange(P)) for _ in range(32)]
         print('variant,operation,median_instructions,min_instructions,max_instructions')
         for name, cpu in (('baseline', baseline), ('candidate', candidate)):
+            if 'PointDouble' in cpu.symbols:
+                counts = doubles if cpu is candidate else check_doubling(cpu, cases, baseline=True)
+                print(f'{name},private_double,{statistics.median(counts):g},{min(counts)},{max(counts)}')
             for operation in OPERATIONS:
                 if OPERATIONS[operation] not in cpu.symbols:
                     continue
