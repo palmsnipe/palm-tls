@@ -335,9 +335,11 @@ is still accepted; no trap offsets or existing structure sizes change.
 `detail.ecdhe` contains exclusive ticks and entry counts for other/setup,
 peer X9.63 import, public-key validation, scalar multiplication, and affine
 mapping. Nested validation is excluded from import. Multiplication includes
-native marshaling, public-point table construction/normalization, and the
-secret scalar loop; it returns Jacobian coordinates. Mapping includes the
-separate conversion to affine coordinates. Other covers curve allocation,
+native marshaling, public-point table construction and normalization, and
+the secret scalar loop. When the ARM P-256 implementation converts the
+result to affine coordinates in the same call, multiplication includes
+that work. Mapping counts only separate conversions and can be zero.
+Other covers curve allocation,
 parameter loading, secret serialization, and cleanup.
 
 The detail is active only inside the TLS 1.3 handshake key-agreement phase,
