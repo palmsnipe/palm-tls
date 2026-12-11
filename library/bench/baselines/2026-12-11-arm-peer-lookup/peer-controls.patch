@@ -1,0 +1,70 @@
+--- a/release.c
++++ b/release.c
+@@ -80,5 +80,5 @@
+  * DNS and TCP connection setup, ticket receipt and cleanup are excluded. */
+ static Boolean Sample(DmOpenRef db, UInt16 tls, UInt16 net,
+-    const char *name, UInt16 sample, UInt32 options, UInt16 resumed)
++    const char *name, UInt16 sample, UInt16 protocol, Boolean exact, Boolean reject)
+ {
+     NetSocketAddrINType address;
+@@ -104,11 +104,11 @@
+     params.structSize = sizeof(params);
+     params.netRefNum = net; params.socket = socket;
+-    params.protocol = palmTlsProtocolTls13;
+-    params.verifyMode = palmTlsVerifyCaStore;
++    params.protocol = protocol;
++    params.verifyMode = exact ? palmTlsVerifyExactPeer : palmTlsVerifyCaStore;
+     params.hostnameP = "localhost";
+-    params.trustedPeerP = kHandshakeTrust;
+-    params.trustedPeerLength = sizeof(kHandshakeTrust);
++    params.trustedPeerP = exact ? kHandshakeLeaf : kHandshakeTrust;
++    params.trustedPeerLength = exact ? sizeof(kHandshakeLeaf) : sizeof(kHandshakeTrust);
+     params.timeoutTicks = SysTicksPerSecond();
+-    params.options = options | PALM_TLS_SESSION_COOPERATIVE;
++    params.options = PALM_TLS_SESSION_COOPERATIVE;
+     MemSet(&opened, sizeof(opened), 0);
+     opened.structSize = sizeof(opened);
+@@ -127,5 +127,14 @@
+     }
+     elapsed = TimGetTicks()-start;
+-    if (error || opened.status != palmTlsStatusOk || opened.sessionReused != resumed) {
++    StrPrintF(row, "# peer,%s,%u,%u,%d,%u,%d,%u\n", name, sample, protocol,
++        error, opened.status, opened.tlsError, opened.sessionReused);
++    if (!Emit(db, row)) goto done;
++    if (reject) {
++        ok = !error && opened.status == palmTlsStatusHandshakeFailed &&
++            !opened.sessionReused && opened.tlsError < 0;
++        if (!error && opened.status == palmTlsStatusOk) goto close;
++        goto done;
++    }
++    if (error || opened.status != palmTlsStatusOk || opened.sessionReused) {
+         StrPrintF(row,"# failure,%s,%u,%d,%lu,%u\n",name,sample,error,
+             (UInt32)opened.status,opened.sessionReused);
+@@ -162,13 +171,18 @@
+ static Boolean Run(DmOpenRef db, UInt16 tls, UInt16 net)
+ {
+-    UInt16 sample;
+-    (void)kHandshakeWrongTrust; (void)kHandshakeLeaf;
+-    for(sample=0; sample<5; sample++) {
+-        if(PalmTlsLibPurgeCache(tls) != errNone ||
+-            !Sample(db,tls,net,"cold_full",sample,PALM_TLS_SESSION_ALLOW_RESUME,0) ||
+-            !Sample(db,tls,net,"warm_full",sample,0,0) ||
+-            !Sample(db,tls,net,"resumed",sample,PALM_TLS_SESSION_ALLOW_RESUME,1)) return false;
+-    }
+-    return true;
++    (void)kHandshakeWrongTrust;
++    const UInt16 versions[] = {palmTlsProtocolTls13, palmTlsProtocolTls12};
++    for (UInt16 i = 0; i < 2; i++) {
++        UInt16 protocol = versions[i];
++        if (PalmTlsLibPurgeCache(tls) != errNone ||
++            !Sample(db, tls, net, "ca", 0, protocol, false, false) ||
++            !Sample(db, tls, net, "exact", 1, protocol, true, false) ||
++            !Sample(db, tls, net, "different", 2, protocol, true, true) ||
++            !Sample(db, tls, net, "chain", 3, protocol, false, false) ||
++            !Sample(db, tls, net, "expired", 4, protocol, false, true) ||
++            !Sample(db, tls, net, "retry", 5, protocol, false, false))
++            return false;
++    }
++    return Sample(db, tls, net, "malformed", 6, palmTlsProtocolTls12, false, true);
+ }
+ UInt32 PilotMain(UInt16 command, void *parameters, UInt16 flags)

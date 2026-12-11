@@ -1,5 +1,16 @@
 # PalmTLS performance review
 
+## ARM certificate processing with an empty trusted-peer table
+
+Against `96ebf87`, skipping the preliminary exact-peer lookup when
+the server sends only its leaf certificate and the peer table is empty
+cut mean warm full TLS 1.3 open time by 9.4% on the PXA255 emulator
+and 10.5% on the PXA270. The warm median fell from 90 to 80 ms on
+both boards for all four issuer and server key combinations. Mean cold
+opens improved by 3.7% and 2.9% respectively. Resumed medians stayed
+at 60 ms. Full ARM grew by 256 bytes.
+[Timings, certificate profiles and trust checks](bench/baselines/2026-12-11-arm-peer-lookup)
+
 ## Single-call P-256 key generation on ARM
 
 Compared with `8985c4e`, generating a fresh key pair in one ARM call

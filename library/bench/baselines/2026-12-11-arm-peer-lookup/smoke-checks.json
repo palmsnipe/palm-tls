@@ -1,0 +1,200 @@
+{
+  "browser": {
+    "e2": {
+      "fixture": "rsa",
+      "full": 10,
+      "resumed": 5,
+      "signature_scheme": "rsa_pss_rsae_sha256",
+      "cipher": "TLS_AES_256_GCM_SHA384",
+      "database_zip_sha256": "2aa2eb1ba65733777f298472e31fae326f8293620355789636b691e9664791d6",
+      "server_log_sha256": "dcb419db174e98d5e9324a453ed254290d96a9abd77d52b35798c3152e62e2c3",
+      "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+      "session_sha256": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+      "arm_image_sha256": "df73a7ac51cb1efa68baea53173e7f5e73300a8f5e770f6d7c01a3772c488b60",
+      "library_sha256": "42f5dad290cf8a77c8716c9e1fb355e35a31c389f4e66d140dacdfc40544fa8c",
+      "prc_sha256": "5dfe8b9e7cba293eff47b6915ae8a571487ee7ca18ddc48ef9f35f50ad9a45c6"
+    },
+    "tx": {
+      "fixture": "rsa",
+      "full": 10,
+      "resumed": 5,
+      "signature_scheme": "rsa_pss_rsae_sha256",
+      "cipher": "TLS_AES_256_GCM_SHA384",
+      "database_zip_sha256": "32cda898fbf1557eb1cbdbcf78d000d1fc8a4768007c1e3dc4e2e898a6133b3d",
+      "server_log_sha256": "dcb419db174e98d5e9324a453ed254290d96a9abd77d52b35798c3152e62e2c3",
+      "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+      "session_sha256": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374",
+      "arm_image_sha256": "df73a7ac51cb1efa68baea53173e7f5e73300a8f5e770f6d7c01a3772c488b60",
+      "library_sha256": "42f5dad290cf8a77c8716c9e1fb355e35a31c389f4e66d140dacdfc40544fa8c",
+      "prc_sha256": "5dfe8b9e7cba293eff47b6915ae8a571487ee7ca18ddc48ef9f35f50ad9a45c6"
+    }
+  },
+  "invalid_signature": {
+    "e2": {
+      "session_sha256": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+      "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+      "library_sha256": "f3f749d11d5e3416839717985b15fbdc3d018166edefd08d611ac25f739a9621",
+      "prc_sha256": "1cc167b94eaaebe6d7f202c8b0cd02ed110b4109a3d5a2e3711c2c71f5ad6612",
+      "mips": 100,
+      "fixture": {
+        "trust_anchor_count": 8,
+        "trust_bytes": 5097,
+        "trust_sha256": "bdd81b90cd954c700d134e111a2512906fd4ddf9e391391f897c2331ae88fea4",
+        "leaf_sha256": "b3f27cf03f68543dc5e5db1cf5480cdcf1bdc249f6aab9b4d4decb1295ae028d",
+        "port": 26477,
+        "bad_leaf_sha256": "803255a046328e5137693d0d6ddf0de43c8c05805d87ed5da19f4cfd0572471a",
+        "openssl": "OpenSSL 3.5.10 1 Dec 2026"
+      },
+      "opens": [
+        {
+          "case": "cold",
+          "context_reused": false,
+          "session_reused": false,
+          "issuer_ticks": 3,
+          "certificate_verify_ticks": 1
+        },
+        {
+          "case": "warm",
+          "context_reused": true,
+          "session_reused": false,
+          "issuer_ticks": 0,
+          "certificate_verify_ticks": 1
+        },
+        {
+          "case": "flipped",
+          "status": 7,
+          "tls_error": -155,
+          "session_reused": false,
+          "load_ticks": 0
+        },
+        {
+          "case": "retry",
+          "context_reused": false,
+          "session_reused": false,
+          "issuer_ticks": 2,
+          "certificate_verify_ticks": 2
+        }
+      ],
+      "connections": [
+        {
+          "hellos": 1,
+          "hostname": "localhost",
+          "leaf_sha256": "b3f27cf03f68543dc5e5db1cf5480cdcf1bdc249f6aab9b4d4decb1295ae028d",
+          "signature_scheme": "0403",
+          "cipher": "TLS_AES_256_GCM_SHA384",
+          "resumed": false,
+          "request": "release-probe\n"
+        },
+        {
+          "hellos": 1,
+          "hostname": "localhost",
+          "leaf_sha256": "b3f27cf03f68543dc5e5db1cf5480cdcf1bdc249f6aab9b4d4decb1295ae028d",
+          "signature_scheme": "0403",
+          "cipher": "TLS_AES_256_GCM_SHA384",
+          "resumed": false,
+          "request": "release-probe\n"
+        },
+        {
+          "hellos": 1,
+          "hostname": "localhost",
+          "leaf_sha256": "803255a046328e5137693d0d6ddf0de43c8c05805d87ed5da19f4cfd0572471a",
+          "signature_scheme": "0403",
+          "alert": "022a",
+          "error": "SSLV3_ALERT_BAD_CERTIFICATE"
+        },
+        {
+          "hellos": 1,
+          "hostname": "localhost",
+          "leaf_sha256": "b3f27cf03f68543dc5e5db1cf5480cdcf1bdc249f6aab9b4d4decb1295ae028d",
+          "signature_scheme": "0403",
+          "cipher": "TLS_AES_256_GCM_SHA384",
+          "resumed": false,
+          "request": "release-probe\n"
+        }
+      ]
+    },
+    "tx": {
+      "session_sha256": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374",
+      "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+      "library_sha256": "f3f749d11d5e3416839717985b15fbdc3d018166edefd08d611ac25f739a9621",
+      "prc_sha256": "1cc167b94eaaebe6d7f202c8b0cd02ed110b4109a3d5a2e3711c2c71f5ad6612",
+      "mips": 100,
+      "fixture": {
+        "trust_anchor_count": 8,
+        "trust_bytes": 5097,
+        "trust_sha256": "bdd81b90cd954c700d134e111a2512906fd4ddf9e391391f897c2331ae88fea4",
+        "leaf_sha256": "b3f27cf03f68543dc5e5db1cf5480cdcf1bdc249f6aab9b4d4decb1295ae028d",
+        "port": 26477,
+        "bad_leaf_sha256": "803255a046328e5137693d0d6ddf0de43c8c05805d87ed5da19f4cfd0572471a",
+        "openssl": "OpenSSL 3.5.10 1 Dec 2026"
+      },
+      "opens": [
+        {
+          "case": "cold",
+          "context_reused": false,
+          "session_reused": false,
+          "issuer_ticks": 3,
+          "certificate_verify_ticks": 1
+        },
+        {
+          "case": "warm",
+          "context_reused": true,
+          "session_reused": false,
+          "issuer_ticks": 0,
+          "certificate_verify_ticks": 1
+        },
+        {
+          "case": "flipped",
+          "status": 7,
+          "tls_error": -155,
+          "session_reused": false,
+          "load_ticks": 0
+        },
+        {
+          "case": "retry",
+          "context_reused": false,
+          "session_reused": false,
+          "issuer_ticks": 2,
+          "certificate_verify_ticks": 1
+        }
+      ],
+      "connections": [
+        {
+          "hellos": 1,
+          "hostname": "localhost",
+          "leaf_sha256": "b3f27cf03f68543dc5e5db1cf5480cdcf1bdc249f6aab9b4d4decb1295ae028d",
+          "signature_scheme": "0403",
+          "cipher": "TLS_AES_256_GCM_SHA384",
+          "resumed": false,
+          "request": "release-probe\n"
+        },
+        {
+          "hellos": 1,
+          "hostname": "localhost",
+          "leaf_sha256": "b3f27cf03f68543dc5e5db1cf5480cdcf1bdc249f6aab9b4d4decb1295ae028d",
+          "signature_scheme": "0403",
+          "cipher": "TLS_AES_256_GCM_SHA384",
+          "resumed": false,
+          "request": "release-probe\n"
+        },
+        {
+          "hellos": 1,
+          "hostname": "localhost",
+          "leaf_sha256": "803255a046328e5137693d0d6ddf0de43c8c05805d87ed5da19f4cfd0572471a",
+          "signature_scheme": "0403",
+          "alert": "022a",
+          "error": "SSLV3_ALERT_BAD_CERTIFICATE"
+        },
+        {
+          "hellos": 1,
+          "hostname": "localhost",
+          "leaf_sha256": "b3f27cf03f68543dc5e5db1cf5480cdcf1bdc249f6aab9b4d4decb1295ae028d",
+          "signature_scheme": "0403",
+          "cipher": "TLS_AES_256_GCM_SHA384",
+          "resumed": false,
+          "request": "release-probe\n"
+        }
+      ]
+    }
+  }
+}

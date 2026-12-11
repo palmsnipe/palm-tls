@@ -42,7 +42,8 @@ These comparisons cover cold, warm and resumed connections on cp-uarm at
 [Cold trust setup and engine loading against a8e249d](baselines/2026-11-21-arm-xscale-startup) ·
 [RSA issuer signatures on repeat full opens against 1e0c1ff](baselines/2026-12-11-arm-rsa-cert-cache) ·
 [RSA-65537 squaring and TLS handshakes against c34de3a](baselines/2026-12-11-arm-rsa-square) ·
-[P-256 key generation and TLS handshakes against 8985c4e](baselines/2026-12-11-arm-p256-keygen)
+[P-256 key generation and TLS handshakes against 8985c4e](baselines/2026-12-11-arm-p256-keygen) ·
+[Certificate processing and trusted-peer lookup against 96ebf87](baselines/2026-12-11-arm-peer-lookup)
 
 ## DragonBall TLS 1.3 handshakes
 

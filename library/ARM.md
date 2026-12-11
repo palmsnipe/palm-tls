@@ -244,6 +244,15 @@ same chain. Certificate path, dates, hostname and live `CertificateVerify`
 are still checked. The Browser engine is unchanged.
 [Repeat full handshakes and verification controls](bench/baselines/2026-12-11-arm-rsa-cert-cache)
 
+On ARM, the wolfSSL code running under PACE checks whether any trusted
+peers are registered before decoding a single server certificate for
+an exact match. With an empty peer table, normal CA verification can
+parse the leaf directly. This shortcut requires peer verification,
+single-threaded access and no verification callbacks. Chains with more
+than one certificate and connections with a trusted peer keep the
+original lookup order. The native ARM image is unchanged.
+[Certificate processing and trust checks](bench/baselines/2026-12-11-arm-peer-lookup)
+
 AES-128-GCM and AES-256-GCM use a single `PceNativeCall` per TLS record.
 The 68K bridge passes the addresses of the AAD, input and output, the
 96-bit nonce, tag length and aligned key context. On first use, command

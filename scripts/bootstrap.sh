@@ -83,6 +83,7 @@ patches=(
   wolfssl-palm-m68k-p256-order.patch
   wolfssl-palm-arm-rsa-cert-cache.patch
   wolfssl-palm-arm-p256-keygen.patch
+  wolfssl-palm-arm-peer-lookup.patch
 )
 for patch_name in "${patches[@]}"; do
   apply_git_patch_once "$wolfssl" "$PALM_TLS_ROOT/patches/wolfssl/$patch_name" \

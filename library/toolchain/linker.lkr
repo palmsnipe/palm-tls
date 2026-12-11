@@ -59,6 +59,8 @@ SECTIONS
         /* Keep the combined engine's five resources below Palm's limit. */
         *libwolfssl-browser-armlet.a:src_libwolfssl_la-tfm.o(.text.fp_mul_comba8 .text.fp_mul_comba12 .text.fp_sqr_comba12)
         *tls_palm_browser.o(.text.PalmTlsParseIpv4)
+        /* Make room in Browser's tls2 for the trusted-peer table check. */
+        *libwolfssl-browser-armlet.a:libwolfssl_la-ssl.o(.text.wolfSSL_CTX_load_verify_buffer)
         *libwolfssl*.a:libwolfssl_la-ssl.o(.text.*Session*)
         *libwolfssl*.a:libwolfssl_la-ssl.o(.text.*session*)
     } > tls4

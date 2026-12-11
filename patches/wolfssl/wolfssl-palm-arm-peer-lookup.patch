@@ -1,0 +1,50 @@
+diff --git a/src/internal.c b/src/internal.c
+--- a/src/internal.c
++++ b/src/internal.c
+@@ -18247,6 +18247,33 @@
+ }
+ #endif /* OPENSSL_EXTRA && !NO_CERTS */
+
++#if defined(PALM_WOLFSSL_ARMLET_MATH) && defined(SINGLE_THREADED) && \
++    defined(WOLFSSL_TRUST_PEER_CERT) && !defined(OPENSSL_EXTRA) && \
++    !defined(WOLFSSL_ASYNC_CRYPT) && !defined(WOLFSSL_NONBLOCK_OCSP)
++    #define PALM_CHECK_PEER_TABLE
++/* TLS_ASYNC_DO will parse and verify the leaf. The earlier NO_VERIFY
++ * pass only looks for a trusted peer in these builds. Preserve the
++ * original order for chains, verification callbacks and verify-none. */
++static int PalmNeedsPeerLookup(WOLFSSL* ssl, int count)
++{
++    WOLFSSL_CERT_MANAGER* cm = SSL_CM(ssl);
++    int i;
++
++    if (count != 1 || !ssl->options.verifyPeer || ssl->options.verifyNone ||
++            ssl->verifyCallback != NULL || cm == NULL)
++        return 1;
++#ifndef NO_WOLFSSL_CM_VERIFY
++    if (cm->verifyCallback != NULL)
++        return 1;
++#endif
++    for (i = 0; i < TP_TABLE_SIZE; i++) {
++        if (cm->tpTable[i] != NULL)
++            return 1;
++    }
++    return 0;
++}
++#endif
++
+ int ProcessPeerCerts(WOLFSSL* ssl, byte* input, word32* inOutIdx,
+                      word32 totalSz)
+ {
+@@ -18544,7 +18571,11 @@
+
+                 /* check for trusted peer and get untrustedDepth */
+             #if defined(WOLFSSL_TRUST_PEER_CERT) || defined(OPENSSL_EXTRA)
+-                if (args->certIdx == 0) {
++                if (args->certIdx == 0
++                #ifdef PALM_CHECK_PEER_TABLE
++                    && PalmNeedsPeerLookup(ssl, args->count)
++                #endif
++                ) {
+                 #ifdef WOLFSSL_TRUST_PEER_CERT
+                     TrustedPeerCert* tp;
+                 #endif
