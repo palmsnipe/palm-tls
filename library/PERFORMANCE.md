@@ -1,5 +1,15 @@
 # PalmTLS performance review
 
+## 68K P-256 verification scalars
+
+On the stock-speed m515 emulator, fixed-width order arithmetic and fewer
+temporary points reduced median cold opens from 6,850 to 6,725 ms for
+TLS 1.2 and from 6,175 to 6,055 ms for TLS 1.3 compared with `c761be3`.
+Repeat opens saved 50 and 40 ms, respectively. Peak live heap requests
+for the linked signature verification fixture fell from 12,240 to 5,320
+bytes. The Full 68K package grew by 1,180 bytes.
+[Guest samples, heap measurements and reproduction](bench/baselines/2026-12-11-dragonball-p256-order)
+
 ## 68K TLS 1.2 repeat handshakes
 
 On the stock-speed m515 emulator, the median repeat full TLS 1.2 open

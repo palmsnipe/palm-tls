@@ -1,0 +1,77 @@
+diff --git a/wolfcrypt/src/ecc.c b/wolfcrypt/src/ecc.c
+--- a/wolfcrypt/src/ecc.c
++++ b/wolfcrypt/src/ecc.c
+@@ -9107,6 +9107,11 @@
+     !defined(WOLFSSL_CHECK_VER_FAULTS) && !defined(WOLFSSL_NO_MALLOC)
+ #define PALM_ECC_PUBLIC_68K
+ #ifdef PALM_WOLFSSL_68K_FIXED_BASE
++#if defined(ECC_SHAMIR) && !defined(FREESCALE_LTC_ECC)
++#define PALM_VERIFY_P256_68K
++extern int PalmTlsP256VerifyScalars(mp_int* digest, mp_int* r,
++    const mp_int* s, mp_int* order, mp_int* u2);
++#endif
+ extern int PalmTlsP256Verify(const mp_int* u1, const ecc_point* peer,
+     const mp_int* u2, mp_int* r, mp_int* order, mp_int* modulus,
+     mp_int* scratch, int* verified);
+@@ -10291,6 +10296,28 @@
+    }
+ #endif
+
++#ifdef PALM_VERIFY_P256_68K
++   /* Read the affine peer directly and use the built-in generator table.
++    * In this configuration u1 aliases e and u2 aliases w. */
++   if (err == MP_OKAY && key->idx != ECC_CUSTOM_IDX &&
++           key->dp->id == ECC_SECP256R1 && mp_cmp_d(key->pubkey.z, 1) == MP_EQ) {
++   #ifdef PALM_WOLFSSL_VERIFY_PROFILE
++       PalmTlsVerifyProfileEnter(palmTlsProfileOrder);
++   #endif
++       err = PalmTlsP256VerifyScalars(e, r, s, curve->order, u2);
++   #ifdef PALM_WOLFSSL_VERIFY_PROFILE
++       PalmTlsVerifyProfileLeave();
++       PalmTlsVerifyProfileEnter(palmTlsProfilePoint);
++   #endif
++       /* The r+n comparison can reuse u1 once the scalar loop is over. */
++       if (err == MP_OKAY)
++           err = PalmTlsP256Verify(u1, &key->pubkey, u2, r, curve->order,
++               curve->prime, u1, res);
++       palmVerifyDone = 1;
++       goto palmPointDone;
++   }
++#endif
++
+    /* allocate points */
+    if (err == MP_OKAY) {
+    #ifdef WOLFSSL_NO_MALLOC
+@@ -10492,21 +10519,12 @@
+ #else
+     /* use Shamir's trick to compute u1*mG + u2*mQ using half the doubles */
+     if (err == MP_OKAY) {
+-#ifdef PALM_ECC_PUBLIC_68K
+-#ifdef PALM_WOLFSSL_68K_FIXED_BASE
+-        if (key->idx != ECC_CUSTOM_IDX && key->dp->id == ECC_SECP256R1 &&
+-                mp_cmp_d(mQ->z, 1) == MP_EQ) {
+-            err = PalmTlsP256Verify(u1, mQ, u2, r, curve->order,
+-                curve->prime, mG->x, res);
+-            palmVerifyDone = 1;
+-        }
+-#else
++#if defined(PALM_ECC_PUBLIC_68K) && !defined(PALM_WOLFSSL_68K_FIXED_BASE)
+         if (key->dp->id == ECC_SECP256R1) {
+             err = PalmP256PublicVerify(mG, u1, mQ, u2, mG, curve->Af,
+                 curve->prime, curve->order, r, res, key->heap);
+             palmVerifyDone = 1;
+         }
+-#endif
+         else
+ #endif
+         {
+@@ -10517,6 +10535,9 @@
+ #endif /* ECC_SHAMIR */
+ #endif /* FREESCALE_LTC_ECC */
+
++#ifdef PALM_VERIFY_P256_68K
++palmPointDone:
++#endif
+ #ifdef PALM_WOLFSSL_VERIFY_PROFILE
+    PalmTlsVerifyProfileLeave();
+ #endif

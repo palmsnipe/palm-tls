@@ -5,6 +5,7 @@ import random
 from pathlib import Path
 
 from unicorn import UC_HOOK_CODE
+from unicorn.m68k_const import UC_M68K_REG_A0, UC_M68K_REG_D0
 
 from crypto_oracle_test import G, N, P, add, multiply
 from p256_fixed_68k_test import INTEGER
@@ -12,9 +13,68 @@ from p256_field_68k_test import encode
 from p256_variable_68k_test import Agreement, B, INFINITY_ERROR, POINT_ERROR
 
 
+def check_order_scalars(machine):
+    """Check the two aliased TFM outputs against independent modular division."""
+    rng = random.Random(68157)
+    limit = 1 << 256
+    vectors = [(e, r, s) for e in (0, 1, N - 1, N, N + 1, limit - 1)
+               for r in (1, N - 1) for s in (1, 2, N - 2, N - 1)]
+    # s = 2^(256-k) gives a scaled inverse 2^k. Exercise short products,
+    # including TFM's distinct eight-word multiplication path.
+    vectors.extend((1, 1, 1 << bit) for bit in range(1, 256))
+    vectors.extend((rng.randrange(limit), rng.randrange(1, N), rng.randrange(1, N))
+                   for _ in range(512))
+
+    def call(e, r, s, order=N):
+        for address, value in ((machine.SCALAR, e), (machine.R, r),
+                               (machine.PEER_SCALAR, s), (machine.ORDER, order)):
+            machine.field_input(address, value)
+        machine.cpu.mem_write(machine.OUTPUT - 2, b'OK' + b'\xa5' * INTEGER.size + b'OK')
+        status, _ = machine.invoke('PalmTlsP256VerifyScalars',
+            (machine.SCALAR, machine.R, machine.PEER_SCALAR, machine.ORDER, machine.OUTPUT),
+            False)
+        assert not machine.allocations
+        assert machine.field_output(machine.R) == r
+        assert machine.field_output(machine.PEER_SCALAR) == s
+        assert machine.field_output(machine.ORDER) == order
+        assert machine.cpu.mem_read(machine.OUTPUT - 2, 2) == b'OK'
+        assert machine.cpu.mem_read(machine.OUTPUT + INTEGER.size, 2) == b'OK'
+        return status
+
+    for e, r, s in vectors:
+        assert call(e, r, s) == 0
+        inverse = pow(s, -1, N)
+        assert machine.field_output(machine.SCALAR) == e * inverse % N
+        assert machine.field_output(machine.OUTPUT) == r * inverse % N
+
+    invalid = [(1, 0, 1), (1, 1, 0), (1, N, 1), (1, 1, N), (1, limit, 1),
+               (1, 1, limit), (limit, 1, 1), (1, 1, 1, P), (1, 1, 1, 3)]
+    for args in invalid:
+        assert call(*args) == (-98 & 65535)  # MP_VAL
+        assert machine.field_output(machine.SCALAR) == args[0]
+        assert machine.cpu.mem_read(machine.OUTPUT, INTEGER.size) == b'\xa5' * INTEGER.size
+    # A scaled inverse of 2^112 selects the eight-word TFM path twice.
+    # Reject an allocation failure in either aliased multiplication.
+    for index in (1, 2):
+        machine.fail_allocation = index
+        assert call(1, 1, 1 << 144) == (-97 & 65535)  # MP_MEM
+        assert machine.fail_allocation == 0
+    print(f'{len(vectors)} P-256 scalar pairs, {len(invalid)} rejections and 2 allocation failures passed')
+
+
 class Verifier(Agreement):
     PEER_SCALAR = 0x107002
     R = 0x107402
+    fail_allocation = 0
+
+    def allocate(self, cpu, address, size, data):
+        if self.fail_allocation:
+            self.fail_allocation -= 1
+            if self.fail_allocation == 0:
+                cpu.reg_write(UC_M68K_REG_A0, 0)
+                cpu.reg_write(UC_M68K_REG_D0, 0)
+                return
+        super().allocate(cpu, address, size, data)
 
     def verify(self, left, peer, right, r, want, error=0):
         self.field_input(self.SCALAR, left)
@@ -106,6 +166,8 @@ def check_table_reuse(verifier):
 
 
 def test_vectors(verifier):
+    if 'PalmTlsP256VerifyScalars' in verifier.symbols:
+        check_order_scalars(verifier)
     check_table_reuse(verifier)
     rng = random.Random(68067)
     minus_g = (G[0], P - G[1])

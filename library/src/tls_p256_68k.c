@@ -27,6 +27,11 @@ static const Fe256 kPrime = {{
     0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0, 0,
     0, 0, 0, 0, 1, 0, 0xffff, 0xffff
 }};
+/* Group order n, distinct from the coordinate field prime p. */
+static const Fe256 kOrder = {{
+    0x2551, 0xfc63, 0xcac2, 0xf3b9, 0x9e84, 0xa717, 0xfaad, 0xbce6,
+    0xffff, 0xffff, 0xffff, 0xffff, 0, 0, 0xffff, 0xffff
+}};
 static const Fe256 kZero = {{0}};
 static const Fe256 kOne = {{1}};
 static const Fe256 kMontgomeryOne = {{
@@ -172,11 +177,11 @@ static void FeShiftRight(Fe256 *value, u16 high)
         : [end] "+a"(end), [high] "+d"(high) : : "cc", "memory");
 }
 
-static void FeHalfPublic(Fe256 *out, const Fe256 *x)
+static void HalfModPublic(Fe256 *out, const Fe256 *x, const Fe256 *modulus)
 {
     u16 carry = 0;
     if (x->v[0] & 1U)
-        carry = PalmAddWords16(out->v, x->v, kPrime.v);
+        carry = PalmAddWords16(out->v, x->v, modulus->v);
     else if (out != x)
         *out = *x;
     FeShiftRight(out, carry);
@@ -185,7 +190,7 @@ static void FeHalfPublic(Fe256 *out, const Fe256 *x)
 static void FeThreeHalvesPublic(Fe256 *out, const Fe256 *x)
 {
     Fe256 half;
-    FeHalfPublic(&half, x);
+    HalfModPublic(&half, x, &kPrime);
     FeAddPublic(out, x, &half);
 }
 
@@ -639,7 +644,7 @@ static void SetZPublic(Fe256 *z, const Fe256 *u, const Fe256 *v,
     FeSquarePublic(z, z);
     FeSubtractPublic(z, z, u2);
     FeSubtractPublic(z, z, v2);
-    FeHalfPublic(z, z);
+    HalfModPublic(z, z, &kPrime);
 }
 
 /* Double in Jacobian coordinates for a=-3. The output can alias the input. */
@@ -916,22 +921,23 @@ static int LoadPeer(Affine256 *affine, const ecc_point *peer)
     return FeIsZero(&term) ? MP_OKAY : IS_POINT_E;
 }
 
-/* Binary extended GCD for a nonzero public Montgomery coordinate t=xR.
- * Maintain a*t = u*R^2 and b*t = v*R^2 modulo p. The common odd gcd is
- * 1, so its coefficient is R^2/t = (1/x)R, already in Montgomery form. */
-static int FeInversePublic(Fe256 *out, const Fe256 *t)
+/* Variable-time binary GCD for public inputs only. For either P-256
+ * prime modulus maintain a*t = u*scale and b*t = v*scale modulo it.
+ * When u and v meet at 1, a is scale/t. */
+static int InverseScaledPublic(Fe256 *out, const Fe256 *t,
+    const Fe256 *modulus, const Fe256 *scale)
 {
     if (FeIsZero(t))
         return MP_VAL;
-    Fe256 u = *t, v = kPrime, a = kMontgomerySquare, b = kZero;
+    Fe256 u = *t, v = *modulus, a = *scale, b = kZero;
     for (;;) {
         while (!(u.v[0] & 1U)) {
             FeShiftRight(&u, 0);
-            FeHalfPublic(&a, &a);
+            HalfModPublic(&a, &a, modulus);
         }
         while (!(v.v[0] & 1U)) {
             FeShiftRight(&v, 0);
-            FeHalfPublic(&b, &b);
+            HalfModPublic(&b, &b, modulus);
         }
         unsigned i = FIELD_LIMBS;
         while (i && u.v[i - 1] == v.v[i - 1])
@@ -942,13 +948,57 @@ static int FeInversePublic(Fe256 *out, const Fe256 *t)
         }
         if (u.v[i - 1] > v.v[i - 1]) {
             PalmSubtractWords16(u.v, u.v, v.v);
-            FeSubtractPublic(&a, &a, &b);
+            if (PalmSubtractWords16(a.v, a.v, b.v))
+                PalmAddWords16(a.v, a.v, modulus->v);
         }
         else {
             PalmSubtractWords16(v.v, v.v, u.v);
-            FeSubtractPublic(&b, &b, &a);
+            if (PalmSubtractWords16(b.v, b.v, a.v))
+                PalmAddWords16(b.v, b.v, modulus->v);
         }
     }
+}
+
+/* For a coordinate t=xR, the inverse must remain in Montgomery form. */
+static __attribute__((noinline)) int FeInversePublic(Fe256 *out, const Fe256 *t)
+{
+    return InverseScaledPublic(out, t, &kPrime, &kMontgomerySquare);
+}
+
+/* ECDSA verification only. wolfSSL has checked r and s and truncated the
+ * digest to the order's bit length. Seed the inverse with R mod n so that
+ * the two Montgomery reductions return ordinary scalars e/s and r/s.
+ * Even if e >= n, e < R and the scaled inverse is below n, so e*w < nR.
+ * The existing 16-limb TFM kernels stage their products before writing
+ * aliased outputs. The digest becomes u1, and u2 first holds w. */
+int PalmTlsP256VerifyScalars(mp_int *digest, mp_int *r, const mp_int *s,
+    mp_int *order, mp_int *u2)
+{
+    Fe256 input, scale, inverse;
+    mp_digit rho;
+    if (order->used != FIELD_LIMBS || order->sign != MP_ZPOS ||
+        memcmp(order->dp, kOrder.v, sizeof(kOrder.v)) != 0 ||
+        digest->sign != MP_ZPOS || (unsigned)digest->used > FIELD_LIMBS ||
+        r->used <= 0 || !IsCanonical(r, kOrder.v) ||
+        s->used <= 0 || !IsCanonical(s, kOrder.v))
+        return MP_VAL;
+
+    LoadInteger(&input, s);
+    PalmSubtractWords16(scale.v, kZero.v, kOrder.v); /* 2^256 - n */
+    int err = InverseScaledPublic(&inverse, &input, &kOrder, &scale);
+    if (err == MP_OKAY)
+        err = mp_montgomery_setup(order, &rho);
+    if (err != MP_OKAY)
+        return err;
+    StoreCoordinate(u2, &inverse);
+    err = mp_mul(digest, u2, digest);
+    if (err == MP_OKAY)
+        err = mp_montgomery_reduce(digest, order, rho);
+    if (err == MP_OKAY)
+        err = mp_mul(r, u2, u2);
+    if (err == MP_OKAY)
+        err = mp_montgomery_reduce(u2, order, rho);
+    return err;
 }
 
 /* Walk the prefix products backward. On entry reciprocal is the inverse
@@ -1272,8 +1322,9 @@ static __attribute__((noinline)) int VerifyNewPeer(u16 slot, const mp_int *u1,
     return err;
 }
 
-/* wolfSSL checks r/s and computes both public scalars modulo the group order.
- * The peer is affine and its coordinates are validated before use. */
+/* wolfSSL checks r/s before the public scalars are computed. The peer
+ * is affine and its coordinates are validated before use. The scratch
+ * integer may alias u1 because it is only used after the scalar loop. */
 int PalmTlsP256Verify(const mp_int *u1, const ecc_point *peer, const mp_int *u2,
     mp_int *r, mp_int *order, mp_int *modulus, mp_int *scratch, int *verified)
 {

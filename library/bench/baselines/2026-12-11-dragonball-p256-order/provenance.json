@@ -1,0 +1,106 @@
+{
+  "baseline_commit": "c761be3266d2695d15cd56f7a1a33d8b956e9d07",
+  "baseline_provenance_sha256": "6cb69a736326070176a751e67864e289a68f9c45e44ffe7958cf899734f6f044",
+  "platform": "Palm OS 4.1 m515 in CloudpilotEmu, 1x DragonBall speed, private saved session copies, local NetLib redirection.",
+  "method": "Two sessions per build. Each session runs five TLS 1.3 cold/warm pairs followed by the two rejection checks and three TLS 1.2 cold/warm pairs. Each cold open follows a purge. Warm opens reuse the resident engine. Full handshakes with CA and hostname verification, fresh key exchange and application-data validation. No resumption. Median is computed over individual samples.",
+  "clock": "100 Hz guest ticks. Engine load plus handshake, excluding TCP setup and post-handshake application I/O.",
+  "server": "TLS 1.3 uses X25519. The TLS 1.2 listener restricts the group to P-256. The server trace extracts the TLS 1.3 key share only.",
+  "comparison": "All four sessions used fresh copies of the same m515 image. Medians pool individual 100 Hz observations from two runs per build.",
+  "validation": "Verified the saved Palm databases against all server results, including two TLS 1.3 rejections per session. TLS 1.2 API ticks cross-check open time. TLS 1.3 ECDHE and signature subphases partition their respective totals. Post-handshake record work is outside the open interval.",
+  "normalization": "The normalized PRC hash zeroes only database creation and modification timestamps at byte offsets 36 through 43.",
+  "details": "The two baseline runs are the candidate measurements archived in 2026-12-10-dragonball-tls12-signatures, re-extracted from copies of the original Palm databases and checked against the server logs and committed rows. Both candidate sessions are fresh. TLS 1.3 signature source and phase timings each partition the signature duration. The signature_other column collects signature time outside the named subphases and does not isolate scalar arithmetic. The standard TLS 1.2 extension reports API, engine load and handshake ticks only. Empty cells indicate unrecorded timings.",
+  "reproduction": "Use the stock m515 runner in 2026-12-09-dragonball-private-p256 twice with both Full 68K libraries and the same server fixture, as for release 0.1.15.",
+  "archived_release_provenance_sha256": "af612304014a2b0ef942b2f89c79a9d95101e18bade68f59d372bbc1e0b969a1",
+  "input": {
+    "emulator_sha256": "6894c538666df16dfce41b26704a6eb274fad1d621163a961fb8f17d68a7027e",
+    "session_sha256": "5f208009b2a26a044961a876b7461155916446ada671670d8eac0d996c175bb6",
+    "prc_sha256": "093b70ac6a2a0b7de127915488fa150540078e4b4a92f2a68211dd17e3e4156a",
+    "dragonball_overclock": 1
+  },
+  "fixture": {
+    "trust_anchor_count": 8,
+    "trust_bytes": 4560,
+    "trust_sha256": "956bd2d265a0c780fbe255835dbf6c437b6bed2e6aeb5c6dee799c58fa0673aa",
+    "leaf_sha256": "aea233816457e554350bbd55c4e553891e0a0a553b3fd52ac8458c40b4fe8d8b",
+    "port": 23443,
+    "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+    "tls13_group": "x25519"
+  },
+  "server_source_sha256": "bd5d1b1f4fc2c0af45ea74a49c3410c49c544270d73b22f048a100a6ab6d30de",
+  "timing_extension_sha256": "b0881d646adc4c313c03ae9d6c6a6773e7ec9b7ef4364efd1fe2d0f26f7364b4",
+  "builds": {
+    "baseline": {
+      "library_sha256": "78928ec29bbaed103c5fe460bd507799bb96aea5100cc35c8fe6baa93b288bec",
+      "library_bytes": 647943,
+      "prc_sha256_with_creation_modification_times_zeroed": "f1505057474913f40b98bc6a74446c653b03e3261e5ff9f98e4ce6d68e1f2e23",
+      "commit": "c761be3266d2695d15cd56f7a1a33d8b956e9d07",
+      "source": "Exact Full 68K PRC measured as the candidate in the TLS 1.2 certificate signature study committed in c761be3."
+    },
+    "candidate": {
+      "library_sha256": "6ec25594f8c071c49e0abcf1e98e93923bb9be03a06d826de0d0854cafabc9f3",
+      "library_bytes": 649123,
+      "prc_sha256_with_creation_modification_times_zeroed": "f73ebc9a388c28a76887411c061d0acd56fb82425a9e795579f92b9cd933cf13",
+      "source": "Local Full 68K candidate based on c761be3 with fixed-width P-256 public order scalars and fewer verification point copies."
+    }
+  },
+  "runs": [
+    {
+      "build": "baseline",
+      "run": 1,
+      "library_sha256": "78928ec29bbaed103c5fe460bd507799bb96aea5100cc35c8fe6baa93b288bec",
+      "results_sha256": "809878d453ce68fdbcac50505d8ed3877ba2a6d6fa1e4f713708ebef8ff16d52",
+      "palm_backup_sha256": "64f56cb5a800c4e2cb2f6fbd66b03d61cb3540d501a0ea1185f1270d814812ea",
+      "server_log_sha256": "72fbec517df939d5428ce8ee3e041a70056be5ba58e91a05f5d5672025e8da8e"
+    },
+    {
+      "build": "baseline",
+      "run": 2,
+      "library_sha256": "78928ec29bbaed103c5fe460bd507799bb96aea5100cc35c8fe6baa93b288bec",
+      "results_sha256": "f0b2b1a2cda5511c73b9191fa9013d6c00484cc498096c76b293c2975578ad61",
+      "palm_backup_sha256": "76a9d961aeaf0a902f9fc86fc83d7a89a8d177f2546712a0c733dad35cd6eb3a",
+      "server_log_sha256": "72fbec517df939d5428ce8ee3e041a70056be5ba58e91a05f5d5672025e8da8e"
+    },
+    {
+      "build": "candidate",
+      "run": 1,
+      "library_sha256": "6ec25594f8c071c49e0abcf1e98e93923bb9be03a06d826de0d0854cafabc9f3",
+      "results_sha256": "0ac4a755e4ede790d8f683eeef3f254fe0d241cd1fc8f870b42a9459799c9665",
+      "palm_backup_sha256": "44242785b177a00efadc4dfc28b379231408c543274382486cfc0062f9f4b3a4",
+      "server_log_sha256": "72fbec517df939d5428ce8ee3e041a70056be5ba58e91a05f5d5672025e8da8e"
+    },
+    {
+      "build": "candidate",
+      "run": 2,
+      "library_sha256": "6ec25594f8c071c49e0abcf1e98e93923bb9be03a06d826de0d0854cafabc9f3",
+      "results_sha256": "68e7a7a1eab7eea93c4484fa879a2ee05cb3d22b5f9716b9c116852180e9746e",
+      "palm_backup_sha256": "d1cd6ea6271c2a98ceeabf72051f0d550d64e8a155acebdc077328dc98727e69",
+      "server_log_sha256": "72fbec517df939d5428ce8ee3e041a70056be5ba58e91a05f5d5672025e8da8e"
+    }
+  ],
+  "files_sha256": {
+    "samples.csv": "83f1ce8f2cde2b0ffb9737b92510e9dd84406e6f5edf80cedec1c00cd0c11032",
+    "connections.csv": "2ba20ab6aad325d41c70fc5f21d46c83177f2a4a7d3f6b7c4cf6dad3f9187c89",
+    "summary.csv": "fb94d5f63c0a01a030f4482c2feec4dd1a82e39fca9b2bf35d3321086c0aecac",
+    "comparison.csv": "b1ad71a37b9ca0e79b50d7f0fac8067ee56a16ff1fb76adc431af9f8ca79276f",
+    "controls.json": "a1a7533b7304bdb3d8e52311feb7e094487d1b4670286f06a90f5fa12beb6b7b",
+    "order-profile.csv": "422cbbd796de564c0d75552107a4058715ccf273f1a91f023e4b3831196a2f4e",
+    "profile-order.py": "4ef66fa42e568d84a51251f4c1a501179d9e7a16c42e79d10938dbe40b447a96"
+  },
+  "changed_resources": [
+    "TlsC:1",
+    "TlsC:2",
+    "TlsC:3",
+    "TlsC:11",
+    "TlsC:12",
+    "TlsC:13",
+    "TlsC:14",
+    "TlsC:15",
+    "TlsR:1",
+    "TlsR:2"
+  ],
+  "control_run": {
+    "results_sha256": "3ab137f3ce94975f407d1434077835094efc5ccacfba49bf47db1429621bb8f0",
+    "server_log_sha256": "e657033b952a55a4570155f8018dffa3ee59c51d8859c2f0b86a82d5b5cde82f",
+    "palm_backup_sha256": "e544da52800b58719fd819345621c0d45b7b67202039bedee225dc06cbbb70f9"
+  }
+}

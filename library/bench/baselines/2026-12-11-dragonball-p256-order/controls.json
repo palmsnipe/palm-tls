@@ -1,0 +1,139 @@
+{
+  "session_sha256": "5f208009b2a26a044961a876b7461155916446ada671670d8eac0d996c175bb6",
+  "emulator_sha256": "6894c538666df16dfce41b26704a6eb274fad1d621163a961fb8f17d68a7027e",
+  "library_sha256": "6ec25594f8c071c49e0abcf1e98e93923bb9be03a06d826de0d0854cafabc9f3",
+  "prc_sha256": "ec1d4b03b2d4030b120f0ae94ad90a6b359b526af096612d34f79b0d6c5c3f6b",
+  "dragonball_overclock": 1,
+  "tls12_reject_columns": "case,status,tls_error,load_ticks,session_reused",
+  "fixture": {
+    "trust_anchor_count": 8,
+    "trust_bytes": 4560,
+    "trust_sha256": "956bd2d265a0c780fbe255835dbf6c437b6bed2e6aeb5c6dee799c58fa0673aa",
+    "leaf_sha256": "aea233816457e554350bbd55c4e553891e0a0a553b3fd52ac8458c40b4fe8d8b",
+    "port": 25443,
+    "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+    "tls13_group": "x25519",
+    "bad_leaf_sha256": "b8c92602a2065c30117861d01eb51a7ed0783fee925e662072a5f494e6c1e7f9"
+  },
+  "tls12_rejections": [
+    [
+      0,
+      7,
+      -155,
+      0,
+      0
+    ],
+    [
+      1,
+      7,
+      -322,
+      0,
+      0
+    ],
+    [
+      2,
+      7,
+      -188,
+      0,
+      0
+    ]
+  ],
+  "tls12_open_columns": "group,index,wall_ticks,load_ticks,handshake_ticks,ticks_per_second",
+  "tls12_open": [
+    [
+      0,
+      0,
+      675,
+      15,
+      659,
+      100
+    ],
+    [
+      0,
+      1,
+      411,
+      0,
+      410,
+      100
+    ],
+    [
+      1,
+      0,
+      673,
+      15,
+      658,
+      100
+    ],
+    [
+      1,
+      1,
+      412,
+      0,
+      411,
+      100
+    ],
+    [
+      2,
+      0,
+      673,
+      15,
+      657,
+      100
+    ],
+    [
+      2,
+      1,
+      412,
+      0,
+      412,
+      100
+    ],
+    [
+      3,
+      0,
+      496,
+      0,
+      495,
+      100
+    ],
+    [
+      3,
+      1,
+      412,
+      0,
+      411,
+      100
+    ],
+    [
+      3,
+      2,
+      494,
+      0,
+      493,
+      100
+    ],
+    [
+      3,
+      3,
+      497,
+      0,
+      496,
+      100
+    ],
+    [
+      3,
+      4,
+      412,
+      0,
+      411,
+      100
+    ]
+  ],
+  "control_handshake_ms": {
+    "after_rejection": 4950,
+    "repeat": 4110,
+    "no_context_reuse": 4930,
+    "after_bypass": 4960,
+    "repeat_again": 4110
+  }
+}
