@@ -1,0 +1,49 @@
+{
+  "baseline_commit": "87eb7becdc573c5f4ad25b30429822f5c3cc71bd",
+  "device": "m515",
+  "iterations_per_sample": 256,
+  "samples_per_operation": 5,
+  "builds": {
+    "baseline": {
+      "tls_p256_68k.o": "d88e833c958ba64538cb5415a4012738b8fe473378fa704d4721dcbb4577aa48",
+      "key-exchange-code0001.bin": "2eba4dddb9d8727110b080cd09d129a2846edbc01a137dd56451cf89255507aa",
+      "PalmTLSKeyExchangeBench.prc": "973f58a3f1e79487d1bf256d201e0725d7f2dfdc0106d5252982ef3abc6febdd",
+      "results_sha256": "8e41e53beb473edf039858f016040996fd2727bc7ad913807fad0ea45a0783fd"
+    },
+    "z-only": {
+      "tls_p256_68k.o": "489dca348602c50fab4fe578b6a526c2c30127ea3cfab8d40d2cf80aed65148c",
+      "key-exchange-code0001.bin": "d6ba5e164d733bdee8af9b5f7b1e0b9d237aeaf203a698d9b1e8be0d72aef516",
+      "PalmTLSKeyExchangeBench.prc": "3be7985c2ced95f5b0c0896b12b9280b15f715a3de46939c57302ab2119c0e2c",
+      "results_sha256": "cf9c9b6e09170c2ae5d06f70ada29d38a136bb83bfaefec9e80f20bf2fb085e9"
+    },
+    "multiply-only": {
+      "tls_p256_68k.o": "467f80bd3d74af79b8cba1eb1fc7045c71a8d65e693be1d1071f4d67e49aeb51",
+      "key-exchange-code0001.bin": "77538c2b35ff40f3aba83a88e329c52977f2f4154fcb3b88af989aeda454f1f5",
+      "PalmTLSKeyExchangeBench.prc": "c0e5c63af6741a271e40da3c2edeca3e168358f96c4ccf46e4efe0359212aad4",
+      "results_sha256": "2ccf6ca0887ef158919aae120178f22224711ec5c8e962d42bdcbd7baf8ea8f7"
+    },
+    "candidate": {
+      "tls_p256_68k.o": "bb56a82f9e58f85f96fe1d77c1fd4567329f6da24a70ddd25228634fcc7d2558",
+      "key-exchange-code0001.bin": "5ecd83d2703f34ff909475fecc95c8b2a5af63d70f54f50f097ac75bafd9f22a",
+      "PalmTLSKeyExchangeBench.prc": "cb2cd7362ffd143cb3855effaacf344efd1b2ec1540b203b5173ec0962c957f8",
+      "results_sha256": "589ec71a5dee9919825e6c297f5d26c82ddf7ff3e0330200a1830286411821a4"
+    }
+  },
+  "inputs": {
+    "dragonball_overclock": 1,
+    "emulator_sha256": "6894c538666df16dfce41b26704a6eb274fad1d621163a961fb8f17d68a7027e",
+    "session_sha256": "5f208009b2a26a044961a876b7461155916446ada671670d8eac0d996c175bb6",
+    "points.o": "a712a4e8ed5d71fdb09551e7f0ce6f5265531bc71cef859828c3314a4793843a",
+    "points.inc": "67ef5fb2750c91bbd49fcdf5b11be5992a7ec2276cbbb6755e077387edeca5cf",
+    "comba.o": "cccd6af108ff27b2c7ec46ed7174af68796b2a5b805db6c95e1b71d8d400d82d"
+  },
+  "files_sha256": {
+    "point-chain.c": "9d10b63ae47f978dd62bd4b4d1b23657a3b9ddf39e86178e31028625bead4758",
+    "point-chain.py": "89cdbb0cfc295824718a896bfa3f38eb15624b6e4435b7c4588cfcb69505aa8b",
+    "point-samples.csv": "84f9b61cb5860933a15585f83b875499f9e464b2f20c89013e663250ada84301",
+    "profile-summary.csv": "c34922dd607904252bc051e85624b8aca1b01f3fc92f177ebac069f5bd78ccd6",
+    "profile-symbols.csv": "e826156eae3698a4aebde7f0e57bec2d5146a7faa46e9f852161437a4731eec9",
+    "field-instructions.csv": "205f4f2e6382325972073bd572dfe022900a86b8afa0a1fb0e73a0fd59d84eb7",
+    "signers.csv": "195fdb47a08bf8a34a04b1e0489fea89ada546f59c6f67bc793403d9f03b0fd3"
+  }
+}

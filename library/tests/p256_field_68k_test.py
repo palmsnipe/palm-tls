@@ -70,6 +70,11 @@ def check_comba(cpu):
                   0xffffffff0000ffff * (half + 1)))
     rng = random.Random(68008)
     pairs = list(itertools.product(edges, repeat=2))
+    # Isolate the odd columns of a 64-bit product, then put all four
+    # terms into the middle odd column with both carries into the next.
+    even = 0x0000ffff0000ffff
+    odd = even << 16
+    pairs.extend(((even, odd), (odd, even), (half - 1, half - 3)))
     pairs.extend((rng.randrange(limit), rng.randrange(limit)) for _ in range(256))
     multipliers = [name for name in ('MultiplyPublic128', 'PalmCombaMultiplyPublic8')
                    if name in cpu.symbols]
@@ -217,11 +222,12 @@ def doubling_cases():
     return cases
 
 
-def check_doubling(machine, cases, baseline=False):
-    def jacobian(point, z):
-        coordinates = (point[0] * z**2, point[1] * z**3, z) if point else (0, 0, 0)
-        return b'OK' + b''.join(encode((c << 256) % P) for c in coordinates) + b'OK'
+def jacobian(point, z):
+    coordinates = (point[0] * z**2, point[1] * z**3, z) if point else (0, 0, 0)
+    return b'OK' + b''.join(encode((c << 256) % P) for c in coordinates) + b'OK'
 
+
+def check_doubling(machine, cases, baseline=False):
     address = 0x101002
     traces = []
     for point, z in cases:
@@ -239,6 +245,39 @@ def check_doubling(machine, cases, baseline=False):
         assert actual == expected, (point, z)
     assert len(set(traces)) == 1, 'private doubling has input-dependent instructions or addresses'
     return [trace[0] for trace in traces]
+
+
+def check_public_points(machine, cases):
+    left, right, out = 0x101002, 0x102002, 0x103002
+    cpu = machine.cpu
+    count = 0
+    for point, z in cases:
+        original = jacobian(point, z)
+        double_z = point[1] * z**4 % P if point else 0  # YZ
+        cpu.mem_write(left - 2, original)
+        machine.invoke('PointDoublePublic', (left,), False)
+        assert cpu.mem_read(left - 2, len(original)) == jacobian(add(point, point), double_z)
+        count += 1
+        if point is None:
+            continue  # The caller handles infinity before mixed addition.
+        other = G if point[0] != G[0] else add(G, G)
+        for affine in (other, point, (point[0], P - point[1])):
+            operand = b'OK' + b''.join(encode((c << 256) % P) for c in affine) + b'OK'
+            # Ordinary sums have Z' = Z*(x2*Z^2 - X). Equal points double
+            # at YZ, and opposite points must give the all-zero infinity.
+            sum_z = double_z if point == affine else (affine[0] - point[0]) * z**3 % P
+            expected = jacobian(add(point, affine), sum_z)
+            for dest in (left, out):
+                cpu.mem_write(left - 2, original)
+                cpu.mem_write(right - 2, operand)
+                cpu.mem_write(out - 2, b'OK' + b'\xa5' * (3 * LIMBS.size) + b'OK')
+                machine.invoke('PointMixedSumPublic', (dest, left, right), False)
+                assert cpu.mem_read(dest - 2, len(expected)) == expected, (point, z, affine, dest)
+                assert cpu.mem_read(right - 2, len(operand)) == operand
+                if dest != left:
+                    assert cpu.mem_read(left - 2, len(original)) == original
+                count += 1
+    return count
 
 
 def check_selection(machine):
@@ -369,7 +408,8 @@ def main():
     candidate = M68k(args.elf, args.nm)
     cases = doubling_cases()
     doubles = check_doubling(candidate, cases)
-    print(f'# {verify(candidate) + len(cases)} linked field and point cases passed')
+    public = check_public_points(candidate, cases)
+    print(f'# {verify(candidate) + len(cases) + public} linked field and point cases passed')
     if args.baseline:
         baseline = M68k(args.baseline, args.nm)
         rng = random.Random(68016)

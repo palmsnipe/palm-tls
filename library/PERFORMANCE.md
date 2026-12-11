@@ -1,5 +1,15 @@
 # PalmTLS performance review
 
+## 68K P-256 signature verification
+
+Reusing squares in public point operations and accumulating products in
+68000 registers cut the median cold TLS 1.3 signature phase from 3,585
+to 3,400 ms on the stock-speed m515 emulator. Compared with `87eb7be`,
+cold opens fell by 180 ms for both TLS 1.3 and TLS 1.2. Repeat opens
+fell from 3,230 to 3,175 ms for TLS 1.3 and from 5,130 to 5,050 ms for
+TLS 1.2. The Full 68K library grew by 32 bytes.
+[Point timings, handshake samples and linked profiles](bench/baselines/2026-12-10-dragonball-p256-verification)
+
 ## 68K X25519 shared-secret computation
 
 Compared with `d5a5202` on the stock-speed m515 emulator, median X25519

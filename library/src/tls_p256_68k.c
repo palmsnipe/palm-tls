@@ -373,68 +373,70 @@ static void CombineHalfProducts(u16 *product, u16 *middle, bool subtract)
     }
 }
 
-/* 4x4 public Comba product. All right words and three left words stay in
- * registers across columns. The result is in native big-endian order. */
-#define COMBA_MUL(lhs, rhs, dst) \
+/* With 16-bit limbs a,b,c,d and w,x,y,z (least significant first),
+ * accumulate the odd columns in three longs, shift once by 16 bits,
+ * then add the even columns. MOVE and MULU preserve X between ADDX
+ * instructions. The result is in native big-endian order. */
+#define PRODUCT_WORD(lhs, rhs, dst) \
     "move.w " lhs "," dst "\n\t" \
     "mulu.w " rhs "," dst "\n\t"
-#define COMBA_ADD(lhs, rhs) \
-    COMBA_MUL(lhs, rhs, "%[term]") \
-    "add.l %[term],%[low]\n\t" \
-    "addx.w %[zero],%[high]\n\t"
-#define COMBA_STORE \
-    "move.w %[low],-(%[out])\n\t" \
-    "move.w %[high],%[low]\n\t" \
-    "swap %[low]\n\t"
+#define ADD_PRODUCT(lhs, rhs, op, dst) \
+    PRODUCT_WORD(lhs, rhs, "%%d4") \
+    op ".l %%d4," dst "\n\t"
 
 static inline __attribute__((always_inline)) void MultiplyPublic64(
     u16 *out, const u16 *left, const u16 *right)
 {
-    u32 low, term;
-    u16 high;
-    out += 8;
+    /* Keep a,b,c,d in left,a2,a3,a4 and x,y,z in d5,d6,d7. Read w
+     * through right, leaving d4 for products and d0:d1:d2:d3 for the sum. */
     __asm__ volatile(
         "movem.w 2(%[left]),%%a2-%%a4\n\t"
-        "movem.w (%[right]),%%d4-%%d7\n\t"
-        COMBA_MUL("(%[left])", "%%d4", "%[low]")
-        "move.w %[low],-(%[out])\n\t"
-        "move.w %[zero],%[low]\n\t"
-        "swap %[low]\n\t"
-        "moveq #0,%[high]\n\t"
-        COMBA_ADD("(%[left])", "%%d5")
-        COMBA_ADD("%%a2", "%%d4")
-        COMBA_STORE
-        "moveq #0,%[high]\n\t"
-        COMBA_ADD("(%[left])", "%%d6")
-        COMBA_ADD("%%a2", "%%d5")
-        COMBA_ADD("%%a3", "%%d4")
-        COMBA_STORE
-        "moveq #0,%[high]\n\t"
-        COMBA_ADD("(%[left])", "%%d7")
-        COMBA_ADD("%%a2", "%%d6")
-        COMBA_ADD("%%a3", "%%d5")
-        COMBA_ADD("%%a4", "%%d4")
-        COMBA_STORE
-        "moveq #0,%[high]\n\t"
-        COMBA_ADD("%%a2", "%%d7")
-        COMBA_ADD("%%a3", "%%d6")
-        COMBA_ADD("%%a4", "%%d5")
-        COMBA_STORE
-        "moveq #0,%[high]\n\t"
-        COMBA_ADD("%%a3", "%%d7")
-        COMBA_ADD("%%a4", "%%d6")
-        COMBA_STORE
-        COMBA_MUL("%%a4", "%%d7", "%[term]")
-        "add.l %[term],%[low]\n\t"
-        "move.l %[low],-(%[out])"
-        : [out] "+&a"(out), [low] "=&d"(low), [term] "=&d"(term), [high] "=&d"(high)
-        : [left] "a"(left), [right] "a"(right), [zero] "d"((u16)0)
-        : "a2", "a3", "a4", "d4", "d5", "d6", "d7", "cc", "memory");
+        "movea.w (%[left]),%[left]\n\t"
+        "movem.w 2(%[right]),%%d5-%%d7\n\t"
+        /* ax, az+by+cx, cz. The top product has room for both carries. */
+        PRODUCT_WORD("%[left]", "%%d5", "%%d3")
+        PRODUCT_WORD("%[left]", "%%d7", "%%d2")
+        PRODUCT_WORD("%%a3", "%%d7", "%%d1")
+        "moveq #0,%%d0\n\t"
+        ADD_PRODUCT("%%a2", "%%d6", "add", "%%d2")
+        "addx.l %%d0,%%d1\n\t"
+        ADD_PRODUCT("%%a3", "%%d5", "add", "%%d2")
+        "addx.l %%d0,%%d1\n\t"
+        /* Add bw, dw, dy, retaining the carry above bit 95. */
+        ADD_PRODUCT("%%a2", "(%[right])", "add", "%%d3")
+        ADD_PRODUCT("%%a4", "(%[right])", "addx", "%%d2")
+        ADD_PRODUCT("%%a4", "%%d6", "addx", "%%d1")
+        "addx.l %%d0,%%d0\n\t"
+        "swap %%d0\n\t"
+        "swap %%d1\n\t"
+        "swap %%d2\n\t"
+        "swap %%d3\n\t"
+        "move.w %%d1,%%d0\n\t"
+        "move.w %%d2,%%d1\n\t"
+        "move.w %%d3,%%d2\n\t"
+        "clr.w %%d3\n\t"
+        /* Even columns: aw, ay+bx+cw, bz+cy+dx, dz. */
+        ADD_PRODUCT("%%a3", "(%[right])", "add", "%%d2")
+        ADD_PRODUCT("%%a4", "%%d5", "addx", "%%d1")
+        "moveq #0,%%d4\n\t"
+        "addx.l %%d4,%%d0\n\t"
+        ADD_PRODUCT("%%a2", "%%d5", "add", "%%d2")
+        ADD_PRODUCT("%%a3", "%%d6", "addx", "%%d1")
+        "moveq #0,%%d4\n\t"
+        "addx.l %%d4,%%d0\n\t"
+        ADD_PRODUCT("%[left]", "(%[right])", "add", "%%d3")
+        ADD_PRODUCT("%[left]", "%%d6", "addx", "%%d2")
+        ADD_PRODUCT("%%a2", "%%d7", "addx", "%%d1")
+        ADD_PRODUCT("%%a4", "%%d7", "addx", "%%d0")
+        "movem.l %%d0-%%d3,(%[out])"
+        : [left] "+&a"(left)
+        : [out] "a"(out), [right] "a"(right)
+        : "a2", "a3", "a4", "d0", "d1", "d2", "d3", "d4", "d5", "d6", "d7",
+          "cc", "memory");
 }
 
-#undef COMBA_STORE
-#undef COMBA_ADD
-#undef COMBA_MUL
+#undef ADD_PRODUCT
+#undef PRODUCT_WORD
 
 /* Reverse each limb pair around the native-long subtraction. */
 static inline __attribute__((always_inline)) bool QuarterDifference(
@@ -627,6 +629,19 @@ static void FeSquarePublic(Fe256 *out, const Fe256 *value)
 typedef void (*FieldBinary)(Fe256 *, const Fe256 *, const Fe256 *);
 typedef void (*FieldSquare)(Fe256 *, const Fe256 *);
 
+/* Both point formulas already have u^2 and v^2. Recover uv from
+ * (u+v)^2 - u^2 - v^2 = 2uv, keeping the same Jacobian scale.
+ * The modular half and the square here are for public operands only. */
+static void SetZPublic(Fe256 *z, const Fe256 *u, const Fe256 *v,
+    const Fe256 *u2, const Fe256 *v2)
+{
+    FeAddPublic(z, u, v);
+    FeSquarePublic(z, z);
+    FeSubtractPublic(z, z, u2);
+    FeSubtractPublic(z, z, v2);
+    FeHalfPublic(z, z);
+}
+
 /* Double in Jacobian coordinates for a=-3. The output can alias the input. */
 static inline __attribute__((always_inline)) void PointDoubleWith(Point256 *point,
     FieldBinary multiply, FieldSquare square, bool publicInputs, Affine256 *sameZ)
@@ -636,11 +651,14 @@ static inline __attribute__((always_inline)) void PointDoubleWith(Point256 *poin
     FieldBinary subtract = publicInputs ? FeSubtractPublic : FeSubtract;
     square(&delta, &point->z);
     square(&gamma, &point->y);
+    if (publicInputs)
+        SetZPublic(&point->z, &point->y, &point->z, &gamma, &delta);
     multiply(&beta, &point->x, &gamma);
     subtract(&temporary, &point->x, &delta);
     add(&delta, &point->x, &delta);
     multiply(&temporary, &temporary, &delta);
-    multiply(&point->z, &point->y, &point->z);
+    if (!publicInputs)
+        multiply(&point->z, &point->y, &point->z);
     /* Use Z'=YZ, half the usual Jacobian Z. X' is scaled by 1/4
      * and Y' by 1/8, giving alpha=3*(X^2-Z^4)/2 and beta=X*Y^2. */
     if (publicInputs) {
@@ -710,6 +728,8 @@ static inline __attribute__((always_inline)) void PointMixedSumWith(Point256 *su
         return;
     }
     square(&h2, &h);
+    if (publicInputs)
+        SetZPublic(&sum->z, &point->z, &h, &z2, &h2);
     multiply(&h3, &h, &h2);
     multiply(&v, &point->x, &h2);
     square(&sum->x, &r);
@@ -720,7 +740,8 @@ static inline __attribute__((always_inline)) void PointMixedSumWith(Point256 *su
     multiply(&h2, &point->y, &h3);
     multiply(&sum->y, &r, &temporary);
     subtract(&sum->y, &sum->y, &h2);
-    multiply(&sum->z, &point->z, &h);
+    if (!publicInputs)
+        multiply(&sum->z, &point->z, &h);
 }
 
 static void PointMixedSumPublic(Point256 *sum, const Point256 *point,

@@ -1,0 +1,96 @@
+{
+  "baseline_commit": "87eb7becdc573c5f4ad25b30429822f5c3cc71bd",
+  "baseline_provenance_sha256": "b93dc9e32d4c80808325b7baa562928616fc0376ebf0bc785b03cf99cf24b379",
+  "baseline_rebuilt_prc_sha256": "10333a616579cf1f6c688dcb9e20147a0ca8377fde1f837f3e0f0df014512ffe",
+  "baseline_reuse": "The Full 68K library at 87eb7be matches the measured PRC byte for byte, including its Palm creation and modification timestamps. Both original Palm databases were extracted again. All 32 timings and 36 server results match the preceding study.",
+  "platform": "Palm OS 4.1 m515 in CloudpilotEmu, 1x DragonBall speed, private saved session copies, local NetLib redirection.",
+  "method": "Two sessions per build. Each session runs five TLS 1.3 cold/warm pairs followed by the two rejection checks and three TLS 1.2 cold/warm pairs. Each cold open follows a purge. Warm opens reuse the resident engine. Full handshakes with CA and hostname verification, fresh key exchange and application-data validation. No resumption. Median is computed over individual samples.",
+  "clock": "100 Hz guest ticks. Engine load plus handshake, excluding TCP setup and post-handshake application I/O.",
+  "calibration": "TLS 1.2 API elapsed ticks cross-check the sum of load and handshake. TLS 1.3 timers pass the phase-accounting checks.",
+  "server": "TLS 1.3 uses X25519. The TLS 1.2 listener restricts the group to P-256. The server trace extracts the TLS 1.3 key share only.",
+  "details": "TLS 1.3 handshake phases partition handshake_ticks. record_ticks covers the handshake. post_record_ticks is part of post_ticks and is excluded from the open time. The ECDSA subphases and signature sources each partition signature_ticks separately. ECDHE, trust and engine loading details partition their respective totals. API elapsed ticks are specific to the TLS 1.2 timing extension. Empty fields indicate unrecorded timings. The baseline reuses the previous two measurement sessions. Both candidate sessions are fresh.",
+  "comparison": "Total open time is load plus handshake. Medians and means use individual 100 Hz measurements pooled across two runs per build. Positive savings indicate a lower candidate time.",
+  "reproduction": "Use the stock m515 runner from 2026-12-09-dragonball-private-p256 twice with both Full 68K libraries and the same fixture, as described for release 0.1.14.",
+  "archived_release_provenance_sha256": "0ccae0c4b436d079ab99f89572858f3d4d6244da2c6b111b9c20e6ce63331639",
+  "input": {
+    "emulator_sha256": "6894c538666df16dfce41b26704a6eb274fad1d621163a961fb8f17d68a7027e",
+    "session_sha256": "5f208009b2a26a044961a876b7461155916446ada671670d8eac0d996c175bb6",
+    "prc_sha256": "093b70ac6a2a0b7de127915488fa150540078e4b4a92f2a68211dd17e3e4156a",
+    "dragonball_overclock": 1
+  },
+  "fixture": {
+    "trust_anchor_count": 8,
+    "trust_bytes": 4560,
+    "trust_sha256": "956bd2d265a0c780fbe255835dbf6c437b6bed2e6aeb5c6dee799c58fa0673aa",
+    "leaf_sha256": "aea233816457e554350bbd55c4e553891e0a0a553b3fd52ac8458c40b4fe8d8b",
+    "port": 23443,
+    "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+    "tls13_group": "x25519"
+  },
+  "server_source_sha256": "bd5d1b1f4fc2c0af45ea74a49c3410c49c544270d73b22f048a100a6ab6d30de",
+  "timing_extension_sha256": "b0881d646adc4c313c03ae9d6c6a6773e7ec9b7ef4364efd1fe2d0f26f7364b4",
+  "builds": {
+    "baseline": {
+      "library_sha256": "10333a616579cf1f6c688dcb9e20147a0ca8377fde1f837f3e0f0df014512ffe",
+      "library_bytes": 647161,
+      "prc_sha256_with_creation_modification_times_zeroed": "3d92344f6b30bc9e8358e2029545349d079f6bc7e3bfd4670d627fb4becb94b9"
+    },
+    "candidate": {
+      "library_sha256": "c81510d9118923b496d30c609a88bfc11e2238746088a46d6554773448cce25e",
+      "library_bytes": 647193,
+      "prc_sha256_with_creation_modification_times_zeroed": "2a6d1bc7833ee05f0c5792813faabd9e4b1282abfc995c6ffe321d8e912b9c2f"
+    }
+  },
+  "runs": [
+    {
+      "build": "baseline",
+      "run": 1,
+      "library_sha256": "10333a616579cf1f6c688dcb9e20147a0ca8377fde1f837f3e0f0df014512ffe",
+      "results_sha256": "5aff53491c34d5c46e91b0ae9b8c4fc16fefd5c925b2aa59b7e15303a9e6fa8b",
+      "palm_backup_sha256": "84e386845a74fc9b0fba10b31faacfddfc45285f456adefd135b53dc664652c0",
+      "server_log_sha256": "72fbec517df939d5428ce8ee3e041a70056be5ba58e91a05f5d5672025e8da8e"
+    },
+    {
+      "build": "baseline",
+      "run": 2,
+      "library_sha256": "10333a616579cf1f6c688dcb9e20147a0ca8377fde1f837f3e0f0df014512ffe",
+      "results_sha256": "2c7eb90dea77e08714af487b72037fb42614cbc683a48f4dd562864f5b672be0",
+      "palm_backup_sha256": "159640b895ee1cf1885f581cfb14710a6d765a3ed3d822f1d2c69ef4db692105",
+      "server_log_sha256": "72fbec517df939d5428ce8ee3e041a70056be5ba58e91a05f5d5672025e8da8e"
+    },
+    {
+      "build": "candidate",
+      "run": 1,
+      "library_sha256": "c81510d9118923b496d30c609a88bfc11e2238746088a46d6554773448cce25e",
+      "results_sha256": "887f3c5a9b2718b77624645416f01f8f23c81e72da9463e44e87a26d66196b31",
+      "palm_backup_sha256": "0c197f87856affd6ed4ab7c3eaefb945505a0553b45576706681fc3b833f27d3",
+      "server_log_sha256": "72fbec517df939d5428ce8ee3e041a70056be5ba58e91a05f5d5672025e8da8e"
+    },
+    {
+      "build": "candidate",
+      "run": 2,
+      "library_sha256": "c81510d9118923b496d30c609a88bfc11e2238746088a46d6554773448cce25e",
+      "results_sha256": "91ad6a79cb72f6241b6c3b9ce0059980002b975706b27dcf7a318d908cd89e29",
+      "palm_backup_sha256": "86f1555f02725536773006e64d0a4bfffb2325e419865033a57fbcf8017302bc",
+      "server_log_sha256": "72fbec517df939d5428ce8ee3e041a70056be5ba58e91a05f5d5672025e8da8e"
+    }
+  ],
+  "files_sha256": {
+    "samples.csv": "507b5b631ea717a8678038a448451d38d74766478d6f4cd647610b9f90d6de23",
+    "connections.csv": "2ba20ab6aad325d41c70fc5f21d46c83177f2a4a7d3f6b7c4cf6dad3f9187c89",
+    "summary.csv": "ba8e72c1945a37cd7308a134cd05a97695b8f3e3702a943204d6cc84382cc035",
+    "comparison.csv": "0d7252e8d954eda32be1afba3070e8918e6328a0a28c71a60c4c73c2b165c76d"
+  },
+  "changed_resources": [
+    "TlsC:1",
+    "TlsC:2",
+    "TlsC:3",
+    "TlsC:11",
+    "TlsC:12",
+    "TlsC:13",
+    "TlsC:14",
+    "TlsC:15",
+    "TlsR:1",
+    "TlsR:2"
+  ]
+}
