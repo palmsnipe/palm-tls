@@ -727,7 +727,7 @@ def field_traces(backend):
 
 
 def secret_scalar_traces(backend):
-    """Compare fixed-base and general-point traces across private scalars."""
+    """Compare native key generation and multiplication across private inputs."""
     import hashlib
     import unicorn as uc
     digest = None
@@ -743,13 +743,21 @@ def secret_scalar_traces(backend):
            machine.hook_add(uc.UC_HOOK_MEM_READ | uc.UC_HOOK_MEM_WRITE,memory)]
     machine.ctl_remove_cache(backend.CODE,backend.CODE+0x10000)
     try:
-        for name, base in (('fixed base', G), ('general point', multiply(7, G))):
+        scalars = (1, N - 1, int('10' * 32, 16), N + 30)
+        draws = (1, (N << 64) - 1, (N << 64) + 1, (1 << 320) - 1)
+        for name, base, inputs in (('fixed base', G, scalars),
+                                   ('general point', multiply(7, G), scalars),
+                                   ('key generation', None, draws)):
             reference=None
-            for scalar in (1, N-1, int('10'*32,16), N+30):
+            for scalar in inputs:
                 digest=hashlib.sha256();events[:]=[0,0]
-                data=request(1)
-                data[LEFT:LEFT+32]=integer(scalar)
-                data[RIGHT:RIGHT+64]=point(base)
+                if base is None:
+                    data = request(21)
+                    data[LEFT:LEFT + 40] = scalar.to_bytes(40, 'big')
+                else:
+                    data = request(1)
+                    data[LEFT:LEFT + 32] = integer(scalar)
+                    data[RIGHT:RIGHT + 64] = point(base)
                 assert backend.invoke(data)==SUCCESS
                 assert all(events), 'secret trace hooks did not execute'
                 current=digest.digest()
@@ -758,6 +766,36 @@ def secret_scalar_traces(backend):
     finally:
         for hook in hooks: machine.hook_del(hook)
         machine.ctl_remove_cache(backend.CODE,backend.CODE+0x10000)
+
+
+def p256_keygen(backend, rng):
+    # wolfSSL samples 320 bits. The largest quotient has 65 bits, so
+    # exercise carries across both 32-bit words and the final subtraction.
+    maximum = (1 << 320) - 1
+    samples = [0, 1, 43, 379, (1 << 256) - 1, 1 << 256, 1 << 288, 1 << 319]
+    # 43*G and 379*G have a leading zero byte in Y and X, respectively.
+    for multiple in (N, 2 * N, N << 32, N << 64, maximum // N * N):
+        samples.extend((multiple - 1, multiple, multiple + 1))
+    samples.extend(rng.getrandbits(320) for _ in range(32))
+    cases = [(sample, 1, 0, 0) for sample in samples]
+    # Repeat the widest input at every alignment with different unused bytes.
+    cases.extend([(maximum, 1, 0, 0)] * 4)
+    cases.extend((maximum, *header) for header in
+                 ((1, 1, 0), (1, 0, 1), (1, 255, 255), (0, 0, 0)))
+    for index, (sample, version, first, second) in enumerate(cases):
+        skew = index % 4
+        data = bytearray([0xa5 ^ skew]) * (REQUEST_SIZE + 16)
+        data[:4] = bytes((version, first, second, 21))
+        data[LEFT:LEFT + 40] = sample.to_bytes(40, 'big')
+        expected = data.copy()
+        scalar = sample % N
+        status = ERROR
+        if (version, first, second) == (1, 0, 0) and scalar:
+            status = SUCCESS
+            expected[OUTPUT:OUTPUT + 96] = integer(scalar) + point(multiply(scalar, G))
+        assert backend.invoke(data, skew) == status, ('P256 keygen status', index)
+        assert data == expected, ('P256 keygen result or guards', index)
+    return len(cases)
 
 
 def p256_validation(backend, rng):
@@ -1333,6 +1371,7 @@ def main():
     hmac384_cases = hmac_vectors(backend, random.Random(4231), 19, 'sha384',
                                  (0, 1, 20, 48, 127, 128), (0, 1, 8, 48, 63, 64, 110, 111))
     inverses, multiplies, verifies = p256(backend, rng)
+    keygen_cases = p256_keygen(backend, random.Random(320))
     validations = p256_validation(backend, rng)
     orders = order_scalars(backend, rng)
     signatures = ecdsa_math(backend, rng)
@@ -1341,7 +1380,8 @@ def main():
           f'{chacha_records} ChaCha records, {records} streaming, {whole_records} whole and {cached_records} cached AES-GCM cases, '
           f'{fields} raw-field chains, {inverses} inversions/maps, '
           f'{multiplies} scalar products, {verifies} double-scalar cases, '
-          f'{orders} order preparations, {validations} point validations, '
+          f'{keygen_cases} P-256 key generation cases, {orders} order preparations, '
+          f'{validations} point validations, '
           f'{signatures} ECDSA valid/tampered cases, {ed_fields} Ed25519 field cases, '
           f'{products} generic products, {public_cases} public-key arithmetic cases, '
           f'{rsa_cases} RSA-65537 cases, '

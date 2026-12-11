@@ -3366,25 +3366,15 @@ static __attribute__((noinline)) u32 P256MultiplyGeneralPoint(
     return P256WritePoint(&result, outputP, map);
 }
 
-static u32 P256Multiply(const volatile u8 *scalarP,
-                        const volatile u8 *inputP, volatile u8 *outputP,
-                        u32 map)
+static u32 P256MultiplyGenerator(const Order256 *scalarP,
+                                 volatile u8 *outputP, u32 map)
 {
     Point256 result;
     int window;
-    u32 index, difference = 0;
-    /* Both generator coordinates exceed 2^256 - p, so each has a unique
-     * 256-bit encoding modulo p. Match the input before field conversion. */
-    for (index = 0; index < 16U; index++)
-        difference |= ReadBigEndian32(inputP + index * 4U) ^ kGeneratorWords[index];
-    if (difference != 0U)
-        return P256MultiplyGeneralPoint(scalarP, inputP, outputP, map);
-
+    u32 index;
 #ifdef PALM_ARMLET_HOST_TEST
     PalmTlsArmletFixedBaseCalls++;
 #endif
-    Order256 scalar;
-    ReduceP256Scalar(&scalar, scalarP);
     PointSetInfinity(&result);
     /* The tables assign each scalar bit to a disjoint tooth. On the
      * reduced scalar a nonzero accumulator and addition term encode
@@ -3399,7 +3389,7 @@ static u32 P256Multiply(const volatile u8 *scalarP,
                 u32 tooth = index * P256_COMB_TABLES + table;
                 u32 bit = (u32)window + tooth * P256_COMB_WINDOWS;
                 if (bit < 256U)
-                    digit |= ((scalar.v[bit >> 5] >> (bit & 31U)) & 1U) << index;
+                    digit |= ((scalarP->v[bit >> 5] >> (bit & 31U)) & 1U) << index;
             }
             SelectGeneratorComb(&selected, table, digit);
             if (window == (int)P256_COMB_WINDOWS - 1 && table == 0U)
@@ -3409,8 +3399,26 @@ static u32 P256Multiply(const volatile u8 *scalarP,
                               EqualSmall(digit, 0) ^ 1U);
         }
     }
-    ClearSecret(&scalar, sizeof(scalar));
     return P256WritePoint(&result, outputP, map);
+}
+
+static u32 P256Multiply(const volatile u8 *scalarP,
+                        const volatile u8 *inputP, volatile u8 *outputP,
+                        u32 map)
+{
+    u32 difference = 0;
+    /* Both generator coordinates exceed 2^256 - p, so each has a unique
+     * 256-bit encoding modulo p. Match the input before field conversion. */
+    for (u32 index = 0; index < 16U; index++)
+        difference |= ReadBigEndian32(inputP + index * 4U) ^ kGeneratorWords[index];
+    if (difference != 0U)
+        return P256MultiplyGeneralPoint(scalarP, inputP, outputP, map);
+
+    Order256 scalar;
+    ReduceP256Scalar(&scalar, scalarP);
+    u32 status = P256MultiplyGenerator(&scalar, outputP, map);
+    ClearSecret(&scalar, sizeof(scalar));
+    return status;
 }
 
 static u32 P256Map(const volatile u8 *inputP, volatile u8 *outputP)
@@ -3900,6 +3908,33 @@ static void OrderWrite(volatile u8 *bytesP, const Order256 *valueP)
         WriteBigEndian32(bytesP + (7U - index) * 4U, valueP->v[index]);
 }
 
+/* Match wc_ecc_gen_k's 320-bit draw modulo n. Once the leading 256
+ * bits are reduced, each appended bit gives a value below 2*n. Restore
+ * n only when subtraction borrowed and the shift had no high carry. */
+static u32 P256KeyGen(const volatile u8 *randomP, volatile u8 *outputP)
+{
+    Order256 k;
+    ReduceP256Scalar(&k, randomP);
+    for (u32 i = 32; i < 40; i++) {
+        u32 octet = randomP[i];
+        for (u32 bit = 8; bit != 0; bit--) {
+            u32 carry = (octet >> (bit - 1)) & 1U;
+            for (u32 j = 0; j < 8; j++) {
+                u32 word = k.v[j];
+                k.v[j] = (word << 1) | carry;
+                carry = word >> 31;
+            }
+            u32 borrow = OrderSubtract(&k, &k, &kOrder);
+            OrderAddModulus(&k, 0U - (borrow & (carry ^ 1U)));
+        }
+    }
+    /* A zero scalar gives infinity, rejected before writing the point. */
+    u32 status = P256MultiplyGenerator(&k, outputP + 32, 1);
+    if (status == PALM_TLS_ARMLET_SUCCESS) OrderWrite(outputP, &k);
+    ClearSecret(&k, sizeof(k));
+    return status;
+}
+
 static u32 P256OrderScalars(const volatile u8 *inputP, volatile u8 *outputP)
 {
     Order256 e, r, s, inverse, montgomeryInverse, u1, u2;
@@ -4101,6 +4136,10 @@ u32 PalmTlsArmletEntry(const void *emulStateP, void *userDataP,
         return ChaChaPoly(leftP);
     if (requestP[3] == PALM_TLS_ARMLET_COMMAND_P256_MUL)
         return P256Multiply(leftP, rightP, outputP, requestP[1]);
+    if (requestP[3] == PALM_TLS_ARMLET_COMMAND_P256_KEYGEN) {
+        if (requestP[1] || requestP[2]) return PALM_TLS_ARMLET_ERROR;
+        return P256KeyGen(leftP, outputP);
+    }
     if (requestP[3] == PALM_TLS_ARMLET_COMMAND_P256_MUL2ADD)
         return P256Multiply2Add(leftP, rightP, outputP);
     if (requestP[3] == PALM_TLS_ARMLET_COMMAND_P256_VERIFY)

@@ -18,6 +18,7 @@ int PalmTlsArmletRsaPublic65537(mp_int *valueP, const mp_int *exponentP,
 int PalmTlsArmletP256Multiply(const mp_int *scalarP, const ecc_point *pointP,
                              ecc_point *resultP, mp_int *modulusP, int map);
 int PalmTlsArmletP256Map(ecc_point *pointP, mp_int *modulusP);
+int PalmTlsArmletP256KeyGen(const UInt8 *sampleP, mp_int *kP, ecc_point *pubP);
 int PalmTlsArmletP256Agree(const mp_int *scalarP, const ecc_point *pointP,
                            UInt8 *outputP);
 int PalmTlsArmletP256Validate(const ecc_point *pointP, int *resultP);

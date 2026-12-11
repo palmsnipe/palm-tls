@@ -117,19 +117,31 @@ static const UInt8 kP256Generator[64] = {
 
 static Boolean RunP256KnownAnswer(void)
 {
+    /* Largest 320-bit value congruent to 1 mod n. Exercise both high
+     * carries and ordinary subtraction before checking the result (1, G). */
+    static const UInt8 sample[40] = {
+        0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+        0x00, 0x00, 0x00, 0x01, 0xff, 0xff, 0xff, 0xfe,
+        0xbc, 0xe6, 0xfa, 0xad, 0x63, 0xfe, 0x99, 0x32,
+        0xdd, 0xea, 0x6e, 0x9a, 0x49, 0x05, 0x51, 0x8f,
+        0x08, 0xa9, 0x5a, 0x8e, 0x03, 0x9c, 0xda, 0xb0
+    };
     PalmTlsArmletMultiplyRequest *requestP = gRequestP;
     UInt16 index;
     MemSet(requestP, sizeof(*requestP), 0);
     requestP->version = PALM_TLS_ARMLET_VERSION;
-    requestP->leftUsed = 1;
-    requestP->command = PALM_TLS_ARMLET_COMMAND_P256_MUL;
-    requestP->left[31] = 1;
-    MemMove(requestP->right, kP256Generator, sizeof(kP256Generator));
+    requestP->command = PALM_TLS_ARMLET_COMMAND_P256_KEYGEN;
+    MemMove(requestP->left, sample, sizeof(sample));
     if (PceNativeCall(gArmletEntryP, requestP) !=
         PALM_TLS_ARMLET_P256_SUCCESS) return false;
+    for (index = 0; index < 31; index++)
+        if (requestP->output[index] != 0) return false;
+    if (requestP->output[31] != 1) return false;
     for (index = 0; index < sizeof(kP256Generator); index++)
-        if (requestP->output[index] != kP256Generator[index]) return false;
-    requestP->leftUsed = 0;
+        if (requestP->output[32 + index] != kP256Generator[index]) return false;
+    MemSet(requestP->left, sizeof(sample), 0);
+    requestP->left[31] = 1;
+    MemMove(requestP->right, kP256Generator, sizeof(kP256Generator));
     requestP->command = PALM_TLS_ARMLET_COMMAND_P256_MUL;
     if (PceNativeCall(gArmletEntryP, requestP) !=
         PALM_TLS_ARMLET_P256_SUCCESS) return false;
@@ -1125,15 +1137,16 @@ int PalmTlsArmletP256Multiply(const mp_int *scalarP, const ecc_point *pointP,
         resultP->x == 0 || resultP->y == 0 || resultP->z == 0 ||
         !IsP256Modulus(modulusP) ||
         fp_cmp_d((fp_int *)pointP->z, 1) != FP_EQ ||
-        !WriteBigEndian256(requestP->left, scalarP) ||
         !WriteBigEndian256(requestP->right, pointP->x) ||
-        !WriteBigEndian256(requestP->right + 32, pointP->y))
+        !WriteBigEndian256(requestP->right + 32, pointP->y) ||
+        !WriteBigEndian256(requestP->left, scalarP))
         return FP_VAL;
     requestP->version = PALM_TLS_ARMLET_VERSION;
     requestP->leftUsed = map != 0 ? 1 : 0;
     requestP->rightUsed = 0;
     requestP->command = PALM_TLS_ARMLET_COMMAND_P256_MUL;
     nativeResult = PceNativeCall(gArmletEntryP, requestP);
+    MemSet(requestP->left, 32, 0);
     if (nativeResult != PALM_TLS_ARMLET_P256_SUCCESS) return FP_VAL;
     result = fp_read_unsigned_bin(resultP->x, requestP->output, 32);
     if (result == FP_OKAY)
@@ -1174,6 +1187,35 @@ int PalmTlsArmletP256Map(ecc_point *pointP, mp_int *modulusP)
     if (result != FP_OKAY) return MP_READ_E;
     fp_set(pointP->z, 1);
     return FP_OKAY;
+}
+
+/* Fixed-size TFM only. wolfSSL retains the original sample for a retry
+ * until all three imports succeed. Clear both copies in the request. */
+#ifdef PALM_WOLFSSL_BROWSER
+__attribute__((section(".p256_agreement_bridge")))
+#endif
+int PalmTlsArmletP256KeyGen(const UInt8 *sampleP, mp_int *kP, ecc_point *pubP)
+{
+    PalmTlsArmletMultiplyRequest *requestP = gRequestP;
+    Boolean ok = false;
+    if (!gArmletEnabled || !gArmletEntryP || !requestP ||
+        !sampleP || !kP || !pubP)
+        return false;
+    gRawP256PointP = 0;
+    requestP->version = PALM_TLS_ARMLET_VERSION;
+    requestP->leftUsed = requestP->rightUsed = 0;
+    requestP->command = PALM_TLS_ARMLET_COMMAND_P256_KEYGEN;
+    MemMove(requestP->left, sampleP, 40);
+    if (PceNativeCall(gArmletEntryP, requestP) == PALM_TLS_ARMLET_P256_SUCCESS &&
+        fp_read_unsigned_bin(kP, requestP->output, 32) == FP_OKAY &&
+        fp_read_unsigned_bin(pubP->x, requestP->output + 32, 32) == FP_OKAY &&
+        fp_read_unsigned_bin(pubP->y, requestP->output + 64, 32) == FP_OKAY) {
+        fp_set(pubP->z, 1);
+        ok = true;
+    }
+    MemSet(requestP->left, 40, 0);
+    MemSet(requestP->output, 96, 0);
+    return ok;
 }
 
 /* wolfSSL has selected the built-in P-256 domain. Use command 1's mapped
@@ -1301,6 +1343,9 @@ int PalmTlsArmletVerifyP256Hash(const UInt8 *hashP, UInt32 length,
     return true;
 }
 
+#ifdef PALM_WOLFSSL_BROWSER
+__attribute__((section(".p256_verify_bridge")))
+#endif
 int PalmTlsArmletP256OrderReduce(const mp_int *valueP, mp_int *resultP,
     const mp_int *orderP)
 {

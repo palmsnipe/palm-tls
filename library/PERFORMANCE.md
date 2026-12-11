@@ -1,5 +1,17 @@
 # PalmTLS performance review
 
+## Single-call P-256 key generation on ARM
+
+Compared with `8985c4e`, generating a fresh key pair in one ARM call
+reduced mean TLS 1.3 open time on the PXA255 and PXA270 emulators.
+Cold full opens took 6.0–7.0% less time and warm full opens took
+11.1–12.0% less. Resumptions still generate a key share, so they
+benefited most, falling from about 69 to 58 ms on both boards (16.5%).
+The linked TLS 1.3 key generator needed no temporary heap for a
+full-width sample, down from a peak of 12,528 bytes. The Full ARM
+library grew 2,104 bytes.
+[Timings, paired checks and key generation probes](bench/baselines/2026-12-11-arm-p256-keygen)
+
 ## ARM RSA public-key squaring
 
 Dedicated squaring reduced the ARM instruction count for a public

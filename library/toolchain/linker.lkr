@@ -41,6 +41,9 @@ SECTIONS
          * its existing size when linking the direct verifier. */
         *libwolfssl-armlet.a:src_libwolfssl_la-ecc.o(.text.wc_ecc_verify_hash_ex)
         *libwolfssl-browser-armlet.a:src_libwolfssl_la-ecc.o(.text.wc_ecc_point_is_at_infinity)
+        /* Split Browser's small curve lookups across the remaining space
+         * to keep the key generator and its fallback together in tls3. */
+        *libwolfssl-browser-armlet.a:src_libwolfssl_la-ecc.o(.text.wc_ecc_get_curve_idx .text.wc_ecc_is_valid_idx)
         *libwolfssl*.a:src_libwolfssl_la-ecc.o(.text.PalmP256Public* .text.PalmPublic*)
         *palm_comba_68k.o(.text .text.*)
         *tls_p256_68k.o(.text .text.* .rodata .rodata.*)
@@ -69,6 +72,7 @@ SECTIONS
         *libwolfssl-browser-armlet.a:src_libwolfssl_la-sha512.o(.text .text.* .rodata .rodata.*)
         *libwolfssl-browser-armlet.a:src_libwolfssl_la-tfm.o(.text.fp_montgomery_reduce_ex)
         *libwolfssl-browser-armlet.a:src_libwolfssl_la-ecc.o(.text.ecc_mul2add*)
+        *libwolfssl-browser-armlet.a:src_libwolfssl_la-ecc.o(.text.wc_ecc_get_curve_size_from_id)
     } > tls6
 
     .tls2 : {

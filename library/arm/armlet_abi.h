@@ -68,6 +68,10 @@
  * both full-width arrays of least-significant-first, big-endian 16-bit
  * TFM digits. Return the number of significant digits written to output. */
 #define PALM_TLS_ARMLET_COMMAND_RSA_PUBLIC_65537 20
+/* Fixed-base P-256 key generation. Header bytes 1/2 must be zero.
+ * Left holds wolfSSL's 40 random bytes. Output is k || x || y, each
+ * 32 bytes big endian. Reject a zero residue without writing output. */
+#define PALM_TLS_ARMLET_COMMAND_P256_KEYGEN 21
 #define PALM_TLS_ARMLET_GCM_CACHE_INIT 1
 #define PALM_TLS_ARMLET_GCM_CACHE_ADDRESS 84
 #define PALM_TLS_ARMLET_GCM_CACHE_BYTES 756

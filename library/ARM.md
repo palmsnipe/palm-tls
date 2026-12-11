@@ -19,8 +19,8 @@ protection execute in a native ARMlet through the SDK's `PceNativeCall` trap.
    digits into 32-bit words), SHA-256's 64-round compression function, P-256
    Montgomery/Jacobian scalar multiplication and Jacobian-to-affine mapping,
    or whole-record AES-GCM encryption/decryption and authentication.
-5. Before normal use, bignum multiplication, mapped and unmapped P-256
-   generator multiplication (including native affine mapping), P-256 point
+5. Before normal use, bignum multiplication, P-256 key generation,
+   unmapped generator multiplication and affine mapping, P-256 point
    validation with valid/off-curve/out-of-range inputs, SHA-256 of
    `abc`, NIST AES-128/256-GCM vectors and a P-256 order-arithmetic vector run as native known-answer tests without
    networking.
@@ -135,6 +135,24 @@ every row in order and use conditional register moves to retain the
 matching coordinates. The control flow and addresses are independent of
 the private scalar. Operand-dependent multiplier timing on real XScale
 processors remains a separate consideration.
+
+For key generation on the built-in P-256 curve, wolfSSL still draws
+40 bytes from the connection RNG. Command 21 reduces the first 256 bits
+modulo the group order, then shifts in the remaining 64 bits one at a
+time. Each step needs at most one subtraction because the previous
+residue was below the order. The ARMlet uses a mask to restore the order
+when needed. It returns the private scalar and both affine coordinates
+from the same generator multiplication. A zero residue gives infinity
+and leaves the output untouched.
+
+The TLS 1.2, TLS 1.3 and Browser bridges import the three 32-byte results
+and set Z to one. They erase the request's sample and output after the
+call. If acceleration is unavailable or an import fails, wolfSSL uses
+the original sample in its ordinary scalar and public-key routines.
+The stack sample is cleared on both success and failure. The startup
+test uses the largest 320-bit sample congruent to one modulo the order
+and checks for scalar one and the generator.
+[Key generation measurements and fallback tests](bench/baselines/2026-12-11-arm-p256-keygen)
 
 For TLS key agreement on the built-in P-256 curve, wolfSSL validates the
 peer during import. The bridge sends the affine peer and private scalar

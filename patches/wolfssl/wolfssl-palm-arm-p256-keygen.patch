@@ -1,0 +1,99 @@
+diff --git a/wolfcrypt/src/ecc.c b/wolfcrypt/src/ecc.c
+--- a/wolfcrypt/src/ecc.c
++++ b/wolfcrypt/src/ecc.c
+@@ -5605,6 +5605,21 @@
+ #endif
+
++#if defined(PALM_WOLFSSL_ARMLET_MATH) && defined(ECC_TIMING_RESISTANT) && \
++    defined(USE_FAST_MATH) && !defined(ALT_ECC_SIZE) && !defined(HAVE_WOLF_BIGINT) && \
++    !defined(WOLFSSL_CHECK_VER_FAULTS) && !defined(WOLFSSL_ASYNC_CRYPT) && \
++    !defined(WOLFSSL_ECC_GEN_REJECT_SAMPLING) && !defined(WC_NO_RNG) && \
++    !defined(WOLFSSL_ECC_BLIND_K) && !defined(WOLFSSL_CHECK_MEM_ZERO)
++    #define PALM_ECC_ARM_KEYGEN
++    extern int PalmTlsArmletP256KeyGen(const byte* sample, mp_int* k,
++        ecc_point* pub);
++#endif
++
+ /* generate random and ensure its greater than 0 and less than order */
++#ifdef PALM_ECC_ARM_KEYGEN
++static int palm_gen_k(WC_RNG* rng, int size, mp_int* k, mp_int* order,
++    const byte* retry)
++#else
+ int wc_ecc_gen_k(WC_RNG* rng, int size, mp_int* k, mp_int* order)
++#endif
+ {
+ #ifndef WC_NO_RNG
+@@ -5623,5 +5638,12 @@
+
+     /* make up random string */
+-    err = wc_RNG_GenerateBlock(rng, buf, (word32)size);
++#ifdef PALM_ECC_ARM_KEYGEN
++    if (retry != NULL) {
++        XMEMCPY(buf, retry, (word32)size);
++        err = 0;
++    }
++    else
++#endif
++        err = wc_RNG_GenerateBlock(rng, buf, (word32)size);
+ #ifdef WOLFSSL_CHECK_MEM_ZERO
+     wc_MemZero_Add("wc_ecc_gen_k buf", buf, size);
+@@ -5707,4 +5729,11 @@
+ #endif /* !WC_NO_RNG */
+ }
++
++#ifdef PALM_ECC_ARM_KEYGEN
++int wc_ecc_gen_k(WC_RNG* rng, int size, mp_int* k, mp_int* order)
++{
++    return palm_gen_k(rng, size, k, order, NULL);
++}
++#endif
+
+ static WC_INLINE void wc_ecc_reset(ecc_key* key)
+@@ -6389,4 +6418,9 @@
+         DECLARE_CURVE_SPECS(ECC_CURVE_FIELD_COUNT);
+
++#ifdef PALM_ECC_ARM_KEYGEN
++        byte sample[32 + 8];
++        const byte* retry = NULL;
++#endif
++
+         /* setup the key variables */
+ #ifndef ALT_ECC_SIZE
+@@ -6398,4 +6432,17 @@
+ #endif
+
++#ifdef PALM_ECC_ARM_KEYGEN
++        /* Match wc_ecc_gen_k's extra 64 bits. On a native decline, use this
++         * same sample below, including the normal zero-scalar error. */
++        if (err == MP_OKAY && key->dp != NULL && key->dp->id == ECC_SECP256R1 &&
++                key->dp == wc_ecc_get_curve_params(key->idx)) {
++            err = wc_RNG_GenerateBlock(rng, sample, sizeof(sample));
++            if (err != MP_OKAY ||
++                    PalmTlsArmletP256KeyGen(sample, key->k, &key->pubkey))
++                goto palmKeyDone;
++            retry = sample;
++        }
++#endif
++
+         /* load curve info */
+         if (err == MP_OKAY) {
+@@ -6415,5 +6462,9 @@
+         /* generate k */
+         if (err == MP_OKAY) {
++#ifdef PALM_ECC_ARM_KEYGEN
++            err = palm_gen_k(rng, key->dp->size, key->k, curve->order, retry);
++#else
+             err = wc_ecc_gen_k(rng, key->dp->size, key->k, curve->order);
++#endif
+             if (err != MP_OKAY) {
+                 WOLFSSL_MSG("wc_ecc_gen_k failed");
+@@ -6428,4 +6479,9 @@
+             }
+         }
++
++#ifdef PALM_ECC_ARM_KEYGEN
++    palmKeyDone:
++        ForceZero(sample, sizeof(sample));
++#endif
+
+         if (err == MP_OKAY
