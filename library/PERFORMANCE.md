@@ -1,5 +1,15 @@
 # PalmTLS performance review
 
+## PalmTLS 0.1.15 compared with 0.1.14
+
+On the stock-speed m515 emulator, median repeat full handshakes fell
+from 5,575 to 5,070 ms for TLS 1.2 and from 3,640 to 3,190 ms for TLS 1.3.
+On the Tungsten E2 and Palm TX emulators at 100 MIPS, repeat full TLS 1.3
+handshakes with AES-256-GCM and a P-256 server key fell from 510 to
+120 ms with an RSA-2048 issuer and from 160 to 100 ms with a P-256 issuer.
+Resumed handshakes fell from 130 to 70 ms with either chain.
+[Release timings, samples and reproduction](https://github.com/palmsnipe/palm-tls/tree/v0.1.15/library/bench/baselines/2026-12-10-release-0.1.15)
+
 ## 68K P-256 signature verification
 
 Reusing squares in public point operations and accumulating products in

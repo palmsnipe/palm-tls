@@ -1,0 +1,13 @@
+fixture,board,case,baseline_median_ms,candidate_median_ms,median_saved_ms,median_saved_pct,baseline_mean_ms,candidate_mean_ms,mean_saved_pct
+p256,e2,cold_full,260,200,60,23.08,262.67,198,24.62
+p256,e2,warm_full,160,100,60,37.5,155.33,99.33,36.05
+p256,e2,resumed,130,70,60,46.15,129.33,69.33,46.39
+p256,tx,cold_full,260,200,60,23.08,265.33,202.67,23.62
+p256,tx,warm_full,160,100,60,37.5,156,100.67,35.47
+p256,tx,resumed,130,70,60,46.15,126.67,69.33,45.26
+mixed,e2,cold_full,600,210,390,65.0,603.33,214.67,64.42
+mixed,e2,warm_full,510,120,390,76.47,512.67,118,76.98
+mixed,e2,resumed,130,70,60,46.15,127.33,70,45.03
+mixed,tx,cold_full,600,210,390,65.0,606.67,216,64.4
+mixed,tx,warm_full,510,120,390,76.47,512.67,119.33,76.72
+mixed,tx,resumed,130,70,60,46.15,128,70,45.31
