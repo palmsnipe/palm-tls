@@ -1,0 +1,104 @@
+diff --git a/wolfcrypt/src/asn.c b/wolfcrypt/src/asn.c
+--- a/wolfcrypt/src/asn.c
++++ b/wolfcrypt/src/asn.c
+@@ -2041,4 +2041,14 @@
+         idx++;
+         /* Get the encoded length. */
++#ifdef PALM_WOLFSSL_PARSED_CA_CACHE
++        /* Keep the common short form in the template loop. Check against
++         * the enclosing item before reading the length or using its value. */
++        if (idx < endIdx[depth] && input[idx] < ASN_LONG_LENGTH) {
++            len = input[idx++];
++            if ((word32)len > endIdx[depth] - idx)
++                return ASN_PARSE_E;
++        }
++        else
++#endif
+         if (GetASN_Length(input, &idx, &len, endIdx[depth], 1) < 0) {
+         #ifdef WOLFSSL_DEBUG_ASN_TEMPLATE
+@@ -14297,4 +14307,8 @@
+ #if defined(NO_SHA) || (!defined(NO_SHA256) && defined(WC_ASN_HASH_SHA256))
+     if (hashAlg == WC_SHA256) {
++#ifdef PALM_WOLFSSL_PARSED_CA_CACHE
++        if (PalmTlsArmletCertHash(data, len, hash) == 0)
++            return 0;
++#endif
+         ret = wc_Sha256Hash(data, len, hash);
+     }
+@@ -23544,4 +23558,11 @@
+ }
+
++#if defined(PALM_WOLFSSL_PARSED_CA_CACHE) && defined(HAVE_ECC) && \
++    !defined(WC_ASN_NO_HEAP) && !defined(HAVE_OCSP) && !defined(HAVE_OCSP_RESPONDER) && \
++    !defined(WOLFSSL_RENESAS_FSPSM_TLS) && !defined(WOLFSSL_RENESAS_TSIP_TLS) && \
++    !defined(WOLFSSL_MAXQ10XX_TLS)
++#define PALM_REUSE_ECC_SPKI
++#endif
++
+ /* Decode a certificate. Internal/non-public API.
+  *
+@@ -23586,4 +23607,7 @@
+     int done = 0;
+     int decodeIssuer = 1;
++#ifdef PALM_REUSE_ECC_SPKI
++    word32 namedCurve = 0;
++#endif
+
+ #if defined(HAVE_RPK)
+@@ -23841,4 +23865,17 @@
+     if ((ret == 0) && (!done)) {
+         pubKeyEnd = dataASN[X509CERTASN_IDX_TBS_ISSUERUID].offset;
++#ifdef PALM_REUSE_ECC_SPKI
++        /* The complete X.509 template already checked the two SEQUENCEs,
++         * key and curve OIDs and BIT STRING. Require the same signed index
++         * range and exact SPKI extent as GetCertKey. */
++        if (cert->keyOID == ECDSAk && pubKeyEnd <= INT_MAX &&
++            dataASN[X509CERTASN_IDX_TBS_SPUBKEYINFO_ALGO_CURVEID].tag ==
++                ASN_OBJECT_ID &&
++            pubKeyEnd - pubKeyOffset == GetASNItem_Length(
++                dataASN[X509CERTASN_IDX_TBS_SPUBKEYINFO_SEQ], cert->source)) {
++            namedCurve = dataASN[
++                X509CERTASN_IDX_TBS_SPUBKEYINFO_ALGO_CURVEID].data.oid.sum;
++        }
++#endif
+         if (stopAfterPubKey) {
+             /* Return any bad date error through badDateRed and return offset
+@@ -23909,6 +23946,7 @@
+     #endif
+         {
+-            cert->selfSigned = (XMEMCMP(cert->issuerHash, cert->subjectHash,
+-                                        KEYID_SIZE) == 0);
++            /* Identical names already share the same digest above. */
++            cert->selfSigned = !decodeIssuer ||
++                (XMEMCMP(cert->issuerHash, cert->subjectHash, KEYID_SIZE) == 0);
+         }
+         if (stopAtPubKey) {
+@@ -23919,6 +23957,26 @@
+     if ((ret == 0) && (!stopAtPubKey)) {
+         /* Parse the public key. */
+-        idx = pubKeyOffset;
+-        ret = GetCertKey(cert, cert->source, &idx, pubKeyEnd);
++#ifdef PALM_REUSE_ECC_SPKI
++        if (namedCurve != 0) {
++            /* Match StoreEccKey's ownership of the complete encoded key. */
++            byte* key;
++            cert->pkCurveOID = namedCurve;
++            cert->pubKeySize = pubKeyEnd - pubKeyOffset;
++            key = (byte*)XMALLOC(cert->pubKeySize, cert->heap,
++                                 DYNAMIC_TYPE_PUBLIC_KEY);
++            if (key == NULL)
++                ret = MEMORY_E;
++            else {
++                XMEMCPY(key, cert->source + pubKeyOffset, cert->pubKeySize);
++                cert->publicKey = key;
++                cert->pubKeyStored = 1;
++            }
++        }
++        else
++#endif
++        {
++            idx = pubKeyOffset;
++            ret = GetCertKey(cert, cert->source, &idx, pubKeyEnd);
++        }
+     }
+     if ((ret == 0) && (!stopAtPubKey) && (!stopAfterPubKey) &&

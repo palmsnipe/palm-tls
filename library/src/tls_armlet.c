@@ -168,7 +168,7 @@ static Boolean RunP256KnownAnswer(void)
     return true;
 }
 
-static Boolean RunSha256KnownAnswer(void)
+static void InitSha256Request(PalmTlsArmletMultiplyRequest *requestP, UInt8 blocks)
 {
     static const UInt8 initial[32] = {
         0x6a,0x09,0xe6,0x67,0xbb,0x67,0xae,0x85,
@@ -176,6 +176,14 @@ static Boolean RunSha256KnownAnswer(void)
         0x51,0x0e,0x52,0x7f,0x9b,0x05,0x68,0x8c,
         0x1f,0x83,0xd9,0xab,0x5b,0xe0,0xcd,0x19
     };
+    requestP->version = PALM_TLS_ARMLET_VERSION;
+    requestP->command = PALM_TLS_ARMLET_COMMAND_SHA256_TRANSFORM;
+    requestP->rightUsed = blocks;
+    MemMove(requestP->left, initial, sizeof(initial));
+}
+
+static Boolean RunSha256KnownAnswer(void)
+{
     static const UInt8 expected[32] = {
         0xba,0x78,0x16,0xbf,0x8f,0x01,0xcf,0xea,
         0x41,0x41,0x40,0xde,0x5d,0xae,0x22,0x23,
@@ -185,10 +193,7 @@ static Boolean RunSha256KnownAnswer(void)
     PalmTlsArmletMultiplyRequest *requestP = gRequestP;
     UInt16 index;
     MemSet(requestP, sizeof(*requestP), 0);
-    requestP->version = PALM_TLS_ARMLET_VERSION;
-    requestP->command = PALM_TLS_ARMLET_COMMAND_SHA256_TRANSFORM;
-    requestP->rightUsed = 1;
-    MemMove(requestP->left, initial, sizeof(initial));
+    InitSha256Request(requestP, 1);
     requestP->right[0] = 'a';
     requestP->right[1] = 'b';
     requestP->right[2] = 'c';
@@ -422,6 +427,27 @@ static Boolean RunOrderKnownAnswer(void)
 }
 
 #if defined(PALM_WOLFSSL_WIDE_CERTS) && !defined(PALM_WOLFSSL_BROWSER)
+/* Hash a public certificate name or key identifier in one request.
+ * Leave room for the padding byte and the 64-bit big-endian bit count. */
+int PalmTlsArmletCertHash(const UInt8 *input, UInt32 length, UInt8 *digest)
+{
+    PalmTlsArmletMultiplyRequest *requestP = gRequestP;
+    if (!gArmletEnabled || !requestP || !digest || (!input && length) ||
+        length > PALM_TLS_ARMLET_SHA256_MAX_BLOCKS * 64UL - 9UL)
+        return -1;
+
+    UInt32 padded = (length + 9UL + 63UL) & ~63UL;
+    InitSha256Request(requestP, (UInt8)(padded / 64));
+    if (length) MemMove(requestP->right, input, length);
+    MemSet(requestP->right + length, padded - length, 0);
+    requestP->right[length] = 0x80;
+    PutRequest32(requestP->right + padded - 4, length * 8);
+    if (PceNativeCall(gArmletEntryP, requestP) != PALM_TLS_ARMLET_SUCCESS)
+        return -1;
+    MemMove(digest, requestP->output, 32);
+    return 0;
+}
+
 /* A zero skip leaves the entire bounded search to wolfSSL. */
 UInt32 PalmTlsArmletPemPrefix(const UInt8 *input, UInt32 length)
 {

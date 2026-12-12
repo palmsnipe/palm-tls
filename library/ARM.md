@@ -259,6 +259,21 @@ the remaining input. Private key decoding stays on its constant-time
 path. Reusing a parsed trust bundle avoids both calls.
 [CA import timings and decoder checks](bench/baselines/2026-12-11-arm-pem)
 
+During X.509 decoding the ARM TLS 1.3 engine handles one-byte ASN.1
+lengths inside the template loop, with the enclosing sequence as the
+limit. The full certificate template already checks the key algorithm,
+named curve and public key BIT STRING. When the decoded EC key spans
+exactly the expected SubjectPublicKeyInfo, the engine copies that
+encoding into owned storage without parsing it again. Other keys keep
+the normal wolfSSL path. Identical issuer and subject names already
+share a digest and need no digest comparison.
+
+Public certificate names and key identifiers of up to 503 bytes fit
+in one native SHA-256 request, including padding. The bridge uses
+the eight-block limit of command 2. Longer inputs, disabled acceleration
+and failed requests use wolfSSL's normal hash routine.
+[Decoding measurements and equivalence checks](bench/baselines/2026-12-11-arm-x509)
+
 The dedicated ARM TLS 1.3 engine keeps four successful issuer signature
 checks per trust context. ECDSA/SHA-256 and RSA PKCS#1 v1.5/SHA-256
 share the same space. After issuer selection, a hit requires matching

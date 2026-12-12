@@ -1,0 +1,102 @@
+{
+  "baseline_commit": "d893a614c1d14c8bacf9f244111e0c93028e5fdc",
+  "unicorn": "2.1.4",
+  "count_decode_py_sha256": "ef86de7b94261fb09fcaabe8520876ec4e5338594c57dfe35405587c56b895a7",
+  "decode_instructions_csv_sha256": "e69a118ab64282b80eaac17a958c30a90dabc3e23f1c40abcee2ccf83426223f",
+  "inputs_sha256": {
+    "baseline/library-tls13.elf": "435a76915ae5b889f1066cca52d8c72dcf7efb6f8c71554e1c3647f78d9e85c4",
+    "baseline/armc0001.bin": "8ba8a548e0454f498b0dd14cef7325180617a3a9550e17e2443c150ae3d1f066",
+    "baseline/PalmTLSArm.prc": "2cffa1a19d0bbb0624fb5c3848711b707a6bcf1ea34c8e84c3c85506082989e7",
+    "candidate/library-tls13.elf": "869a0c9668c6174cb6760d76393868f5865824f1f365d733613f5c13db955464",
+    "candidate/armc0001.bin": "8ba8a548e0454f498b0dd14cef7325180617a3a9550e17e2443c150ae3d1f066",
+    "candidate/PalmTLSArm.prc": "04886b66b0613597d018da24bf0767e29a0928e41baddc034a82a403e3ce06e1",
+    "mixed/trust.pem": "9ec2493a0b11e2f36e6858c1858707e81980fa52789f0dbbeb0b8b08a4af1265",
+    "mixed4096/trust.pem": "c2c9c50358ac3ebe97e33d80347581f9763131e380893c5797e7697511ca6c20",
+    "trust32/trust.pem": "f7dcf6ba080a89a29286b40052efa61f78a610c9bf6efe433fbb61995d815eb2",
+    "p384/trust.pem": "7e800f763fdd8fde5798e50b64851fad0fed23e8304a897f24ba79ecc7099048"
+  },
+  "command": "python3 -B count-decode.py baseline candidate m68k-none-elf-nm mixed/trust.pem mixed4096/trust.pem trust32/trust.pem p384/trust.pem > decode-instructions.csv",
+  "bundles": {
+    "1": "Mixed RSA-2048 issuer and seven P-256 roots.",
+    "2": "Mixed RSA-4096 issuer and seven P-256 roots.",
+    "3": "The separate 32-anchor P-256 trust profile.",
+    "4": "One additional P-384 root. Its encoded name spans two SHA-256 blocks."
+  },
+  "p384_fixture": {
+    "generator": "Adapt the root generator in library/bench/handshake-server.py to sign only root0 with the settings below. Keep index empty and start serial at 1000 in hex.",
+    "openssl": "OpenSSL 4.1.1 1 Dec 2026 (Library: OpenSSL 4.1.1 1 Dec 2026)",
+    "curve": "secp384r1",
+    "default_md": "sha384",
+    "common_name": "PalmTLS Benchmark P384 Name with a longer two-block hash",
+    "startdate": "20200101000000Z",
+    "enddate": "20400101000000Z"
+  },
+  "scope": [
+    "Rows total the linked TLS 1.3 ParseCert calls with CA_TYPE and VERIFY. The primed trust clock points to 2026-01-01 UTC.",
+    "Guest instructions include the 68K bridge. Native instructions include command dispatch. The calls column counts SHA-256 commands. Do not add guest and native counts.",
+    "The items, length, oid and zero columns identify guest instructions attributed to GetASN_Items, GetLength_ex, wc_oid_sum and ForceZero. Inline work is attributed to its containing function.",
+    "The probe excludes InitDecodedCert, FreeDecodedCert, allocator and Palm trap internals, PACE translation and signature verification.",
+    "Regenerated certificates may have different DER lengths. Counts depend on certificate bytes and alignment."
+  ],
+  "controls": {
+    "valid_imports_per_build_per_model": 49,
+    "arm_model_for_additional_controls": "pxa255",
+    "changed_or_truncated_roots_rejected": 4136,
+    "changed_roots_parsed": 2168,
+    "checks": [
+      "Both CPU models produce identical instruction totals for each bundle and build.",
+      "All successful comparisons cover the entire decoded certificate and every live allocation. Public key and common name addresses are normalized by allocation order. All allocations are released.",
+      "The first root of each bundle was also checked at byte offsets 0 through 3 with native enabled and disabled, after forced native failure, on allocation failures, and with expired and future dates.",
+      "Controls include every truncation and every high-bit flip on those four roots. All truncated roots were rejected. Other mutations include tag, length, curve, parameter and bit-string variants for the P-256 SubjectPublicKeyInfo.",
+      "The two builds returned identical status codes. Some byte changes leave the structure parseable. This probe exercises trust anchor parsing, with no chain verification.",
+      "Source bounds and guard checks cover the input DER and decoded certificate."
+    ]
+  },
+  "stages": {
+    "decode_stages_csv_sha256": "a8057855d2cd634a215cd31339bbaaae164a0093f6f7a1fa331c22d9bcc62d62",
+    "patch": "patches/wolfssl/wolfssl-palm-arm-x509.patch",
+    "patch_sha256": "0bc6fb9093be0e5d080e818c3f26dae19d5681abadad04f4e7043bccedb64d78",
+    "procedure": [
+      "Baseline uses the standard d893a61 build. The other stages use the candidate bridge and all earlier wolfSSL patches.",
+      "For each stage, keep only the indicated hunks of the X.509 patch, numbered from one in file order. Recompile asn.c for the ARM TLS 1.3 archive, relink library-tls13.elf and run the same count-decode.py comparison against d893a61.",
+      "Orig keeps the original parser. Length adds short lengths, hash adds the certificate hash bridge, spki adds named curve reuse and all adds the identical-name shortcut.",
+      "The original parser matched baseline counts. The fully staged ELF and the standard candidate differ in non-loaded bytes. All loaded segments and instruction totals match. The main instruction table uses the standard candidate.",
+      "The load digest hashes each PT_LOAD in file order, prefixed by its big-endian 32-bit virtual address, file size and memory size."
+    ],
+    "hunks": {
+      "orig": [],
+      "length": [
+        1
+      ],
+      "hash": [
+        1,
+        2
+      ],
+      "spki": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        7
+      ],
+      "all": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    "library_tls13_elf_sha256": {
+      "orig": "0f8ef40eeac4a78949233105f66d0ecddb722340caf8dbcbdf0b0c1ddb0d43d4",
+      "length": "019481e87074f4365e4cb87f527789fc1b0dea13689ea0d5b1f527a07dd63faa",
+      "hash": "7bbd1ba9fbf2f26f1a7f1462143f6145e89d8779804caaa585f5ee4aac240c29",
+      "spki": "2f33be9126bdbd59989c102994215cd0ed2e1854a0bcad43a71714d8d3ea4ac2",
+      "all": "fa229045eb32499392e6a63f0d67b9589634a5553606b30a7d0e40fc7b5f0094"
+    },
+    "all_and_candidate_load_sha256": "7dc71fa4088c50f821a0425618964ccc62d8411ab70c85630a329ed8a5d1d1b2"
+  }
+}

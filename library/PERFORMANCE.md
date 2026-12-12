@@ -1,5 +1,17 @@
 # PalmTLS performance review
 
+## ARM X.509 certificate decoding
+
+Compared with `d893a61`, mean cold TLS 1.3 opens with eight trust
+anchors fell from 184.00 to 174.00 ms on the PXA255 emulator (5.43%)
+and 188.50 to 179.17 ms on the PXA270 (4.95%). All four chains
+improved on both boards. Pooled warm and resumed medians held at 80
+and 60 ms. With 32 P-256 roots, certificate decoding took 21.3% less
+time on the PXA255 and 22.9% less on the PXA270. Trust setup fell by
+31 ms on each board. Full ARM grew 584 bytes. The native ARM image
+and standalone 68K resources stayed byte-identical.
+[Timings, instruction counts and parser checks](bench/baselines/2026-12-11-arm-x509)
+
 ## ARM trust anchor import
 
 Compared with `3c9f771`, moving the PEM footer scan to ARM and speeding

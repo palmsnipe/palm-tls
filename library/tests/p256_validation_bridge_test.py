@@ -13,7 +13,7 @@ root = Path(__file__).resolve().parents[1]
 source = (root / 'src/tls_armlet.c').read_text()
 bridge = source[source.index('/* Exact domain checks'):source.index('int PalmTlsArmletP256Multiply(')]
 private_bridge = source[source.index('int PalmTlsArmletP256KeyGen('):source.index('static Boolean IsP256Order')]
-known_answer = source[source.index('static const UInt8 kP256Generator'):source.index('static Boolean RunSha256KnownAnswer')]
+known_answer = source[source.index('static const UInt8 kP256Generator'):source.index('static void InitSha256Request')]
 verify_bridge = source[source.index('int PalmTlsArmletVerifyP256Hash'):source.index('int PalmTlsArmletP256OrderReduce')]
 errors = (root.parent / '.palm-tls/src/wolfssl/wolfssl/wolfcrypt/error-crypt.h').read_text()
 defines = '\n'.join('#define ' + name + ' ' + re.search(r'\b' + name + r'\s*=\s*(-?\d+)', errors).group(1)
