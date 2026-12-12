@@ -192,7 +192,12 @@ and a result point. [Agreement measurements](bench/baselines/2026-12-10-arm-agre
 For a general point Q, the ARMlet builds Q, 3Q, …, 31Q by repeatedly
 adding 2Q at a shared Jacobian Z. Each new row stores the ratio of
 successive Z values. A backward pass converts all rows to affine form
-with one inversion and no separate product array.
+with one inversion and no separate product array. The table depends
+only on the public peer. Before reading the scalar, the ARMlet uses
+binary extended GCD to invert the final table Z modulo the field
+prime. For a Montgomery input zR it starts the coefficient at R²,
+giving R²/(zR) = R/z. A zero doubling Z or zero difference between
+successive X inputs stops table construction before the inverse.
 
 The ARMlet reduces the scalar modulo the group order n and selects
 the odd representative k or n−k with a mask. Starting at Q, it performs
@@ -221,11 +226,14 @@ ARMlet coordinates.
 ECDSA verification prepares `w=s^-1 mod n`, `u1=e*w mod n` and `u2=r*w mod n`
 in one additional native call. Order arithmetic has its own 8-by-32-bit
 Montgomery reducer because the group order `n` differs from the field prime
-`p`. A binary extended-GCD inverse operates only on public signature `s`;
-it is variable-time and is never used for private-key or signing operations.
+`p`. The same ARM binary inverse used for the peer table takes modulus
+`n` and initial coefficient one for public signature `s`. It keeps all
+eight limbs in registers across consecutive shifts. This routine is
+variable-time and accepts only public inputs.
 All inputs and outputs retain the byte-safe big-endian request ABI. The bridge
 marshals every input before writing results, preserving wolfSSL's aliased
 `u1=e` and `u2=w` buffers.
+[Public inversion tests and timings](bench/baselines/2026-12-11-arm-p256-public-inverse)
 
 For built-in P-256 verification, the ARMlet compares the public signature
 directly with the Jacobian result. It checks whether `X` equals `r*Z^2` or,
@@ -375,15 +383,16 @@ Protocol control, certificate parsing, memory management and NetLib
 callbacks run through PACE. Unsupported AES key sizes or nonce lengths use
 wolfSSL's 68K implementation.
 
-P-256 field inversion uses a fixed addition chain with 255 squarings and
-12 multiplications, replacing 256 squarings and 128 multiplications. Its
-schedule is independent of the field value and is shared by all ARM CPUs.
+P-256 affine output mapping uses a fixed addition chain with 255 squarings
+and 12 multiplications. Its schedule is independent of the field value
+and is shared by all ARM CPUs. It also handles the final map after
+private scalar multiplication.
 The ARMv4T multiplier keeps eight running product words in registers.
 Squaring accumulates each of the 28 off-diagonal products once, doubles
 their sum and adds the eight diagonal squares. Both operations reduce the
 full 512-bit product using the sparse P-256 prime, support in-place results
-and erase the 64-byte product buffer. The separate group-order arithmetic
-is unchanged. [P-256 measurements and reduction details](bench/baselines/2026-12-08-arm-p256)
+and erase the 64-byte product buffer.
+[P-256 measurements and reduction details](bench/baselines/2026-12-08-arm-p256)
 
 On ARM devices the 68K part of wolfSSL runs under PACE. Its binary integer
 importer reads big-endian byte pairs directly into 16-bit TFM digits,

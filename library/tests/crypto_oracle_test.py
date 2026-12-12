@@ -990,9 +990,14 @@ def secret_scalar_traces(backend):
         scalars = (1, N - 1, int('10' * 32, 16), N + 30)
         comb = signed_comb_scalars()[0]
         draws = (1, (N << 64) - 1, (N << 64) + 1, (1 << 320) - 1, comb, N - comb)
-        for name, base, inputs in (('fixed base', G, scalars + (comb, N - comb, N - 2)),
-                                   ('general point', multiply(7, G), scalars + (signed_window_scalar(),)),
-                                   ('key generation', None, draws)):
+        general = scalars + (signed_window_scalar(),)
+        for name, base, mapped, inputs in (
+                ('fixed base', G, False, scalars + (comb, N - comb, N - 2)),
+                ('general point', multiply(7, G), False, general),
+                ('mapped peer', multiply(11, G), True, general),
+                ('key generation', None, False, draws)):
+            # Table normalization may depend on the peer. Hold it fixed
+            # while testing private scalars, including the final affine map.
             reference=None
             for scalar in inputs:
                 digest=hashlib.sha256();events[:]=[0,0]
@@ -1001,6 +1006,7 @@ def secret_scalar_traces(backend):
                     data[LEFT:LEFT + 40] = scalar.to_bytes(40, 'big')
                 else:
                     data = request(1)
+                    data[1] = mapped
                     data[LEFT:LEFT + 32] = integer(scalar)
                     data[RIGHT:RIGHT + 64] = point(base)
                 assert backend.invoke(data)==SUCCESS
@@ -1125,6 +1131,17 @@ def p256(backend, rng):
     y = pow(b, (P + 1) // 4, P)
     assert y * y % P == b
     products.append((signed, (0, y)))
+    # Reject a zero doubling Z before attempting the public inversion.
+    # For the malformed peer (3, 4), Z is nonzero but the first two
+    # rescaled X coordinates coincide, so the next Z would be zero.
+    for peer in ((0, 0), (G[0], 0), (G[0], P), (3, 4)):
+        data = request(1)
+        data[1] = 1
+        data[LEFT:LEFT + 32] = integer(signed)
+        data[RIGHT:RIGHT + 64] = point(peer)
+        data[OUTPUT:] = b'\xa5' * (REQUEST_SIZE - OUTPUT)
+        original = data.copy()
+        assert backend.invoke(data) == ERROR and data == original, 'zero table Z'
     for scalar, base, mapped in itertools.product((0, N), (G, q), (False, True)):
         data = request(1)
         data[1] = mapped
@@ -1207,15 +1224,22 @@ def order_scalars(backend, rng):
     vectors = [(e, edges[i], s) for e in (0, 1, N - 1, N, N + 1, 2**256 - 1)
                for i, s in enumerate(edges)]
     vectors += [(2**256 - 1, N - 1, 1 << bit) for bit in range(256)]
+    # With s = n - 2^i the first odd difference needs i shifts. Also
+    # exercise odd operands whose low word alone looks like one.
+    for bit in range(32, 256, 32):
+        for i in (bit - 1, bit, bit + 1):
+            vectors.extend(((N, N - 1, N - (1 << i)), (N + 1, 1, (1 << i) + 1)))
     vectors += [(rng.getrandbits(256), rng.randrange(1, N), rng.randrange(1, N))
                 for _ in range(128)]
     for index, (e, r, s) in enumerate(vectors):
         data = request(6)
         data[LEFT:LEFT + 96] = integer(e) + integer(r) + integer(s)
-        assert backend.invoke(data, index % 4) == SUCCESS, ('order scalars', index)
+        data[OUTPUT:] = b'\xa5' * (REQUEST_SIZE - OUTPUT)
+        expected = data.copy()
         inverse = pow(s, -1, N)
-        expected = integer(e * inverse % N) + integer(r * inverse % N) + integer(inverse)
-        assert data[OUTPUT:OUTPUT + 96] == expected, ('order oracle', index)
+        expected[OUTPUT:OUTPUT + 96] = integer(e * inverse % N) + integer(r * inverse % N) + integer(inverse)
+        assert backend.invoke(data, index % 4) == SUCCESS, ('order scalars', index)
+        assert data == expected, ('order oracle', index)
     for r, s in ((0, 1), (1, 0), (N, 1), (1, N), (N + 1, 1), (1, N + 1),
                  (2**256 - 1, 1), (1, 2**256 - 1)):
         data = request(6)

@@ -1,0 +1,13 @@
+cpu,modulus,set,calls,min_instructions,median_instructions,max_instructions,stack_access_bytes
+ti925t,n,edges,67,16,5654,20350,36
+ti925t,n,random,256,18579,19790.0,20492,36
+ti925t,p,edges,67,16,5317,19348,36
+ti925t,p,random,256,18878,19804.0,20715,36
+pxa255,n,edges,67,16,5654,20350,36
+pxa255,n,random,256,18579,19790.0,20492,36
+pxa255,p,edges,67,16,5317,19348,36
+pxa255,p,random,256,18878,19804.0,20715,36
+pxa270,n,edges,67,16,5654,20350,36
+pxa270,n,random,256,18579,19790.0,20492,36
+pxa270,p,edges,67,16,5317,19348,36
+pxa270,p,random,256,18878,19804.0,20715,36

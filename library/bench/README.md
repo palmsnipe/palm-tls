@@ -51,7 +51,8 @@ These comparisons cover cold, warm and resumed connections on cp-uarm at
 [ARM engine relocation and session calls against 757f739](baselines/2026-12-11-arm-relocate) ·
 [ARM TLS 1.3 AES-GCM key setup against 61f2c10](baselines/2026-12-11-arm-aes-keys) ·
 [ARM public RSA conversion against 7d13372](baselines/2026-12-11-arm-rsa-conversion) ·
-[ARM signed P-256 generator comb against 9354b96](baselines/2026-12-11-arm-p256-comb)
+[ARM signed P-256 generator comb against 9354b96](baselines/2026-12-11-arm-p256-comb) ·
+[ARM public P-256 inversions against 2ded77b](baselines/2026-12-11-arm-p256-public-inverse)
 
 ## DragonBall TLS 1.3 handshakes
 

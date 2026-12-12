@@ -3545,6 +3545,117 @@ static u32 PointAddSameZ(Point256 *resultP, Point256 *stepP,
     return 1;
 }
 
+#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
+/* Binary extended GCD for PUBLIC operands only. Each buffer contains
+ * eight words of a GCD operand followed by eight of its coefficient.
+ * Start with (a, scale) and (m, 0), with m prime and 0 < a < m.
+ * Each pair (u, x) maintains u*scale = a*x mod m. The two operands
+ * become odd, then each step replaces the larger by their difference
+ * stripped of all factors of two. The operands remain coprime, so
+ * they cannot be equal before one of them reaches 1. Only the
+ * first operand changes, so we need to test only that one for 1.
+ * Return the address of the corresponding coefficient. */
+#define P256_GCD_CHAIN(base, first, next) \
+    "ldmia " #base "!, {r3, r12}\n\t" \
+    #first " r4, r4, r3\n\t" \
+    #next " r5, r5, r12\n\t" \
+    "ldmia " #base "!, {r3, r12}\n\t" \
+    #next " r6, r6, r3\n\t" \
+    #next " r7, r7, r12\n\t" \
+    "ldmia " #base "!, {r3, r12}\n\t" \
+    #next " r8, r8, r3\n\t" \
+    #next " r9, r9, r12\n\t" \
+    "ldmia " #base ", {r3, r12}\n\t" \
+    #next " r10, r10, r3\n\t" \
+    #next " r11, r11, r12\n\t" \
+    "sub " #base ", " #base ", #24\n\t"
+
+__attribute__((naked, noinline))
+static const u32 *InvertPublic(u32 *first, u32 *second, const u32 *modulus)
+{
+    __asm__ volatile(
+        "push {r4-r11, lr}\n\t"
+        "ldmia r0, {r4-r11}\n\t"
+        /* For even a, first remove its powers of two. Subtracting the
+         * other coefficient below is harmless since it is still zero. */
+        "tst r4, #1\n\t"
+        "beq 3f\n\t"
+        "1:\n\t"
+        "cmp r4, #1\n\t"
+        "bne 2f\n\t"
+        "orr r3, r5, r6\n\t"
+        "orr r3, r3, r7\n\t"
+        "orr r3, r3, r8\n\t"
+        "orr r3, r3, r9\n\t"
+        "orr r3, r3, r10\n\t"
+        "orrs r3, r3, r11\n\t"
+        "beq 9f\n\t"
+
+        "2:\n\t"
+        P256_GCD_CHAIN(r1, subs, sbcs)
+        "bcs 3f\n\t"
+        /* Exchange the pairs and take the absolute difference. */
+        "mov r3, r0\n\t"
+        "mov r0, r1\n\t"
+        "mov r1, r3\n\t"
+        "rsbs r4, r4, #0\n\t"
+        "rscs r5, r5, #0\n\t"
+        "rscs r6, r6, #0\n\t"
+        "rscs r7, r7, #0\n\t"
+        "rscs r8, r8, #0\n\t"
+        "rscs r9, r9, #0\n\t"
+        "rscs r10, r10, #0\n\t"
+        "rsc r11, r11, #0\n\t"
+        /* Keep the difference in registers until it is odd. */
+        "3: mov lr, #0\n\t"
+        "4:\n\t"
+        P256_ARM_SHIFT_RIGHT("lsr #1")
+        "add lr, lr, #1\n\t"
+        "tst r4, #1\n\t"
+        "beq 4b\n\t"
+        "stmia r0!, {r4-r11}\n\t"
+
+        /* x = x-y mod m, then halve x once for each shift above. */
+        "ldmia r0, {r4-r11}\n\t"
+        "add r1, r1, #32\n\t"
+        P256_GCD_CHAIN(r1, subs, sbcs)
+        "sub r1, r1, #32\n\t"
+        "bcs 5f\n\t"
+        P256_GCD_CHAIN(r2, adds, adcs)
+        "5: lsrs r3, r4, #1\n\t"
+        "bcc 6f\n\t"
+        /* For odd x, include bit 256 of x+m in the right shift. */
+        P256_GCD_CHAIN(r2, adds, adcs)
+        "6:\n\t"
+        P256_ARM_SHIFT_RIGHT("rrx")
+        "subs lr, lr, #1\n\t"
+        "bne 5b\n\t"
+        "stmia r0, {r4-r11}\n\t"
+        "sub r0, r0, #32\n\t"
+        "ldmia r0, {r4-r11}\n\t"
+        "b 1b\n\t"
+
+        "9: add r0, r0, #32\n\t"
+        "pop {r4-r11, lr}\n\t"
+        "bx lr\n\t"
+    );
+}
+#undef P256_GCD_CHAIN
+#undef P256_ARM_SHIFT_RIGHT
+
+static __attribute__((noinline)) void InverseScaledPublic(
+    u32 *result, const u32 *a, const u32 *modulus, const u32 *scale)
+{
+    u32 first[16], second[16];
+    __builtin_memcpy(first, a, 32);
+    __builtin_memcpy(first + 8, scale, 32);
+    __builtin_memcpy(second, modulus, 32);
+    __builtin_memset(second + 8, 0, 32);
+    const u32 *inverse = InvertPublic(first, second, modulus);
+    __builtin_memcpy(result, inverse, 32);
+}
+#endif
+
 /* The peer Q is public. Keep 2Q at the same Z as the current odd
  * multiple. No odd multiple through 29Q equals +/-2Q for valid Q. */
 static u32 BuildOddWindow(Point256 *tableP)
@@ -3568,7 +3679,13 @@ static u32 BuildOddWindow(Point256 *tableP)
     /* Normalize X and Y in reverse with one inversion. Multiplying
      * by each stored ratio recovers the previous inverse Z. Q was
      * already affine, so no prefix-product array is needed. */
+#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
+    /* Only the public peer determines this nonzero Z. For Z=zR the
+     * coefficient R^2/Z = R/z keeps its inverse in Montgomery form. */
+    InverseScaledPublic(inverse.v, twice.z.v, kP.v, kR2.v);
+#else
     FeInverse(&inverse, &twice.z);
+#endif
     for (u32 i = P256_WINDOW_ROWS - 1U; i > 0; i--) {
         FeSquare(&squared, &inverse);
         FeMultiply(&cubed, &squared, &inverse);
@@ -3793,6 +3910,12 @@ static void OrderSubtractMod(Order256 *resultP, const Order256 *leftP,
     OrderAddModulus(resultP, 0U - borrow);
 }
 
+#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
+static void OrderInverse(Order256 *resultP, const Order256 *valueP)
+{
+    InverseScaledPublic(resultP->v, valueP->v, kOrder.v, kOne.v);
+}
+#else
 /* The binary inverse uses public coefficients, so skip a zero correction. */
 static void OrderSubtractModPublic(Order256 *resultP, const Order256 *leftP,
                                    const Order256 *rightP)
@@ -3801,63 +3924,6 @@ static void OrderSubtractModPublic(Order256 *resultP, const Order256 *leftP,
         OrderAddModulus(resultP, 0xffffffffU);
 }
 
-#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
-/* Shift through the carry flag, starting with the most-significant limb. */
-__attribute__((naked, noinline))
-static void OrderShiftRight(Order256 *valueP)
-{
-    __asm__ volatile(
-        "push {r4-r11}\n\t"
-        "ldmia r0, {r4-r11}\n\t"
-        P256_ARM_SHIFT_RIGHT("lsr #1")
-        "stmia r0, {r4-r11}\n\t"
-        "pop {r4-r11}\n\t"
-        "bx lr\n\t"
-    );
-}
-
-/* All inverse coefficients are public. Make the value even before halving. */
-__attribute__((naked, noinline))
-static void OrderHalfModWithOrder(Order256 *valueP, const Order256 *orderP)
-{
-    __asm__ volatile(
-        "push {r4-r11}\n\t"
-        "ldmia r0, {r4-r11}\n\t"
-        "tst r4, #1\n\t"
-        "beq 1f\n\t"
-        "ldr r3, [r1, #0]\n\t"
-        "adds r4, r4, r3\n\t"
-        "ldr r3, [r1, #4]\n\t"
-        "adcs r5, r5, r3\n\t"
-        "ldr r3, [r1, #8]\n\t"
-        "adcs r6, r6, r3\n\t"
-        "ldr r3, [r1, #12]\n\t"
-        "adcs r7, r7, r3\n\t"
-        "ldr r3, [r1, #16]\n\t"
-        "adcs r8, r8, r3\n\t"
-        "ldr r3, [r1, #20]\n\t"
-        "adcs r9, r9, r3\n\t"
-        "adcs r10, r10, #0\n\t"
-        "ldr r3, [r1, #28]\n\t"
-        "adcs r11, r11, r3\n\t"
-        "b 2f\n\t"
-        /* The even case needs a zero carry into the top word. */
-        "1: cmn r4, #0\n\t"
-        "2:\n\t"
-        P256_ARM_SHIFT_RIGHT("rrx")
-        "stmia r0, {r4-r11}\n\t"
-        "pop {r4-r11}\n\t"
-        "bx lr\n\t"
-    );
-}
-
-static void OrderHalfMod(Order256 *valueP)
-{
-    OrderHalfModWithOrder(valueP, &kOrder);
-}
-
-#undef P256_ARM_SHIFT_RIGHT
-#else
 static void OrderShiftRight(Order256 *valueP)
 {
     u32 top = 0;
@@ -3892,7 +3958,6 @@ static void OrderHalfMod(Order256 *valueP)
     }
     valueP->v[7] = (u32)(sum >> 1);
 }
-#endif
 
 static void OrderInverse(Order256 *resultP, const Order256 *valueP)
 {
@@ -3921,6 +3986,7 @@ static void OrderInverse(Order256 *resultP, const Order256 *valueP)
     }
     *resultP = OrderIsValue(&u, 1) ? x : y;
 }
+#endif
 
 static void OrderMultiply(Order256 *resultP, const Order256 *leftP,
                           const Order256 *rightP)

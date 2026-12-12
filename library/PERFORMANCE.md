@@ -1,5 +1,20 @@
 # PalmTLS performance review
 
+## ARM public P-256 inversion
+
+Against `2ded77b`, preparing the ECDSA verification scalars took
+49.56% less time on the emulated Tungsten E2 and 50.35% less on the
+emulated Palm TX. The point check still dominates verification.
+Together the two ARM calls used 2.18% fewer instructions for the
+sample signature. Multiplying a peer point and mapping the result
+took 5.37% less time on the E2 and 3.26% less on the TX.
+
+Mean TLS 1.3 open time across both boards fell from 87.58 to 86.42 ms.
+The median stayed at 70 ms. The 10 ms guest tick and shared host limit
+the precision of this comparison. Each ARM package shrank by 360 bytes.
+All 68K resources matched the previous build.
+[Public inversion measurements and checks](bench/baselines/2026-12-11-arm-p256-public-inverse)
+
 ## ARM P-256 generator multiplication
 
 Against `9354b96`, a signed six-tooth comb cut median P-256 key generation

@@ -1,0 +1,99 @@
+{
+  "baseline_commit": "2ded77bd02c36d490c0cc3bf4aae41c980ecb740",
+  "packages": {
+    "PalmTLS68K-Modern.prc": {
+      "baseline_bytes": 496761,
+      "candidate_bytes": 496761,
+      "baseline_sha256": "8b4ec1c4d61b61e6acc7f23a47ec30fd16c85e185f982e80d987b7f3d544a9cd",
+      "candidate_sha256": "8b4ec1c4d61b61e6acc7f23a47ec30fd16c85e185f982e80d987b7f3d544a9cd",
+      "changed": []
+    },
+    "PalmTLS68K-TLS13.prc": {
+      "baseline_bytes": 313541,
+      "candidate_bytes": 313541,
+      "baseline_sha256": "db8ecf9656e7c395090a77575d6c43f93bd16a194f6b926739e747ae1c4eb0a4",
+      "candidate_sha256": "db8ecf9656e7c395090a77575d6c43f93bd16a194f6b926739e747ae1c4eb0a4",
+      "changed": []
+    },
+    "PalmTLS68K.prc": {
+      "baseline_bytes": 649123,
+      "candidate_bytes": 649123,
+      "baseline_sha256": "e9320f943255f17858ed4492b238ebf9557915810d5c3f921e231239655dad0e",
+      "candidate_sha256": "e9320f943255f17858ed4492b238ebf9557915810d5c3f921e231239655dad0e",
+      "changed": []
+    },
+    "PalmTLSArm-Browser.prc": {
+      "baseline_bytes": 400257,
+      "candidate_bytes": 399897,
+      "baseline_sha256": "6fd81e4435587693375aa6087746ba67790d523ef944687467903497cfa67298",
+      "candidate_sha256": "7ddfe0afda4133b9533f5ef3ec8a8af9b98461a9245cdb6a2c42d1217b45173a",
+      "changed": [
+        "armc:1"
+      ]
+    },
+    "PalmTLSArm-Modern.prc": {
+      "baseline_bytes": 555197,
+      "candidate_bytes": 554837,
+      "baseline_sha256": "63d6b50ccc6032d7e057554a219ec65150907c9c053a881d470d59b10818635e",
+      "candidate_sha256": "4daef20ba7c7f5b9e98cd4fb513eae4c34492d8cadd8428686024c8462dc4b22",
+      "changed": [
+        "armc:1"
+      ]
+    },
+    "PalmTLSArm-TLS13.prc": {
+      "baseline_bytes": 384237,
+      "candidate_bytes": 383877,
+      "baseline_sha256": "d5b4c12bf2961c06dbb9793be52d21e466c67bec2d41c0ce695632b917d5c5dc",
+      "candidate_sha256": "f4d7f8ebf7e047277a712ae2d119ba17dcb0f98fe24675adf11f64ddaa966d54",
+      "changed": [
+        "armc:1"
+      ]
+    },
+    "PalmTLSArm.prc": {
+      "baseline_bytes": 713389,
+      "candidate_bytes": 713029,
+      "baseline_sha256": "d78a5307d32a7d0db2be7666a74ed29fea6d6a38d9dd02fe1c68ebc0cd8e43d6",
+      "candidate_sha256": "372040ece11bd8609ca822a0b2e9626ac5aa13b010ee099b365bb8bee7c18fd9",
+      "changed": [
+        "armc:1"
+      ]
+    }
+  },
+  "identical_arm_engine_elf_sha256": {
+    "library-tls13.elf": "289861ccef2d5e0916699ae3a756a792151688ca68556f8fe01cb551ece15e34",
+    "library-tls11.elf": "1b625977360137d1ed9fc9a2b3538080537e2c3940511ae35bcd3f13a4042a76",
+    "library-browser.elf": "c2ae71dcef5e9182a83fc9fcbecdf0011f18f8d3eace6b0a3fc11ee29e03d884",
+    "library.elf": "79872944cb66d38745a30313d42fa0a58292dde5294301c4b2bcd56a3e04a314"
+  },
+  "files_sha256": {
+    "instructions.csv": "311693140790033e78900b7cf342d12b397d211a8db2b9b8645fb66dec0ccdcb",
+    "stack.csv": "1053d8ce38e01e70786fc9903df879aa191b6bf89aa7578e4b08f4d86984acc9",
+    "inverse.csv": "e6ba627cfb1e24ce676bd48096afe04d9a914212f78e9dc2ec466e1cde88fd8c",
+    "public.csv": "0bcf7b4cb58405c1888b3333fc43b6c9c52cffaf39d03ddf1abf3fc455a72016",
+    "windows.csv": "1aed1aa4658e72e12487042db99d7821fe5ac6e55e3128c517fbd7962bf7b12f",
+    "baseline-keygen-traces.csv": "2aacdb3cc913fe4951bfbc66faae9869275bf03ad7dc582e0aed75d21edb686b",
+    "keygen-traces.csv": "a25aa3831fb67957e4e772be625c80a72ca078080ddd4cd79dedcea33a35178a"
+  },
+  "control_cases": {
+    "instructions": {
+      "samples": 64,
+      "identical": 64
+    },
+    "stack": {
+      "samples": 16,
+      "identical": 16
+    }
+  },
+  "armc": {
+    "baseline": {
+      "bytes": 55660,
+      "sha256": "05424e6b6b1cf78f98a37d5d7bc1147aa58f6d4eab8ea30ad4f60ddb36fbea86"
+    },
+    "candidate": {
+      "bytes": 55300,
+      "sha256": "d44019ec25ef4416b3e1ee9d5e4221b314db7e4b8adadfbedc4bda12590693c6"
+    }
+  },
+  "identical_p256_comb.inc_sha256": "d36cf8d5000fa08088b13df67695af100f77c6062fdbc0931906b2128501316a",
+  "identical_p256_comb_68k.inc_sha256": "5cd9d0cb32e066e3b238e7763f245d3c1782753df4aa75536832890604afc191"
+}
