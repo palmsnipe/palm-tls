@@ -79,6 +79,13 @@
  * writable scratch address, size, halfword offset list, count, target base.
  * Only scratch is modified. Discard it on error. */
 #define PALM_TLS_ARMLET_COMMAND_RELOCATE 23
+/* Header byte 1 is the key length (16 or 32), byte 2 is reserved.
+ * The first 32 bytes of left hold the raw key and are erased on return.
+ * A native cache starts at the next aligned address after those bytes.
+ * Output holds 60 big-endian schedule words (zero padded), then H. */
+#define PALM_TLS_ARMLET_COMMAND_AES_GCM_PREPARE 24
+#define PALM_TLS_ARMLET_GCM_SCHEDULE_BYTES 240
+#define PALM_TLS_ARMLET_GCM_PREPARE_CACHE_OFFSET (PALM_TLS_ARMLET_LEFT_OFFSET + 32)
 #define PALM_TLS_ARMLET_GCM_CACHE_INIT 1
 #define PALM_TLS_ARMLET_GCM_CACHE_ADDRESS 84
 #define PALM_TLS_ARMLET_GCM_CACHE_BYTES 756

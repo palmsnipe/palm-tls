@@ -579,6 +579,58 @@ def aes_whole(backend, rng):
 
 AES_CACHE_SIZE = 756
 
+# FIPS 197 Appendix A.1 and A.3 expanded keys, paired with the GCM subkey
+# H = AES-ECB(key, 0^128), computed independently with Node's createCipheriv.
+AES_KEY_VECTORS = (
+    (16, bytes.fromhex("""
+        2b7e1516 28aed2a6 abf71588 09cf4f3c
+        a0fafe17 88542cb1 23a33939 2a6c7605
+        f2c295f2 7a96b943 5935807a 7359f67f
+        3d80477d 4716fe3e 1e237e44 6d7a883b
+        ef44a541 a8525b7f b671253b db0bad00
+        d4d1c6f8 7c839d87 caf2b8bc 11f915bc
+        6d88a37a 110b3efd dbf98641 ca0093fd
+        4e54f70e 5f5fc9f3 84a64fb2 4ea6dc4f
+        ead27321 b58dbad2 312bf560 7f8d292f
+        ac7766f3 19fadc21 28d12941 575c006e
+        d014f9a8 c9ee2589 e13f0cc8 b6630ca6
+    """), bytes.fromhex('7df76b0c1ab899b33e42f047b91b546f')),
+    (32, bytes.fromhex("""
+        603deb10 15ca71be 2b73aef0 857d7781
+        1f352c07 3b6108d7 2d9810a3 0914dff4
+        9ba35411 8e6925af a51a8b5f 2067fcde
+        a8b09c1a 93d194cd be49846e b75d5b9a
+        d59aecb8 5bf3c917 fee94248 de8ebe96
+        b5a9328a 2678a647 98312229 2f6c79b3
+        812c81ad dadf48ba 24360af2 fab8b464
+        98c5bfc9 bebd198e 268c3ba7 09e04214
+        68007bac b2df3316 96e939e4 6c518d80
+        c814e204 76a9fb8a 5025c02d 59c58239
+        de136967 6ccc5a71 fa256395 9674ee15
+        5886ca5d 2e2f31d7 7e0af1fa 27cf73c3
+        749c47ab 18501dda e2757e4f 7401905a
+        cafaaae3 e4d59b34 9adf6ace bd10190d
+        fe4890d1 e6188d0b 046df344 706c631e
+    """), bytes.fromhex('e568f68194cf76d6174d4cc04310a854')),
+)
+
+
+def aes_key_setup(backend, skew, length, reserved=0, schedule=None, h=None, cache=None):
+    data = bytearray(b'\xa5' * REQUEST_SIZE)
+    data[:4] = bytes((1, length, reserved, 24))
+    if schedule is not None:
+        data[LEFT:LEFT + length] = schedule[:length]
+    expected = data.copy()
+    expected[LEFT:LEFT + 32] = bytes(32)
+    start = LEFT + 32 + (-skew & 3)
+    if schedule is not None:
+        expected[start:start + AES_CACHE_SIZE] = cache
+        expected[OUTPUT:OUTPUT + 256] = schedule.ljust(240, b'\0') + h
+    status = ERROR if schedule is None else SUCCESS
+    assert backend.invoke(data, skew) == status, ('GCM key status', length, reserved, skew)
+    assert data == expected, ('GCM key export, key wipe or guards', length, reserved, skew)
+    return data[start:start + AES_CACHE_SIZE]
+
 
 def aes_cache_attach(data, memory, base, cache, prepare, origin=None, slot=0):
     """Place one or more caller-owned key contexts after the guarded I/O buffers."""
@@ -609,6 +661,9 @@ def aes_cached(backend, rng):
     keys = [make(n) for n in (16, 16, 32, 32)]
     inputs = [dict(key=key, nonce=make(12), aad=make(aad), plaintext=make(size))
               for key in keys for size, aad in specs]
+    for length, schedule, _ in AES_KEY_VECTORS:
+        inputs.extend(dict(key=schedule[:length].hex(), nonce=make(12), aad=make(13),
+                           plaintext=make(513)) for _ in specs)
     cases = json.loads(subprocess.check_output(['node', str(Path(__file__).with_name('aes_oracle.mjs'))],
                                               input=json.dumps(inputs).encode()))
     cases = [cases[i:i + len(specs)] for i in range(0, len(cases), len(specs))]
@@ -725,7 +780,25 @@ def aes_cached(backend, rng):
             check(1, 1, 1, prepare, decrypt=True, invalid=field)
         for field in (48, 52, 60, 'request'):
             check(1, 2, 1, prepare, decrypt=True, overlap_field=field)
-    return count
+
+    # Command 24 must emit the same context as a record that prepares its own
+    # cache. Move it out of the request and use it on hits with a poisoned key.
+    setups = 0
+    for key, (length, schedule, h) in enumerate(AES_KEY_VECTORS, start=len(keys)):
+        check(key, 0, 0, True)
+        reference = pool[:AES_CACHE_SIZE]
+        for skew in range(4):
+            pool[:AES_CACHE_SIZE] = aes_key_setup(backend, skew, length, schedule=schedule,
+                                                   h=h, cache=reference)
+            setups += 1
+            check(key, skew + 1, 0, False)
+            check(key, skew + 1, 0, False, decrypt=True)
+    for skew in range(4):
+        for length, reserved in ((0, 0), (15, 0), (17, 0), (24, 0), (31, 0), (33, 0),
+                                 (255, 0), (16, 1), (32, 255)):
+            aes_key_setup(backend, skew, length, reserved)
+            setups += 1
+    return count, setups
 
 
 def field_request(operation, a, b, count=1):
@@ -1518,7 +1591,7 @@ def main():
     chacha_records = chacha(backend, rng)
     records = aes(backend, rng)
     whole_records = aes_whole(backend, random.Random(0x47434d))
-    cached_records = aes_cached(backend, random.Random(0x43414348))
+    cached_records, key_setups = aes_cached(backend, random.Random(0x43414348))
     fields = field_arithmetic(backend)
     ed_fields = ed25519_field(backend, rng)
     products = generic_multiply(backend, random.Random(264))
@@ -1538,6 +1611,7 @@ def main():
     if isinstance(backend, Arm): secret_scalar_traces(backend)
     print(f'Crypto oracles passed ({args.cpu if args.arm_image else "host"}): '
           f'{chacha_records} ChaCha records, {records} streaming, {whole_records} whole and {cached_records} cached AES-GCM cases, '
+          f'{key_setups} AES-GCM key setups, '
           f'{fields} raw-field chains, {inverses} inversions/maps, '
           f'{multiplies} scalar products, {verifies} double-scalar cases, '
           f'{keygen_cases} P-256 key generation cases, {orders} order preparations, '

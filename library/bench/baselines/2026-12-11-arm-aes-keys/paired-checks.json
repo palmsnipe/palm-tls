@@ -1,0 +1,89 @@
+{
+  "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+  "mips": 100,
+  "frequency_hz": 100,
+  "native_sha256": "b553343a8c1feb458416165773b03874328b92b50bf9520fb398f44a2c30c3ed",
+  "candidate_library_sha256": "33c0bc71f3495a45bca7c137001f443a44d8e302d14e40babebf4d9a08dd2994",
+  "paired_library_sha256": "f13e54ffb5ce92b1503fb5e8eac5eeb0fe9f076d6b938114202fc6164442029f",
+  "paired_client_sha256": "52e12799d754764f1fe585709f0d3249e847627fc3df6f17529f884dfdaba919",
+  "paired_patch_sha256": "e1cac5febe031148dc6754b458b3967226accbbad0b1c2958553ea2ad889d662",
+  "paired_samples_sha256": "f770d0a343575a7c738d7b06a43e36dba5a55d4837be8d74ae27a72ebe3d5767",
+  "wolfssl_tls13_arm_archive_sha256": "246f6bbb2d260e4ee4a5e3b3b711c1637104dee415ca4e4670a4dfadcd6b7648",
+  "method": "One offline TLS 1.3 library and client run per board. The linked wc_AesGcmSetKey, wc_AesGcmEncrypt, dispatch checks, ciphertext and tag comparisons are timed. Aes initialization and final free are outside each batch. Each key width has 8 alternating pairs of 250 iterations per mode. The native resource matches the candidate exactly.",
+  "runs": {
+    "e2": {
+      "launch": {
+        "folder": "e2",
+        "wait_ms": 24,
+        "initial_other_emulators": 1,
+        "other_emulators_at_launch": 1,
+        "post_launch_checks": 26,
+        "checks_with_other_emulators": 23,
+        "peak_other_emulators_after_launch": 2
+      },
+      "session_sha256": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+      "database_zip_sha256": "339527eaae3010d301297b80ea1d17f7270eb0cb74b93e469ad0b50e89b81423",
+      "results_sha256": "116d5dab6775ff3d77f6a129f7a518e3e7b48c4fd394cce7487e56f34296e8a2"
+    },
+    "tx": {
+      "launch": {
+        "folder": "tx",
+        "wait_ms": 40,
+        "initial_other_emulators": 1,
+        "other_emulators_at_launch": 1,
+        "post_launch_checks": 26,
+        "checks_with_other_emulators": 23,
+        "peak_other_emulators_after_launch": 1
+      },
+      "session_sha256": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374",
+      "database_zip_sha256": "3cc4deadc5686feb09d06ac57cab7047c0d8b093ee51f48f51323ca71d09be45",
+      "results_sha256": "d7ce44615b254f846c8ddc3e173e65da93d3088b68ee9a603800576e8c57a0ed"
+    }
+  },
+  "summary": [
+    {
+      "board": "e2",
+      "bits": 128,
+      "legacy_ms": 0.925,
+      "prepared_ms": 0.27,
+      "legacy_median_ms": 0.92,
+      "prepared_median_ms": 0.28,
+      "mean_saved_pct": 70.81,
+      "improved": 8,
+      "held": 0
+    },
+    {
+      "board": "e2",
+      "bits": 256,
+      "legacy_ms": 1.1,
+      "prepared_ms": 0.28,
+      "legacy_median_ms": 1.1,
+      "prepared_median_ms": 0.28,
+      "mean_saved_pct": 74.55,
+      "improved": 8,
+      "held": 0
+    },
+    {
+      "board": "tx",
+      "bits": 128,
+      "legacy_ms": 0.945,
+      "prepared_ms": 0.27,
+      "legacy_median_ms": 0.96,
+      "prepared_median_ms": 0.28,
+      "mean_saved_pct": 71.43,
+      "improved": 8,
+      "held": 0
+    },
+    {
+      "board": "tx",
+      "bits": 256,
+      "legacy_ms": 1.095,
+      "prepared_ms": 0.28,
+      "legacy_median_ms": 1.08,
+      "prepared_median_ms": 0.28,
+      "mean_saved_pct": 74.43,
+      "improved": 8,
+      "held": 0
+    }
+  ]
+}

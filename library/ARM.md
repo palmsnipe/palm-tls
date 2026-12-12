@@ -48,13 +48,15 @@ scan. Cold opens, protocol switches and opens after purge still check the
 installed resources. See the [loader and session benchmarks](bench/baselines/2026-12-11-arm-relocate).
 
 AES-GCM acceleration tracks one wolfSSL `Aes` object per direction for each
-of the two session slots. The first eligible record allocates 759 bytes of
-nonmoving Palm heap for that key. Up to four allocations can coexist per
-engine (3,036 bytes plus allocator overhead). If an allocation fails, the
-single-call ARM path prepares the key in the request for each record until
-the next key installation. Additional objects beyond the four slots use
-wolfSSL's 68K implementation. Replacing or freeing a key, disabling ARM,
-and shutting down the engine erase and release the corresponding material.
+of the two session slots. The dedicated ARM TLS 1.3 engine allocates 759
+bytes of nonmoving Palm heap at key installation. Other engines allocate
+on the first eligible record. Up to four allocations can coexist per engine
+(3,036 bytes plus allocator overhead). If allocation fails during setup,
+the first record retries. If that allocation fails, the ARMlet prepares
+the key in the request on each record until the next key installation.
+Additional objects beyond the four slots use wolfSSL's 68K implementation.
+Replacing or freeing a key, disabling ARM, and shutting down the engine
+erase and release the corresponding native material.
 
 P-256 public-key validation preserves X/Y sign and canonical range checks,
 affine Z, and the curve equation. Only the built-in P-256 public path bypasses
@@ -326,8 +328,8 @@ original lookup order. The native ARM image is unchanged.
 
 AES-128-GCM and AES-256-GCM use a single `PceNativeCall` per TLS record.
 The 68K bridge passes the addresses of the AAD, input and output, the
-96-bit nonce, tag length and aligned key context. On first use, command
-18 takes the raw key, expands it and builds two 16-entry GHASH tables.
+96-bit nonce, tag length and aligned key context. Command 18 can prepare
+the context on the first record or reuse one prepared at key installation.
 Once prepared, the 756-byte context is read-only for that key. The
 bridge and ARMlet erase their raw-key copies. Each record starts with a
 fresh counter, tag mask and GHASH accumulator and clears its 64-byte
@@ -335,6 +337,17 @@ workspace on completion. Command 17 uses the existing request for all
 816 bytes of temporary state when heap allocation fails. The streaming
 START/UPDATE/FINAL command also remains available.
 [NIST SP 800-38D, sections 5.3 and 7](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38d.pdf)
+
+In the dedicated ARM TLS 1.3 engine, command 24 expands each AES-128 or
+AES-256 key once. It computes the GHASH subkey H and builds two 16-entry
+tables. It returns the native cache plus a big-endian schedule and H for
+wolfSSL. The bridge copies both results out of the shared request and
+clears it before returning. The complete software key remains usable for
+other IV lengths or after disabling acceleration. Two startup tests check
+the exported final round keys and H. If either test or a setup call fails,
+wolfSSL sets up the key and the first eligible record can still use the
+original command 18 path. AES-192 stays on the software path.
+[Key installation, record and connection measurements](bench/baselines/2026-12-11-arm-aes-keys)
 
 For records longer than 32 bytes, the ARMlet reuses the parts of the first
 two AES rounds that stay fixed as the low counter byte changes. The first

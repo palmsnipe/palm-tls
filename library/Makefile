@@ -162,18 +162,22 @@ $(PALM_BUILD)/tls_loader.o $(PALM_ARM_BUILD)/tls_loader.o: src/tls_loader.c \
 		src/tls_handshake_profile.h src/tls_arm_compat.h arm/armlet_abi.h | $(PALM_BUILD)
 	$(CC) $(COMMON_FLAGS) $(RESIDENT_FLAGS) -fno-builtin-memset \
 		-fno-tree-loop-distribute-patterns -c $< -o $@
+# The offline self-test allocates Aes locally. Match the ARM wolfSSL
+# archives' alignment settings so both sides agree on its layout.
+$(PALM_BUILD)/tls_engine_12.o $(PALM_BUILD)/tls_engine_13_arm.o $(PALM_BUILD)/tls_engine_browser.o: Makefile
+$(PALM_BUILD)/tls_engine_12.o: TLS12_ENGINE_FLAGS := -DPALM_WOLFSSL_ENABLE_ARMLET_MATH
 $(PALM_BUILD)/tls_engine_12_68k.o: TLS12_ENGINE_FLAGS := -DPALM_WOLFSSL_SLOT_CERT_CACHE
 $(PALM_BUILD)/tls_engine_12.o $(PALM_BUILD)/tls_engine_12_68k.o: src/tls_engine.c include/palm_tls.h src/tls_palm.h $(ENGINE_CONTROL_HEADERS) src/tls_drbg.h src/tls_handshake_profile.h src/tls_verify_profile.h $(WOLFSSL_SETTINGS) | $(PALM_BUILD)
 	$(CC) $(filter-out -mpcrel -fpic,$(COMMON_FLAGS)) -DPALM_TLS_ENGINE_PROTOCOL=12 \
 		-DPALM_WOLFSSL_TLS12_ONLY $(TLS12_ENGINE_FLAGS) -c $< -o $@
 $(PALM_BUILD)/tls_engine_13.o: TLS13_ENGINE_FLAGS := -DPALM_WOLFSSL_68K_X25519 $(P256_KEYSHARE_FLAG)
-$(PALM_BUILD)/tls_engine_13_arm.o: TLS13_ENGINE_FLAGS := -DPALM_WOLFSSL_PARSED_CA_CACHE -DPALM_WOLFSSL_WIDE_CERTS
+$(PALM_BUILD)/tls_engine_13_arm.o: TLS13_ENGINE_FLAGS := -DPALM_WOLFSSL_ENABLE_ARMLET_MATH -DPALM_WOLFSSL_PARSED_CA_CACHE -DPALM_WOLFSSL_WIDE_CERTS
 $(PALM_BUILD)/tls_engine_13.o $(PALM_BUILD)/tls_engine_13_arm.o: src/tls_engine.c include/palm_tls.h src/tls_palm.h $(ENGINE_CONTROL_HEADERS) src/tls_drbg.h src/tls_handshake_profile.h src/tls_verify_profile.h $(WOLFSSL_SETTINGS) | $(PALM_BUILD)
 	$(CC) $(filter-out -mpcrel -fpic,$(COMMON_FLAGS)) -DPALM_TLS_ENGINE_PROTOCOL=13 \
 		-DWOLFSSL_NO_TLS12 $(TLS13_ENGINE_FLAGS) -c $< -o $@
 $(PALM_BUILD)/tls_engine_browser.o: src/tls_engine.c include/palm_tls.h src/tls_palm.h $(ENGINE_CONTROL_HEADERS) src/tls_drbg.h src/tls_handshake_profile.h src/tls_verify_profile.h $(WOLFSSL_SETTINGS) | $(PALM_BUILD)
 	$(CC) $(filter-out -mpcrel -fpic,$(COMMON_FLAGS)) -DPALM_TLS_ENGINE_PROTOCOL=13 \
-		-DPALM_WOLFSSL_BROWSER -c $< -o $@
+		-DPALM_WOLFSSL_BROWSER -DPALM_WOLFSSL_ENABLE_ARMLET_MATH -c $< -o $@
 $(PALM_BUILD)/tls_engine_11.o: src/tls_engine.c include/palm_tls.h src/tls_palm.h $(ENGINE_CONTROL_HEADERS) src/tls_drbg.h src/tls_handshake_profile.h src/tls_verify_profile.h $(WOLFSSL_SETTINGS) | $(PALM_BUILD)
 	$(CC) $(filter-out -mpcrel -fpic,$(COMMON_FLAGS)) -DPALM_TLS_ENGINE_PROTOCOL=11 \
 		-DPALM_WOLFSSL_TLS11_ONLY -c $< -o $@

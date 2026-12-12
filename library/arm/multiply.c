@@ -1561,9 +1561,49 @@ static u32 GcmCacheOverlaps(__UINTPTR_TYPE__ cache, __UINTPTR_TYPE__ other, u32 
                            other - cache < PALM_TLS_ARMLET_GCM_CACHE_BYTES);
 }
 
-static u32 AesGcmRecord(volatile u8 *request)
+static void GcmExpandKey(const volatile u8 *key, u32 keyLength,
+                         GcmKeyMaterial *material, u8 *hash, u32 *x)
 {
     static const u8 zero[16] = {0};
+    u32 rounds = keyLength == 32 ? 14 : 10;
+    AesExpand(key, material->keys, keyLength, rounds);
+    /* Don't retain the end of a previous AES-256 schedule on rekey. */
+    if (keyLength == 16)
+        ClearSecret(material->keys + 44, 16 * sizeof(material->keys[0]));
+    AesEncrypt(material->keys, zero, hash, rounds);
+    for (u32 i = 0; i < 4; i++) x[i] = ReadBigEndian32(hash + 4 * i);
+    GhashMakeTable(material->high, x);
+    GhashMakeTable(material->low, x);
+}
+
+_Static_assert(PALM_TLS_ARMLET_GCM_PREPARE_CACHE_OFFSET + 3 + sizeof(GcmKeyCache)
+               <= PALM_TLS_ARMLET_OUTPUT_OFFSET, "cache overlaps AES schedule");
+_Static_assert(sizeof(((GcmKeyMaterial *)0)->keys) == PALM_TLS_ARMLET_GCM_SCHEDULE_BYTES,
+               "AES schedule size");
+
+static u32 AesGcmPrepare(volatile u8 *request)
+{
+    volatile u8 *key = request + PALM_TLS_ARMLET_LEFT_OFFSET;
+    volatile u8 *storage = request + PALM_TLS_ARMLET_GCM_PREPARE_CACHE_OFFSET;
+    volatile u8 *output = request + PALM_TLS_ARMLET_OUTPUT_OFFSET;
+    u32 length = request[1], x[4];
+    if ((length != 16 && length != 32) || request[2]) {
+        ClearSecret(key, 32);
+        return PALM_TLS_ARMLET_ERROR;
+    }
+    GcmKeyCache *cache = (GcmKeyCache *)(storage + (-(__UINTPTR_TYPE__)storage & 3U));
+    GcmExpandKey(key, length, &cache->material,
+        (u8 *)(output + PALM_TLS_ARMLET_GCM_SCHEDULE_BYTES), x);
+    cache->keyLength = length;
+    ClearSecret(key, 32);
+    ClearSecret(x, sizeof(x));
+    for (u32 i = 0; i < 60; i++)
+        WriteBigEndian32(output + 4 * i, cache->material.keys[i]);
+    return PALM_TLS_ARMLET_SUCCESS;
+}
+
+static u32 AesGcmRecord(volatile u8 *request)
+{
     volatile u8 *fields = request + PALM_TLS_ARMLET_LEFT_OFFSET;
     volatile u8 *scratch = request + PALM_TLS_ARMLET_RIGHT_OFFSET;
     u32 keyLength = request[1], tagLength = request[2];
@@ -1616,15 +1656,7 @@ static u32 AesGcmRecord(volatile u8 *request)
         material = &cache->material;
     }
     if (prepare) {
-        AesExpand(key, material->keys, keyLength, rounds);
-        /* A 128-bit schedule writes 44 words. A previous 256-bit key may
-         * have used all sixty words of the same retained context. */
-        if (cached && keyLength == 16)
-            ClearSecret(material->keys + 44, 16 * sizeof(material->keys[0]));
-        AesEncrypt(material->keys, zero, work->stream, rounds);
-        for (u32 i = 0; i < 4; i++) work->x[i] = ReadBigEndian32(work->stream + 4 * i);
-        GhashMakeTable(material->high, work->x);
-        GhashMakeTable(material->low, work->x);
+        GcmExpandKey(key, keyLength, material, work->stream, work->x);
         if (cache) cache->keyLength = keyLength;
     }
     ClearSecret(key, 32);
@@ -4238,6 +4270,8 @@ u32 PalmTlsArmletEntry(const void *emulStateP, void *userDataP,
         return HmacSha384(leftP, requestP[1], rightP, requestP[2], outputP);
     if (requestP[3] == PALM_TLS_ARMLET_COMMAND_AES_GCM)
         return AesGcm(leftP, rightP, outputP, requestP[1]);
+    if (requestP[3] == PALM_TLS_ARMLET_COMMAND_AES_GCM_PREPARE)
+        return AesGcmPrepare(requestP);
     if (requestP[3] == PALM_TLS_ARMLET_COMMAND_AES_GCM_RECORD ||
         requestP[3] == PALM_TLS_ARMLET_COMMAND_AES_GCM_CACHED_RECORD)
         return AesGcmRecord(requestP);

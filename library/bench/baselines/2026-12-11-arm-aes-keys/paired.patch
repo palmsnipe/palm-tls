@@ -1,0 +1,167 @@
+--- a/library/src/tls_armlet.c
++++ b/library/src/tls_armlet.c
+@@ -945,2 +945,21 @@
+ #if defined(PALM_WOLFSSL_WIDE_CERTS) && !defined(PALM_WOLFSSL_BROWSER)
++/* Benchmark builds only. Reject software fallbacks or a failed native KAT. */
++Boolean BenchEnablePrepare(Boolean enable)
++{
++    Boolean old = gAesGcmPrepareEnabled;
++    gAesGcmPrepareEnabled = enable;
++    return old;
++}
++
++Boolean BenchGcmSlot(Aes *aes, Boolean fast, Boolean encrypted)
++{
++    PalmTlsArmletAesKey *slot = FindAesKey(aes);
++    if (!slot || !gArmletEnabled || !gRequestP) return false;
++    if (!encrypted)
++        return slot->firstRecord == !fast && !!slot->cacheAllocation == fast;
++    return slot->cacheAllocation && !slot->firstRecord &&
++        gRequestP->command == PALM_TLS_ARMLET_COMMAND_AES_GCM_CACHED_RECORD &&
++        gRequestP->left[PALM_TLS_ARMLET_GCM_CACHE_INIT] == !fast;
++}
++
+ /* Publish the native cache and wolfSSL's portable schedule together.
+--- a/library/src/tls_engine.c
++++ b/library/src/tls_engine.c
+@@ -348,2 +348,50 @@
+
++/* Benchmark builds only. Both modes run the same linked wolfSSL code. */
++_Static_assert(sizeof(Aes) == 336, "Expected the aligned ARM wolfSSL AES layout");
++extern Boolean BenchEnablePrepare(Boolean enable);
++extern Boolean BenchGcmSlot(Aes *aes, Boolean fast, Boolean encrypted);
++
++static int BenchGcmKeys(PalmTlsVerifyProfile *out)
++{
++    static const UInt8 zero[32] = {0};
++    static const UInt8 cipher[2][16] = {
++        {0x03,0x88,0xda,0xce,0x60,0xb6,0xa3,0x92,0xf3,0x28,0xc2,0xb9,0x71,0xb2,0xfe,0x78},
++        {0xce,0xa7,0x40,0x3d,0x4d,0x60,0x6b,0x6e,0x07,0x4e,0xc5,0xd3,0xba,0xf3,0x9d,0x18}
++    };
++    static const UInt8 auth[2][16] = {
++        {0xab,0x6e,0x47,0xd4,0x2c,0xec,0x13,0xbd,0xf5,0x3a,0x67,0xb2,0x12,0x57,0xbd,0xdf},
++        {0xd0,0xd1,0xc8,0xa7,0x99,0x99,0x6b,0xf0,0x26,0x5b,0x98,0xb5,0xd4,0x8a,0xb9,0x19}
++    };
++    if (!BenchEnablePrepare(true)) return -201;
++    MemSet(out, sizeof(*out), 0);
++    for (UInt16 pair = 0; pair < 4; pair++) {
++        for (UInt16 width = 0; width < 2; width++) {
++            for (UInt16 order = 0; order < 2; order++) {
++                Boolean fast = (pair & 1) ^ order;
++                Aes aes;
++                UInt8 data[16], tag[16];
++                if (wc_AesInit(&aes, 0, INVALID_DEVID)) return -202;
++                BenchEnablePrepare(fast);
++                UInt32 start = TimGetTicks();
++                UInt16 i;
++                for (i = 0; i < 250; i++) {
++                    if (wc_AesGcmSetKey(&aes, zero, width ? 32 : 16) ||
++                        !BenchGcmSlot(&aes, fast, false) ||
++                        wc_AesGcmEncrypt(&aes, data, zero, 16, zero, 12, tag, 16, 0, 0) ||
++                        !BenchGcmSlot(&aes, fast, true) ||
++                        MemCmp(data, cipher[width], 16) || MemCmp(tag, auth[width], 16))
++                        break;
++                }
++                UInt32 ticks = TimGetTicks() - start;
++                BenchEnablePrepare(true);
++                wc_AesFree(&aes);
++                if (i != 250) return fast ? -204 : -203;
++                (fast ? out->calls : out->ticks)[pair * 2 + width] = ticks;
++            }
++        }
++    }
++    out->complete = 1;
++    return 0;
++}
++
+ static void RunOfflineSelfTest(PalmTlsEngineControl *controlP,
+@@ -356,2 +404,3 @@
+         result = RunHandshakeMathSelfTest(resultP);
++        if (!result) result = BenchGcmKeys(&resultP->verifyProfile);
+         if (result != 0) {
+--- a/library/bench/release.c
++++ b/library/bench/release.c
+@@ -4,3 +4,3 @@
+ #include <NetMgr.h>
+-#include "handshake_vectors.inc"
++
+ #include "palm_tls.h"
+@@ -77,2 +77,3 @@
+
++#if 0
+ /* Only the 0.1.3 public ABI is used. Time the complete SessionOpen path,
+@@ -173,2 +174,31 @@
+ }
++#endif
++
++static Boolean BenchGcm(DmOpenRef db, UInt16 tls)
++{
++    if (!Emit(db, "bits,pair,fast_first,iterations,hz,legacy_ticks,prepared_ticks\n")) return false;
++    for (UInt16 run = 0; run < 2; run++) {
++        PalmTlsSelfTestProfileResult result;
++        char line[120];
++        result.base.structSize = sizeof(result);
++        Err err = PalmTlsLibRunSelfTest(tls, &result.base);
++        if (err || result.base.status != palmTlsStatusOk ||
++            result.base.armStatus != palmTlsArmSelfTestPassed ||
++            !result.tls13Verify.complete) {
++            StrPrintF(line, "# failure,%d,%u,%u,%d\n",err,result.base.status,
++                      result.base.armStatus,result.base.tlsError);
++            Emit(db, line);
++            return false;
++        }
++        for (UInt16 index = 0; index < 8; index++) {
++            UInt16 pair = 4 * run + index / 2;
++            StrPrintF(line, "%u,%u,%u,250,%u,%lu,%lu\n", index & 1 ? 256 : 128,
++                      pair, pair & 1, SysTicksPerSecond(), result.tls13Verify.ticks[index],
++                      result.tls13Verify.calls[index]);
++            if (!Emit(db, line)) return false;
++        }
++    }
++    return true;
++}
++
+ UInt32 PilotMain(UInt16 command, void *parameters, UInt16 flags)
+@@ -176,6 +206,5 @@
+     DmOpenRef db;
+-    UInt16 tls = 0, net = 0, interfaceErrors = 0;
++    UInt16 tls = 0;
+     UInt32 capabilities;
+-    Boolean success = false, tlsOpen = false, netOpen = false;
+-    Err error;
++    Boolean success = false, tlsOpen = false;
+     UInt32 processor = 0;
+@@ -189,3 +218,3 @@
+     FrmDrawForm(form);
+-    Show("Opening network and library...");
++    Show("Timing AES-GCM key setup...");
+     db = OpenResults();
+@@ -198,12 +227,5 @@
+         !(capabilities & PALM_TLS_CAP_TLS_1_3)) goto cleanup;
+-    if (SysLibFind("Net.lib", &net) != errNone &&
+-        SysLibLoad(netLibType, netCreator, &net) != errNone) goto cleanup;
+-    error = NetLibOpen(net, &interfaceErrors);
+-    if (error && error != netErrAlreadyOpen) goto cleanup;
+-    netOpen = true;
+-    if (!Emit(db, "case,sample,frequency,open_ticks,load_ticks,reported_handshake_ticks,session_reused\n")) goto cleanup;
+-    success = Run(db, tls, net);
++    success = BenchGcm(db, tls);
+ cleanup:
+     if (tlsOpen) PalmTlsLibClose(tls);
+-    if (netOpen) NetLibClose(net, false);
+     Emit(db, success ? "# complete release-v1\n" : "# FAILED\n");
+--- a/library/bench/release_results.py
++++ b/library/bench/release_results.py
+@@ -28,2 +28,12 @@
+     rows = list(csv.DictReader(line for line in text.splitlines() if not line.startswith('#')))
++    if text.startswith('bits,pair,fast_first,iterations,hz,legacy_ticks,prepared_ticks'):
++        if len(rows) != 16:
++            raise ValueError('expected 16 paired AES timings')
++        for i, r in enumerate(rows):
++            if [int(r[k]) for k in ('bits','pair','fast_first','iterations','hz')] != [
++                    256 if i % 2 else 128, i // 2, i // 2 % 2, 250, 100]:
++                raise ValueError('invalid AES batch')
++            if min(int(r[k]) for k in ('legacy_ticks','prepared_ticks')) <= 0:
++                raise ValueError('empty batch')
++        return rows
+     expected = {(name, sample) for name in ('cold_full','warm_full','resumed') for sample in range(5)}

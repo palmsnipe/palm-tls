@@ -51,6 +51,10 @@ int PalmTlsArmletHkdfSha384(const byte *keyP, word32 keyLength,
 #endif
 int PalmTlsArmletEd25519Field(void *outputP, const void *leftP,
                             const void *rightP, word32 operation);
+#if defined(PALM_WOLFSSL_WIDE_CERTS) && !defined(PALM_WOLFSSL_BROWSER)
+int PalmTlsArmletAesGcmPrepare(Aes *aesP, const byte *keyP, word32 length,
+                              byte *scheduleP, byte *hashP);
+#endif
 void PalmTlsArmletAesGcmSetKey(Aes *aesP, const byte *keyP, word32 length);
 void PalmTlsArmletAesGcmFree(Aes *aesP);
 int PalmTlsArmletAesGcmCrypt(Aes *aesP, byte *outputP, const byte *inputP,

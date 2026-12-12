@@ -1,0 +1,35 @@
+--- a/wolfcrypt/src/aes.c
++++ b/wolfcrypt/src/aes.c
+@@ -8765,6 +8765,32 @@
+     XMEMSET(aes->gcm.aadH, 0, sizeof(aes->gcm.aadH));
+     aes->gcm.aadLen = 0;
+ #endif
++#if defined(PALM_WOLFSSL_ARMLET_MATH) && defined(PALM_WOLFSSL_WIDE_CERTS) && \
++    defined(WOLFSSL_NO_TLS12) && !defined(PALM_WOLFSSL_BROWSER) && \
++    defined(BIG_ENDIAN_ORDER) && defined(GCM_SMALL) && !defined(GCM_TABLE) && \
++    !defined(GCM_TABLE_4BIT) && !defined(WOLFSSL_AESGCM_STREAM) && \
++    !defined(WC_AES_BITSLICED) && !defined(WC_C_DYNAMIC_FALLBACK) && \
++    !defined(WOLF_CRYPTO_CB) && !defined(WOLFSSL_ASYNC_CRYPT) && \
++    !defined(HAVE_FIPS) && !defined(WC_DEBUG_CIPHER_LIFECYCLE) && \
++    defined(WOLFSSL_AES_128) && defined(WOLFSSL_AES_256) && \
++    defined(AES_MAX_KEY_SIZE) && AES_MAX_KEY_SIZE >= 256
++    /* The dedicated Palm TLS 1.3 engine uses the big-endian C schedule.
++     * Keep it complete even for records that cannot use the ARMlet. */
++    if (len == 16 || len == 32) {
++        extern int PalmTlsArmletAesGcmPrepare(Aes*, const byte*, word32,
++            byte*, byte*);
++        if (PalmTlsArmletAesGcmPrepare(aes, key, len, (byte*)aes->key,
++                aes->gcm.H)) {
++            aes->keylen = (int)len;
++            aes->rounds = len / 4 + 6;
++            ret = wc_AesSetIV(aes, NULL);
++            aes->keyInstalled = ret == 0;
++            if (ret != 0)
++                PalmTlsArmletAesGcmFree(aes);
++            return ret;
++        }
++    }
++#endif
+     XMEMSET(iv, 0, WC_AES_BLOCK_SIZE);
+     ret = wc_AesSetKey(aes, key, len, iv, AES_ENCRYPTION);
+ #ifdef WOLF_CRYPTO_CB_ONLY_AES

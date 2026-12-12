@@ -1,5 +1,23 @@
 # PalmTLS performance review
 
+## ARM TLS 1.3 AES-GCM key setup
+
+The ARMlet now expands the key once for both the native record cache
+and wolfSSL. In paired cp-uarm tests, installing a key and encrypting
+the first 16-byte record took 70.81% less time for AES-128 and 74.55%
+less for AES-256 on the PXA255. The PXA270 saved 71.43% and 74.43%.
+Cached records still use one native call. The change moves the
+759-byte allocation per key to setup and adds one native call per key.
+
+Against `61f2c10`, mean warm TLS 1.3 opens with AES-256-GCM and
+SHA-384 fell from 74.00 to 70.33 ms on E2 and from 72.00 to 68.67 ms
+on TX. Mean resumed opens fell from 48.00 to 44.33 ms and from 47.50
+to 45.67 ms respectively. The differences are smaller than a 10 ms
+guest tick. Earlier runs on the shared host varied substantially.
+The Full and Modern ARM packages grew by 1,300 bytes each, including
+a fix to match the wolfSSL AES context layout in the offline self-test.
+[Paired tests, connection timings and instruction counts](bench/baselines/2026-12-11-arm-aes-keys)
+
 ## ARM engine relocation and session dispatch
 
 Against `757f739`, mean cold TLS 1.3 open time fell from 168.17 to

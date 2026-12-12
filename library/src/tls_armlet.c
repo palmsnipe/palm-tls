@@ -36,6 +36,7 @@ static Boolean gArmletEnabled;
 #if defined(PALM_WOLFSSL_WIDE_CERTS) && !defined(PALM_WOLFSSL_BROWSER)
 static Boolean gHmacSha256Enabled;
 static Boolean gHmacSha384Enabled;
+static Boolean gAesGcmPrepareEnabled;
 #endif
 #ifdef PALM_WOLFSSL_WIDE_CERTS
 static Boolean gSha512Enabled;
@@ -354,6 +355,38 @@ static UInt32 CallAesGcmRecord(PalmTlsArmletAesKey *slot, const UInt8 *nonce,
     return status;
 }
 
+#if defined(PALM_WOLFSSL_WIDE_CERTS) && !defined(PALM_WOLFSSL_BROWSER)
+static Boolean CallAesGcmPrepare(const UInt8 *keyP, UInt8 length)
+{
+    gRequestP->version = PALM_TLS_ARMLET_VERSION;
+    gRequestP->leftUsed = length;
+    gRequestP->rightUsed = 0;
+    gRequestP->command = PALM_TLS_ARMLET_COMMAND_AES_GCM_PREPARE;
+    MemMove(gRequestP->left, keyP, length);
+    return PceNativeCall(gArmletEntryP, gRequestP) == PALM_TLS_ARMLET_SUCCESS;
+}
+
+/* Check the exported final round key and H independently of the record
+ * tests. Failure leaves the existing first-record setup available. */
+static Boolean RunAesGcmPrepareKnownAnswer(Boolean wide)
+{
+    static const UInt8 zero[32] = {0};
+    static const UInt8 last[2][16] = {
+        {0xb4,0xef,0x5b,0xcb,0x3e,0x92,0xe2,0x11,0x23,0xe9,0x51,0xcf,0x6f,0x8f,0x18,0x8e},
+        {0x10,0xf8,0x0a,0x17,0x53,0xbf,0x72,0x9c,0x45,0xc9,0x79,0xe7,0xcb,0x70,0x63,0x85}
+    };
+    static const UInt8 hash[2][16] = {
+        {0x66,0xe9,0x4b,0xd4,0xef,0x8a,0x2c,0x3b,0x88,0x4c,0xfa,0x59,0xca,0x34,0x2b,0x2e},
+        {0xdc,0x95,0xc0,0x78,0xa2,0x40,0x89,0x89,0xad,0x48,0xa2,0x14,0x92,0x84,0x20,0x87}
+    };
+    Boolean ok = CallAesGcmPrepare(zero, wide ? 32 : 16) &&
+        !MemCmp(gRequestP->output + (wide ? 224 : 160), last[wide], 16) &&
+        !MemCmp(gRequestP->output + PALM_TLS_ARMLET_GCM_SCHEDULE_BYTES, hash[wide], 16);
+    MemSet(gRequestP, sizeof(*gRequestP), 0);
+    return ok;
+}
+#endif
+
 #ifdef PALM_WOLFSSL_BROWSER
 __attribute__((section(".aes_gcm_self_test")))
 #endif
@@ -588,6 +621,7 @@ void PalmTlsArmletInitialize(DmOpenRef *libraryDbRefP)
 #if defined(PALM_WOLFSSL_WIDE_CERTS) && !defined(PALM_WOLFSSL_BROWSER)
     gHmacSha256Enabled = false;
     gHmacSha384Enabled = false;
+    gAesGcmPrepareEnabled = false;
 #endif
 #ifdef PALM_WOLFSSL_WIDE_CERTS
     gSha512Enabled = false;
@@ -619,6 +653,8 @@ void PalmTlsArmletInitialize(DmOpenRef *libraryDbRefP)
                 RunHmacKnownAnswer(PALM_TLS_ARMLET_COMMAND_HMAC_SHA256);
             gHmacSha384Enabled = gSha512Enabled &&
                 RunHmacKnownAnswer(PALM_TLS_ARMLET_COMMAND_HMAC_SHA384);
+            gAesGcmPrepareEnabled = gArmletEnabled &&
+                RunAesGcmPrepareKnownAnswer(false) && RunAesGcmPrepareKnownAnswer(true);
 #endif
             gChaChaPolyEnabled = gArmletEnabled && RunChaChaPolyKnownAnswer();
             gEd25519FieldEnabled = gArmletEnabled;
@@ -654,6 +690,7 @@ void PalmTlsArmletShutdown(void)
 #if defined(PALM_WOLFSSL_WIDE_CERTS) && !defined(PALM_WOLFSSL_BROWSER)
     gHmacSha256Enabled = false;
     gHmacSha384Enabled = false;
+    gAesGcmPrepareEnabled = false;
 #endif
 #ifdef PALM_WOLFSSL_WIDE_CERTS
     gSha512Enabled = false;
@@ -905,6 +942,41 @@ static PalmTlsArmletAesKey *FindAesKey(Aes *aesP)
     return 0;
 }
 
+#if defined(PALM_WOLFSSL_WIDE_CERTS) && !defined(PALM_WOLFSSL_BROWSER)
+/* Publish the native cache and wolfSSL's portable schedule together.
+ * Returning zero leaves wc_AesGcmSetKey responsible for both paths. */
+int PalmTlsArmletAesGcmPrepare(Aes *aesP, const byte *keyP, word32 length,
+                              byte *scheduleP, byte *hashP)
+{
+    if (!gArmletEnabled || !gAesGcmPrepareEnabled || !gRequestP ||
+        !aesP || !keyP || !scheduleP || !hashP || (length != 16 && length != 32))
+        return 0;
+    PalmTlsArmletAesKey *slot = FindAesKey(aesP);
+    if (slot)
+        ClearAesKey(slot);
+    else
+        slot = FindAesKey(0); /* Unowned slot. */
+    if (!slot) return 0;
+    slot->cacheAllocation = WolfPalmMalloc(AES_CACHE_ALLOCATION);
+    if (!slot->cacheAllocation) return 0;
+    Boolean ok = CallAesGcmPrepare(keyP, (UInt8)length);
+    if (ok) {
+        UInt8 *cache = (UInt8 *)gRequestP + PALM_TLS_ARMLET_GCM_PREPARE_CACHE_OFFSET;
+        MemMove(slot->cacheAllocation + (-(UInt32)slot->cacheAllocation & 3UL),
+                cache + (-(UInt32)cache & 3UL), PALM_TLS_ARMLET_GCM_CACHE_BYTES);
+        MemMove(scheduleP, gRequestP->output, PALM_TLS_ARMLET_GCM_SCHEDULE_BYTES);
+        MemMove(hashP, gRequestP->output + PALM_TLS_ARMLET_GCM_SCHEDULE_BYTES, 16);
+        slot->aesP = aesP;
+        slot->length = (UInt8)length;
+        slot->firstRecord = false;
+    } else {
+        ClearAesKey(slot);
+    }
+    MemSet(gRequestP, sizeof(*gRequestP), 0);
+    return ok;
+}
+#endif
+
 int PalmTlsArmletAesGcmCrypt(Aes *aesP, byte *outputP, const byte *inputP,
                             word32 length, const byte *ivP, word32 ivLength,
                             byte *tagP, word32 tagLength, const byte *aadP,
@@ -962,6 +1034,7 @@ void PalmTlsArmletDisable(void)
 #if defined(PALM_WOLFSSL_WIDE_CERTS) && !defined(PALM_WOLFSSL_BROWSER)
     gHmacSha256Enabled = false;
     gHmacSha384Enabled = false;
+    gAesGcmPrepareEnabled = false;
 #endif
 #ifdef PALM_WOLFSSL_WIDE_CERTS
     gSha512Enabled = false;
