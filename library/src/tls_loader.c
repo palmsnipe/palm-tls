@@ -1,9 +1,14 @@
 #include <PalmOS.h>
+#include <PceNativeCall.h>
 
 #define PALMOS 1
 #define PALM_TLS_LIB_BUILD 1
 #include "tls_internal.h"
 #include "tls_segments.h"
+#ifdef PALM_TLS_ARM_RESIDENT
+#include "tls_arm_compat.h"
+#include "../arm/armlet_abi.h"
+#endif
 
 typedef UInt16 (*PalmTlsEntryProc)(const PalmTlsEngineParams *,
                                    PalmTlsEngineResult *);
@@ -13,6 +18,21 @@ typedef struct PalmTlsRelocation {
     UInt32 sourceOffset;
 } PalmTlsRelocation;
 
+#ifdef PALM_TLS_ARM_RESIDENT
+/* Under PACE a Palm trap is much cheaper than a byte loop. Keep the
+ * sizes dynamic to prevent conversion to PC-relative libc calls outside
+ * the resident segment, even with interprocedural optimization. */
+static void __attribute__((noipa)) ClearResult(void *resultP, UInt32 size)
+{
+    MemSet(resultP, size, 0);
+}
+
+static void __attribute__((noipa)) CopyParams(void *destP, const void *sourceP,
+                                               UInt32 size)
+{
+    MemMove(destP, sourceP, size);
+}
+#else
 /* Keep this in the resident library segment. GCC can turn a fixed-size
  * MemSet call into a PC-relative libc call, but the TLS engines and resident
  * library are relocated independently. */
@@ -33,6 +53,7 @@ CopyEngineParams(PalmTlsEngineParams *targetP,
     UInt16 remaining = sizeof(*targetP);
     while (remaining-- != 0) *targetByteP++ = *sourceByteP++;
 }
+#endif
 
 static MemHandle GetLibraryResource(DmOpenRef libraryDbP, DmResType type,
                                     DmResID id)
@@ -109,11 +130,56 @@ static const UInt8 *RelocateLegacyRun(const UInt8 *cursorP, const UInt8 *endP,
     return (const UInt8 *)entryP;
 }
 
+#ifdef PALM_TLS_ARM_RESIDENT
+static UInt32 RelocateGroupNative(NativeFuncType *entryP, UInt8 *scratchP,
+    UInt32 size, const UInt16 *offsetsP, UInt32 count, UInt32 base)
+{
+    struct {
+        UInt8 version, reserved1, reserved2, command;
+        UInt8 *scratchP;
+        UInt32 size;
+        const UInt16 *offsetsP;
+        UInt32 count, base;
+    } request;
+    _Static_assert(sizeof(request) == 24, "native relocation request layout");
+    request.version = PALM_TLS_ARMLET_VERSION;
+    request.reserved1 = request.reserved2 = 0;
+    request.command = PALM_TLS_ARMLET_COMMAND_RELOCATE;
+    request.scratchP = scratchP;
+    request.size = size;
+    request.offsetsP = offsetsP;
+    request.count = count;
+    request.base = base;
+    return PceNativeCall(entryP, &request);
+}
+
+/* The engine hasn't initialized its crypto bridge yet. Qualify this
+ * loader command independently before giving it any executable bytes. */
+static Boolean CheckRelocator(NativeFuncType *entryP)
+{
+    UInt16 offsets[2];
+    UInt16 words[5];
+    offsets[0] = 0;
+    offsets[1] = 3;
+    words[0] = 0x1100;
+    words[1] = 0xfffe;
+    words[2] = 0x5678;
+    words[3] = 0x1100;
+    words[4] = 2;
+    return RelocateGroupNative(entryP, (UInt8 *)words, sizeof(words), offsets,
+        2, 0x12340004UL) == PALM_TLS_ARMLET_SUCCESS &&
+        words[0] == 0x1235 && words[1] == 2 && words[2] == 0x5678 &&
+        words[3] == 0x1234 && words[4] == 6;
+}
+#endif
+
 /* V2 groups source offsets by target bank at build time. Each offset is
  * in halfwords, so a single bounds check also guarantees Palm alignment. */
 static const UInt8 *RelocateBank(const UInt8 *cursorP, const UInt8 *endP,
-                                 UInt8 *scratchP, UInt32 size, UInt8 **segments)
+                                 UInt8 *scratchP, UInt32 size, UInt8 **segments,
+                                 NativeFuncType *entryP)
 {
+    (void)entryP;
     if (endP - cursorP < 4) return 0;
     const UInt16 *blockP = (const UInt16 *)cursorP;
     UInt16 words = blockP[1];
@@ -128,6 +194,17 @@ static const UInt8 *RelocateBank(const UInt8 *cursorP, const UInt8 *endP,
         if (target >= PALM_TLS_SEGMENT_COUNT || !segments[target] ||
             !count || count > blockEndP - groupP) return 0;
         UInt32 base = (UInt32)segments[target];
+#ifdef PALM_TLS_ARM_RESIDENT
+        if (entryP) {
+            /* A failed group may have partially updated the scratch copy.
+             * Abort the load before DmWrite or engine entry. */
+            if (RelocateGroupNative(entryP, scratchP, size, groupP, count,
+                                    base) != PALM_TLS_ARMLET_SUCCESS)
+                return 0;
+            groupP += count;
+            continue;
+        }
+#endif
         do {
             UInt16 offset = *groupP++;
             if (offset > lastHalfword) return 0;
@@ -141,7 +218,7 @@ static const UInt8 *RelocateBank(const UInt8 *cursorP, const UInt8 *endP,
 static Boolean ApplyRelocations(const UInt8 *relocationsP, UInt32 relocSize,
                                 UInt8 **segments, const UInt32 *segmentSizes,
                                 MemHandle *sourceHandles,
-                                PalmTlsEngineResult *resultP)
+                                PalmTlsEngineResult *resultP, NativeFuncType *entryP)
 {
     const UInt16 *headerP = (const UInt16 *)relocationsP;
     UInt32 deltas[8];
@@ -185,7 +262,7 @@ static Boolean ApplyRelocations(const UInt8 *relocationsP, UInt32 relocSize,
             MemMove(scratchP, segments[segment], size);
         }
         if (version == PALM_TLS_RELOC_VERSION)
-            cursorP = RelocateBank(cursorP, endP, scratchP, size, segments);
+            cursorP = RelocateBank(cursorP, endP, scratchP, size, segments, entryP);
         else
             cursorP = RelocateLegacyRun(cursorP, endP, scratchP, size, deltas);
         if (!cursorP) {
@@ -317,6 +394,10 @@ static Boolean OpenWorkDatabase(PalmTlsLoadedEngine *engineP,
     return true;
 }
 
+#ifdef PALM_TLS_ARM_RESIDENT
+/* Keep cold loader scratch and native requests off the session I/O stack. */
+__attribute__((noinline))
+#endif
 static Boolean LoadEngine(PalmTlsLibraryState *stateP, UInt16 protocol,
                           UInt32 options, PalmTlsEngineResult *resultP)
 {
@@ -325,6 +406,7 @@ static Boolean LoadEngine(PalmTlsLibraryState *stateP, UInt16 protocol,
     UInt16 segmentCount = protocol == palmTlsProtocolTls13 ?
         PALM_TLS_SEGMENT_COUNT : PALM_TLS_LEGACY_SEGMENT_COUNT;
     MemHandle relocH = 0;
+    NativeFuncType *entryP = NULL;
     const UInt8 *relocationsP = 0;
     DmOpenRef libraryDbP = 0;
     LocalID libraryDbID;
@@ -388,7 +470,8 @@ static Boolean LoadEngine(PalmTlsLibraryState *stateP, UInt16 protocol,
         }
         segmentSizes[index] = MemHandleSize(resourceHandles[index]);
     }
-    Boolean features = DmFindResource(libraryDbP, 'armc', 1, 0) != dmMaxRecordIndex &&
+    UInt16 armIndex = DmFindResource(libraryDbP, 'armc', 1, 0);
+    Boolean features = armIndex != dmMaxRecordIndex &&
         AllocateCodeFeatures(engineP, segmentSizes, segmentCount);
     if (!features && !OpenWorkDatabase(engineP, resultP)) goto cleanup;
     for (index = 0; index < segmentCount; index++) {
@@ -430,10 +513,35 @@ static Boolean LoadEngine(PalmTlsLibraryState *stateP, UInt16 protocol,
         goto cleanup;
     }
     relocationsP = (const UInt8 *)MemHandleLock(relocH);
-    if (relocationsP == 0 || !ApplyRelocations(relocationsP,
-            MemHandleSize(relocH), engineP->segments, segmentSizes,
-            resourceHandles, resultP)) {
+    UInt32 relocSize = relocationsP ? MemHandleSize(relocH) : 0;
+#ifdef PALM_TLS_ARM_RESIDENT
+    UInt32 processor;
+    MemHandle armH = NULL;
+    if (relocationsP && relocSize >= 4 &&
+        *(const UInt16 *)relocationsP == PALM_TLS_RELOC_VERSION &&
+        armIndex != dmMaxRecordIndex && stateP->armStatus != palmTlsArmSelfTestFailed &&
+        FtrGet(sysFtrCreator, sysFtrNumProcessorID, &processor) == errNone &&
+        PalmTlsArmletSupportsProcessor(processor)) {
+        armH = DmGetResourceIndex(libraryDbP, armIndex);
+        if (armH) entryP = (NativeFuncType *)MemHandleLock(armH);
+    }
+    NativeFuncType *lockedP = entryP;
+    if (entryP && !CheckRelocator(entryP)) entryP = NULL;
+#endif
+    Boolean relocated = relocationsP && ApplyRelocations(relocationsP,
+        relocSize, engineP->segments, segmentSizes, resourceHandles, resultP, entryP);
+#ifdef PALM_TLS_ARM_RESIDENT
+    if (lockedP) MemHandleUnlock(armH);
+    if (armH) DmReleaseResource(armH);
+#endif
+    if (!relocated) {
+#ifdef PALM_TLS_ARM_RESIDENT
+        /* Preserve specific errors set by the copy or allocation helpers. */
+        if (resultP->status == palmTlsStatusBadParameter ||
+            resultP->status == palmTlsStatusOk)
+#else
         if (resultP->status == palmTlsStatusOk)
+#endif
             resultP->status = palmTlsStatusRelocationFailed;
         goto cleanup;
     }
@@ -537,7 +645,11 @@ UInt16 PalmTlsExecute(PalmTlsLibraryState *stateP,
     PalmTlsEngineControl *controlP;
     UInt32 loadTicks = 0;
     Boolean loadedHere = false;
+#ifdef PALM_TLS_ARM_RESIDENT
+    ClearResult(resultP, sizeof(*resultP));
+#else
     ClearEngineResult(resultP);
+#endif
     resultP->status = palmTlsStatusBadParameter;
     if (stateP == 0 || paramsP == 0) return resultP->status;
     if (stateP->engine.loaded &&
@@ -554,7 +666,11 @@ UInt16 PalmTlsExecute(PalmTlsLibraryState *stateP,
         loadTicks = resultP->loadTicks;
         loadedHere = true;
     }
+#ifdef PALM_TLS_ARM_RESIDENT
+    CopyParams(&params, paramsP, sizeof(params));
+#else
     CopyEngineParams(&params, paramsP);
+#endif
     switch (params.command) {
         case palmTlsEngineExchange:
         case palmTlsEngineSessionOpen:

@@ -50,6 +50,8 @@ ELF_13_ARM := $(PALM_ARM_BUILD)/library-tls13.elf
 ELF_browser_ARM := $(PALM_ARM_BUILD)/library-browser.elf
 LIBRARY_CODE := $(PALM_BUILD)/library.bin
 BASE_RO := $(PALM_BUILD)/$(LIB_ID)-base.ro
+ARM_LIBRARY_CODE := $(PALM_ARM_BUILD)/library.bin
+ARM_BASE_RO := $(PALM_ARM_BUILD)/$(LIB_ID)-base.ro
 RESOURCE_RCP := $(GENERATED)/library.rcp
 ARMLET_OBJECT := $(PALM_BUILD)/armlet.o
 ARMLET_CODE := $(PALM_BUILD)/armc0001.bin
@@ -62,20 +64,22 @@ X25519_COMB_68K := $(GENERATED)/x25519_comb.inc
 X25519_68K := $(PALM_BUILD)/tls_x25519_68k.o
 ARMLET_HOST_TEST := $(BUILD)/host/armlet_math_test
 ARMLET_ORACLE := $(BUILD)/host/armlet_oracle.so
-COMMON_OBJECTS := $(PALM_BUILD)/palm_library.o $(PALM_BUILD)/tls_loader.o \
-	$(PALM_BUILD)/tls_verify_profile.o $(PALM_BUILD)/tls_handshake_profile.o $(PALM_BUILD)/dispatch.o
-COMMON_OBJECTS_68K := $(COMMON_OBJECTS) $(PALM_BUILD)/tls_armlet_68k.o
-COMMON_OBJECTS_ARM := $(COMMON_OBJECTS) $(PALM_BUILD)/tls_armlet.o
+COMMON_OBJECTS := $(PALM_BUILD)/tls_verify_profile.o $(PALM_BUILD)/tls_handshake_profile.o \
+	$(PALM_BUILD)/dispatch.o
+COMMON_OBJECTS_68K := $(PALM_BUILD)/palm_library.o $(PALM_BUILD)/tls_loader.o \
+	$(COMMON_OBJECTS) $(PALM_BUILD)/tls_armlet_68k.o
+ARM_RESIDENT := $(PALM_ARM_BUILD)/palm_library.o $(PALM_ARM_BUILD)/tls_loader.o
+COMMON_OBJECTS_ARM := $(ARM_RESIDENT) $(COMMON_OBJECTS) $(PALM_BUILD)/tls_armlet.o
 LEGACY_RANDOM := $(PALM_BUILD)/tls_palm.o
 OBJECTS_12_68K := $(COMMON_OBJECTS_68K) $(LEGACY_RANDOM) $(PALM_BUILD)/tls_engine_12_68k.o $(P256_FIXED_68K) $(COMBA_68K)
 OBJECTS_13_68K := $(COMMON_OBJECTS_68K) $(PALM_BUILD)/tls_palm_13.o $(PALM_BUILD)/tls_drbg.o $(PALM_BUILD)/tls_engine_13.o \
 	$(P256_FIXED_68K) $(COMBA_68K) $(X25519_68K)
 OBJECTS_11_68K := $(COMMON_OBJECTS_68K) $(LEGACY_RANDOM) $(PALM_BUILD)/tls_engine_11.o
 OBJECTS_12_ARM := $(COMMON_OBJECTS_ARM) $(LEGACY_RANDOM) $(PALM_BUILD)/tls_engine_12.o
-OBJECTS_13_ARM := $(COMMON_OBJECTS) $(PALM_BUILD)/tls_armlet_wide.o \
+OBJECTS_13_ARM := $(ARM_RESIDENT) $(COMMON_OBJECTS) $(PALM_BUILD)/tls_armlet_wide.o \
 	$(PALM_BUILD)/tls_palm_13_arm.o $(PALM_BUILD)/tls_drbg.o $(PALM_BUILD)/tls_engine_13_arm.o
 OBJECTS_11_ARM := $(COMMON_OBJECTS_ARM) $(LEGACY_RANDOM) $(PALM_BUILD)/tls_engine_11.o
-OBJECTS_browser_ARM := $(COMMON_OBJECTS) $(PALM_BUILD)/tls_armlet_browser.o $(PALM_BUILD)/tls_palm_browser.o \
+OBJECTS_browser_ARM := $(ARM_RESIDENT) $(COMMON_OBJECTS) $(PALM_BUILD)/tls_armlet_browser.o $(PALM_BUILD)/tls_palm_browser.o \
 	$(PALM_BUILD)/tls_drbg_browser.o $(PALM_BUILD)/tls_engine_browser.o
 SDK_INCLUDES := -isystem$(SDK) -isystem$(SDK)/Core -isystem$(SDK)/Core/Hardware \
 	-isystem$(SDK)/Core/System -isystem$(SDK)/Core/UI -isystem$(SDK)/Dynamic \
@@ -129,10 +133,6 @@ PROFILE_RESOURCES_68K := $(foreach protocol,$(PROFILE_PROTOCOLS),$(TLS$(protocol
 PROFILE_RESOURCES_ARM := $(foreach protocol,$(PROFILE_PROTOCOLS),$(TLS$(protocol)_RESOURCES_ARM))
 PROFILE_ELFS_68K := $(foreach protocol,$(PROFILE_PROTOCOLS),$(ELF_$(protocol)_68K))
 PROFILE_ELFS_ARM := $(foreach protocol,$(PROFILE_PROTOCOLS),$(ELF_$(protocol)_ARM))
-BASE_ELF_68K := $(firstword $(PROFILE_ELFS_68K))
-ifeq ($(TLS_PROFILE),browser)
-BASE_ELF_68K := $(ELF_13_68K)
-endif
 PRC_68K := $(PALM_BUILD)/$(LIB_ID)68K$(PROFILE_SUFFIX).prc
 PRC_ARM := $(PALM_BUILD)/$(LIB_ID)Arm$(PROFILE_SUFFIX).prc
 ARMLET_PAD := $(PALM_BUILD)/PadR0001-$(TLS_PROFILE).bin
@@ -150,10 +150,17 @@ $(DISPATCH): library.def | $(GENERATED)
 $(RESOURCE_RCP): resources/library.rcp app.mk | $(GENERATED)
 	sed 's/@LIB_VERSION@/$(LIB_VERSION)/g' $< > $@
 
-$(PALM_BUILD)/palm_library.o: src/palm_library.c include/palm_tls.h $(ENGINE_CONTROL_HEADERS) src/tls_drbg.h src/tls_handshake_profile.h | $(PALM_BUILD)
-	$(CC) $(COMMON_FLAGS) -c $< -o $@
-$(PALM_BUILD)/tls_loader.o: src/tls_loader.c include/palm_tls.h src/tls_segments.h $(ENGINE_CONTROL_HEADERS) src/tls_drbg.h src/tls_handshake_profile.h | $(PALM_BUILD)
-	$(CC) $(COMMON_FLAGS) -fno-builtin-memset \
+# Both resident dispatchers execute 68K code. Only the OS 5 package may
+# call the native relocator before bringing up the selected TLS engine.
+$(ARM_RESIDENT): RESIDENT_FLAGS := -DPALM_TLS_ARM_RESIDENT
+$(ARM_RESIDENT): | $(PALM_ARM_BUILD)
+$(PALM_BUILD)/palm_library.o $(PALM_ARM_BUILD)/palm_library.o: src/palm_library.c \
+		include/palm_tls.h $(ENGINE_CONTROL_HEADERS) src/tls_drbg.h src/tls_handshake_profile.h | $(PALM_BUILD)
+	$(CC) $(COMMON_FLAGS) $(RESIDENT_FLAGS) -c $< -o $@
+$(PALM_BUILD)/tls_loader.o $(PALM_ARM_BUILD)/tls_loader.o: src/tls_loader.c \
+		include/palm_tls.h src/tls_segments.h $(ENGINE_CONTROL_HEADERS) src/tls_drbg.h \
+		src/tls_handshake_profile.h src/tls_arm_compat.h arm/armlet_abi.h | $(PALM_BUILD)
+	$(CC) $(COMMON_FLAGS) $(RESIDENT_FLAGS) -fno-builtin-memset \
 		-fno-tree-loop-distribute-patterns -c $< -o $@
 $(PALM_BUILD)/tls_engine_12_68k.o: TLS12_ENGINE_FLAGS := -DPALM_WOLFSSL_SLOT_CERT_CACHE
 $(PALM_BUILD)/tls_engine_12.o $(PALM_BUILD)/tls_engine_12_68k.o: src/tls_engine.c include/palm_tls.h src/tls_palm.h $(ENGINE_CONTROL_HEADERS) src/tls_drbg.h src/tls_handshake_profile.h src/tls_verify_profile.h $(WOLFSSL_SETTINGS) | $(PALM_BUILD)
@@ -231,7 +238,9 @@ $(ELF_browser_ARM): $(OBJECTS_browser_ARM) toolchain/linker.lkr $(TLS_BROWSER_AR
 	$(CC) -o $@ $(LDFLAGS) -Wl,-Map,$(PALM_ARM_BUILD)/$(LIB_ID)-browser.map \
 		-Wl,--emit-relocs $(OBJECTS_browser_ARM) -Wl,-l:libwolfssl-browser-armlet.a
 
-$(LIBRARY_CODE): $(BASE_ELF_68K)
+$(LIBRARY_CODE): $(firstword $(PROFILE_ELFS_68K))
+$(ARM_LIBRARY_CODE): $(firstword $(PROFILE_ELFS_ARM))
+$(LIBRARY_CODE) $(ARM_LIBRARY_CODE):
 	$(OBJCOPY) -O binary $< $@ -j .text
 	@test "$$(wc -c < $@)" -lt 65000
 
@@ -290,8 +299,10 @@ $(ARMLET_ORACLE): arm/multiply.c arm/armlet_abi.h arm/ed25519_field.inc $(P256_I
 	$(HOST_CC) -std=c99 -O2 -shared -fPIC -Wall -Wextra -Werror \
 		-DPALM_ARMLET_HOST_TEST -I$(GENERATED) $< -o $@
 
-$(BASE_RO): $(RESOURCE_RCP) $(LIBRARY_CODE) | $(PALM_BUILD)
-	cd $(PALM_BUILD) && $(PILRC) -ro -o $(BASE_RO) -creator $(LIB_CREATOR) \
+$(BASE_RO): $(LIBRARY_CODE)
+$(ARM_BASE_RO): $(ARM_LIBRARY_CODE)
+$(BASE_RO) $(ARM_BASE_RO): $(RESOURCE_RCP)
+	cd $(@D) && $(PILRC) -ro -o $@ -creator $(LIB_CREATOR) \
 		-type $(LIB_TYPE) -name '$(LIB_NAME)' $(RESOURCE_RCP)
 
 $(PRC_68K): $(LIBRARY_CODE) $(PROFILE_RESOURCES_68K) resources/library.rcp app.mk $(BASE_RO) $(TEST_RANDOM_RESOURCE)
@@ -300,11 +311,11 @@ $(PRC_68K): $(LIBRARY_CODE) $(PROFILE_RESOURCES_68K) resources/library.rcp app.m
 		$(BASE_RO) $(PROFILE_RESOURCES_68K) $(TEST_RANDOM_RESOURCE)
 	@echo "Built $@"
 
-$(PRC_ARM): $(LIBRARY_CODE) $(PROFILE_RESOURCES_ARM) resources/library.rcp app.mk \
-		$(BASE_RO) $(ARMLET_CODE) $(ARMLET_PAD) $(TEST_RANDOM_RESOURCE)
+$(PRC_ARM): $(ARM_LIBRARY_CODE) $(PROFILE_RESOURCES_ARM) resources/library.rcp app.mk \
+		$(ARM_BASE_RO) $(ARMLET_CODE) $(ARMLET_PAD) $(TEST_RANDOM_RESOURCE)
 	$(BUILD_PRC) --no-check -o $@ -n '$(LIB_NAME)' -c $(LIB_CREATOR) \
 		-t $(LIB_TYPE) -v $(LIB_DB_VERSION) \
-		$(BASE_RO) $(PROFILE_RESOURCES_ARM) $(TEST_RANDOM_RESOURCE) $(ARMLET_PAD) $(ARMLET_CODE)
+		$(ARM_BASE_RO) $(PROFILE_RESOURCES_ARM) $(TEST_RANDOM_RESOURCE) $(ARMLET_PAD) $(ARMLET_CODE)
 	@echo "Built $@"
 
 ifeq ($(TLS_PROFILE),browser)

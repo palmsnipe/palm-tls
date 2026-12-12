@@ -1,0 +1,84 @@
+--- a/library/bench/release.c
++++ b/library/bench/release.c
+@@ -88,8 +88,10 @@
+     PalmTlsSessionIoResult result;
+     Int16 socket;
+     Err error;
+-    UInt32 start, elapsed, load, deadline;
+-    char row[180], buffer[4] = {0};
++    UInt32 start, elapsed, load, deadline, readTicks;
++    UInt16 index;
++    char row[180];
++    UInt8 byte = 0;
+     Boolean ok = false;
+     socket = NetLibSocketOpen(net, netSocketAddrINET, netSocketTypeStream,
+         0, SysTicksPerSecond()*5, &error);
+@@ -138,17 +140,24 @@
+     result.structSize = sizeof(result);
+     error = PalmTlsLibSessionWrite(tls,&io,&result);
+     if(error || result.status != palmTlsStatusOk || result.transferred != 14) goto close;
+-    io.bufferP = buffer; io.length = 3;
+-    do {
+-        result.structSize = sizeof(result);
+-        error = PalmTlsLibSessionRead(tls,&io,&result);
+-        if(result.status == palmTlsStatusWouldBlock) SysTaskDelay(1);
+-    } while(!error && result.status == palmTlsStatusWouldBlock &&
+-            (Int32)(TimGetTicks()-deadline)<0);
+-    if(error || result.status != palmTlsStatusOk || result.transferred != 3 ||
+-        MemCmp(buffer,"OK\n",3)) goto close;
++    /* Include delivery, decryption and validation in the read timer. */
++    io.bufferP = &byte; io.length = 1;
++    start = TimGetTicks();
++    for (index = 0; index < 2048; ++index) {
++        do {
++            result.structSize = sizeof(result);
++            error = PalmTlsLibSessionRead(tls,&io,&result);
++            if (!error && result.status == palmTlsStatusWouldBlock)
++                SysTaskDelay(1);
++        } while (!error && result.status == palmTlsStatusWouldBlock &&
++                 (Int32)(TimGetTicks()-deadline)<0);
++        if (error || result.status != palmTlsStatusOk ||
++            result.transferred != 1 || byte != (UInt8)(index ^ (index >> 8)))
++            goto close;
++    }
++    readTicks = TimGetTicks()-start;
+     StrPrintF(row,"%s,%u,%lu,%lu,%lu,%lu,%u\n",name,sample,
+-        (UInt32)SysTicksPerSecond(),elapsed,load,opened.handshakeTicks,opened.sessionReused);
++        (UInt32)SysTicksPerSecond(),elapsed,load,readTicks,opened.sessionReused);
+     ok = Emit(db,row);
+ close:
+     result.structSize = sizeof(result);
+@@ -201,7 +210,7 @@
+     error = NetLibOpen(net, &interfaceErrors);
+     if (error && error != netErrAlreadyOpen) goto cleanup;
+     netOpen = true;
+-    if (!Emit(db, "case,sample,frequency,open_ticks,load_ticks,reported_handshake_ticks,session_reused\n")) goto cleanup;
++    if (!Emit(db, "case,sample,frequency,open_ticks,load_ticks,read_ticks,session_reused\n")) goto cleanup;
+     success = Run(db, tls, net);
+ cleanup:
+     if (tlsOpen) PalmTlsLibClose(tls);
+--- a/library/bench/release_results.py
++++ b/library/bench/release_results.py
+@@ -29,7 +29,7 @@
+     expected = {(name, sample) for name in ('cold_full','warm_full','resumed') for sample in range(5)}
+     actual = set()
+     for row in rows:
+-        if set(row) != {'case','sample','frequency','open_ticks','load_ticks','reported_handshake_ticks','session_reused'}:
++        if set(row) != {'case','sample','frequency','open_ticks','load_ticks','read_ticks','session_reused'}:
+             raise ValueError('unexpected schema')
+         key = row['case'], int(row['sample'])
+         if key in actual: raise ValueError('duplicate sample')
+--- a/library/bench/handshake-server.py
++++ b/library/bench/handshake-server.py
+@@ -147,7 +147,10 @@
+                                client_hellos=getattr(connection, 'bench_client_hellos', 0))
+                     request=connection.recv(256)
+                     row['request']=request.decode('ascii',errors='replace')
+-                    if request: connection.sendall(b'OK\n')
++                    if request:
++                        reply = bytes((i ^ (i >> 8)) & 255 for i in range(2048))
++                        connection.sendall(reply)
++                        row['reply_bytes'] = len(reply)
+             except (OSError,ssl.SSLError) as error: row['error']=str(error)
+             with lock:
+                 with (directory/'connections.jsonl').open('a') as output:

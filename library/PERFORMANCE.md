@@ -1,5 +1,20 @@
 # PalmTLS performance review
 
+## ARM engine relocation and session dispatch
+
+Against `757f739`, mean cold TLS 1.3 open time fell from 168.17 to
+158.83 ms on the PXA255 emulator (5.55%) and from 172.67 to 163.67 ms
+on the PXA270 (5.21%). Engine loading took 28.80% and 25.35% less
+time. Warm and resumed medians stayed at 70 and 50 ms on both boards.
+
+For clients reading a 2,048-byte reply one byte at a time, the median
+read loop fell from 1,700 to 220 ms on both models. This workload
+emphasizes API call overhead. Each ARM package grew by 1,062 bytes.
+Measured resident stack usage rose by 150 bytes during a cold load and
+fell by 100 bytes for a read or write. Standalone 68K resources stayed
+byte-identical.
+[Connection timings, small reads and loader checks](bench/baselines/2026-12-11-arm-relocate)
+
 ## ARM TLS 1.3 transcript hashes and key derivation
 
 Compared with `21e335b`, mean resumed opens with AES-256-GCM and

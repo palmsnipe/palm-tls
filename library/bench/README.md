@@ -47,7 +47,8 @@ These comparisons cover cold, warm and resumed connections on cp-uarm at
 [Signed P-256 windows and key agreement against 25ed848](baselines/2026-12-11-arm-p256-window) ·
 [Public CA PEM conversion and cold TLS opens against 3c9f771](baselines/2026-12-11-arm-pem) ·
 [X.509 decoding and cold trust setup against d893a61](baselines/2026-12-11-arm-x509) ·
-[TLS 1.3 transcript hashes, Finished and HKDF against 21e335b](baselines/2026-12-11-arm-transcript)
+[TLS 1.3 transcript hashes, Finished and HKDF against 21e335b](baselines/2026-12-11-arm-transcript) ·
+[ARM engine relocation and session calls against 757f739](baselines/2026-12-11-arm-relocate)
 
 ## DragonBall TLS 1.3 handshakes
 

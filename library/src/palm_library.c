@@ -329,17 +329,30 @@ static void LoadTestSeed(PalmTlsDrbg *drbgP)
 }
 #endif
 
-static Boolean ValidCommon(UInt16 structSize, UInt16 expectedSize,
-                           UInt16 protocol, UInt16 verifyMode,
-                           const Char *hostnameP,
-                           const UInt8 *trustedPeerP,
-                           UInt32 trustedPeerLength, const void *requestP,
-                           UInt32 requestLength, Int32 timeoutTicks)
+/* Keep the original argument list on standalone 68K. Only OS 5 can use
+ * the loaded engine here to avoid a trip through the database manager. */
+#ifdef PALM_TLS_ARM_RESIDENT
+static Boolean ValidCommonForState(const PalmTlsLibraryState *stateP,
+#else
+#define ValidCommonForState(stateP, ...) ValidCommon(__VA_ARGS__)
+static Boolean ValidCommon(
+#endif
+    UInt16 structSize, UInt16 expectedSize,
+    UInt16 protocol, UInt16 verifyMode,
+    const Char *hostnameP,
+    const UInt8 *trustedPeerP,
+    UInt32 trustedPeerLength, const void *requestP,
+    UInt32 requestLength, Int32 timeoutTicks)
 {
     return structSize == expectedSize && hostnameP != 0 &&
         hostnameP[0] != '\0' && StrLen(hostnameP) <= 255 &&
         requestP != 0 && requestLength != 0 && timeoutTicks > 0 &&
+#ifdef PALM_TLS_ARM_RESIDENT
+        ((stateP->engine.loaded && stateP->engine.protocol == protocol) ||
+         ProtocolAvailable(protocol)) &&
+#else
         ProtocolAvailable(protocol) &&
+#endif
         (verifyMode == palmTlsVerifyNone ||
          verifyMode == palmTlsVerifyExactPeer ||
          verifyMode == palmTlsVerifyCaStore) &&
@@ -542,11 +555,12 @@ Err PalmTlsLibExchange(UInt16 refNum, const PalmTlsExchangeParams *paramsP,
     MemSet(resultP, sizeof(*resultP), 0);
     resultP->structSize = sizeof(*resultP);
     resultP->status = palmTlsStatusBadParameter;
-    if (stateP == 0 || paramsP == 0 || !ValidCommon(paramsP->structSize,
-        PALM_TLS_EXCHANGE_PARAMS_SIZE, paramsP->protocol,
-        paramsP->verifyMode, paramsP->hostnameP, paramsP->trustedPeerP,
-        paramsP->trustedPeerLength, paramsP->requestP,
-        paramsP->requestLength, paramsP->timeoutTicks) ||
+    if (stateP == 0 || paramsP == 0 ||
+        !ValidCommonForState(stateP, paramsP->structSize,
+            PALM_TLS_EXCHANGE_PARAMS_SIZE, paramsP->protocol,
+            paramsP->verifyMode, paramsP->hostnameP, paramsP->trustedPeerP,
+            paramsP->trustedPeerLength, paramsP->requestP,
+            paramsP->requestLength, paramsP->timeoutTicks) ||
         paramsP->responseP == 0 || paramsP->responseCapacity == 0)
         return sysErrParamErr;
 
@@ -592,12 +606,13 @@ Err PalmTlsLibExchangeStream(UInt16 refNum,
     MemSet(resultP, PALM_TLS_STREAM_RESULT_SIZE, 0);
     resultP->structSize = PALM_TLS_STREAM_RESULT_SIZE;
     resultP->status = palmTlsStatusBadParameter;
-    if (stateP == 0 || paramsP == 0 || !ValidCommon(paramsP->structSize,
-        PALM_TLS_STREAM_PARAMS_SIZE, paramsP->protocol,
-        paramsP->verifyMode,
-        paramsP->hostnameP, paramsP->trustedPeerP,
-        paramsP->trustedPeerLength, paramsP->requestP,
-        paramsP->requestLength, paramsP->timeoutTicks) ||
+    if (stateP == 0 || paramsP == 0 ||
+        !ValidCommonForState(stateP, paramsP->structSize,
+            PALM_TLS_STREAM_PARAMS_SIZE, paramsP->protocol,
+            paramsP->verifyMode,
+            paramsP->hostnameP, paramsP->trustedPeerP,
+            paramsP->trustedPeerLength, paramsP->requestP,
+            paramsP->requestLength, paramsP->timeoutTicks) ||
         paramsP->sinkProcP == 0 || paramsP->responseLimit == 0)
         return sysErrParamErr;
 
@@ -649,7 +664,7 @@ Err PalmTlsLibSessionOpen(UInt16 refNum,
     resultP->structSize = PALM_TLS_SESSION_OPEN_RESULT_SIZE;
     resultP->status = palmTlsStatusBadParameter;
     if (stateP == 0 || paramsP == 0 ||
-        !ValidCommon(paramsP->structSize,
+        !ValidCommonForState(stateP, paramsP->structSize,
             PALM_TLS_SESSION_OPEN_PARAMS_SIZE, paramsP->protocol,
             paramsP->verifyMode, paramsP->hostnameP,
             paramsP->trustedPeerP, paramsP->trustedPeerLength,

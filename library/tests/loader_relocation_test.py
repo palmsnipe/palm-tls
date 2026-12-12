@@ -27,6 +27,7 @@ typedef uint32_t UInt32 __attribute__((aligned(2)));
 typedef int Boolean;
 typedef int Err;
 typedef void *MemHandle;
+typedef void NativeFuncType;
 typedef struct { UInt16 status, platformError; } PalmTlsEngineResult;
 enum { palmTlsStatusResourceMissing = 1, palmTlsStatusNoMemory = 2 };
 #define false 0
@@ -73,7 +74,7 @@ static Boolean TestApply(const void *table, UInt32 size, UInt8 **segments,
     MemHandle handles[PALM_TLS_SEGMENT_COUNT];
     PalmTlsEngineResult result = {0};
     memcpy(handles, sourceHandles, sizeof(handles));
-    Boolean ok = ApplyRelocations(table,size,segments,sizes,handles,&result);
+    Boolean ok = ApplyRelocations(table,size,segments,sizes,handles,&result,NULL);
     assert(!live);
     return ok;
 }

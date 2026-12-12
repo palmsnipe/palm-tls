@@ -8,6 +8,7 @@ import hmac
 import itertools
 import json
 import random
+import struct
 import subprocess
 from pathlib import Path
 
@@ -358,6 +359,79 @@ def invoke_with_memory(backend, data, skew, memory):
         return result
     finally:
         host_base.value = previous
+
+
+def relocation_groups(backend):
+    base = backend.DATA + 0x2000 if isinstance(backend, Arm) else 0
+    cases = 0
+
+    def check(bank, offsets, target=0x12340004, skew=0, bank_skew=0, list_skew=0,
+              invalid=None, reserved=(0, 0)):
+        nonlocal cases
+        start = 16 + bank_skew
+        table = ((start + len(bank) + 19) & ~3) + list_skew
+        memory = bytearray(b'\xa5' * (table + 2 * len(offsets) + 16))
+        memory[start:start + len(bank)] = bank
+        struct.pack_into(f'>{len(offsets)}H', memory, table, *offsets)
+        fields = [base + start, len(bank), base + table, len(offsets), target]
+        if invalid:
+            index, value = invalid
+            fields[index] = value
+        # This command runs before the full crypto request has been allocated.
+        data = bytearray(struct.pack('>4B5I', 1, *reserved, 23, *fields))
+        before = data.copy()
+        expected = memory.copy()
+        status = ERROR
+        if not invalid and not any(reserved):
+            for offset in offsets:
+                if 2 * offset + 4 > len(bank):
+                    break  # Earlier writes may already be in the scratch copy.
+                pos = start + 2 * offset
+                linked = struct.unpack_from('>I', expected, pos)[0]
+                struct.pack_into('>I', expected, pos, (target + (linked & 0xffff)) & 0xffffffff)
+            else:
+                status = SUCCESS
+        assert invoke_with_memory(backend, data, skew, memory) == status
+        assert data == before and memory == expected, (fields, reserved, skew)
+        cases += 1
+
+    # Mix source-bank numbers, carry out of the low half and 32-bit wrap.
+    bank = bytes.fromhex('1100fffe 5678 15000002 1300ffff')
+    for skew in range(4):
+        for bank_skew in range(4):
+            for list_skew in range(4):
+                check(bank, (5, 0, 3), (1, 0x12340004, 0xffff0002, 0xffffffff)[skew],
+                      skew, bank_skew, list_skew)
+        for field, value in ((0, 0), (1, 0), (1, 1), (1, 2), (1, 3), (1, 65537),
+                             (1, 0xffffffff), (2, 0), (3, 0), (3, 65536),
+                             (3, 0xffffffff), (4, 0)):
+            check(bank, (0,), skew=skew, invalid=(field, value))
+        for reserved in ((1, 0), (0, 1), (255, 255)):
+            check(bank, (0,), skew=skew, reserved=reserved)
+        check(bank, (6,), skew=skew)
+        check(bank, (0, 6, 3), skew=skew)
+        check(bank[:5], (1,), skew=skew)
+        check(bank[:4], (0,), skew=skew)
+    full = bank[:4] * 16384
+    check(full, (0, 0x7ffe, 0x4123), bank_skew=1, list_skew=3)
+    check(full[:-1], (0x7ffd,), bank_skew=3, list_skew=1)
+    check(full[:-1], (0x7ffe,))
+    check(full, (0x7fff,))
+    check(full, (0xffff,))
+    check(bank, (0,) * 65535, target=1)
+
+    if isinstance(backend, Arm):
+        # Put each external span against the unmapped page in turn.
+        end = backend.DATA + 0x40000
+        for scratch, table in ((end - 4, end - 6), (end - 6, end - 2)):
+            backend.machine.mem_write(scratch, bank[:4])
+            backend.machine.mem_write(table, b'\0\0')
+            data = bytearray(struct.pack('>4B5I', 1, 0, 0, 23, scratch, 4, table, 1, 3))
+            assert backend.invoke(data) == SUCCESS
+            assert backend.machine.mem_read(scratch, 4) == bytes.fromhex('00010001')
+            assert backend.machine.mem_read(table, 2) == b'\0\0'
+            cases += 1
+    return cases
 
 
 def public_pem(backend):
@@ -1439,6 +1513,7 @@ def main():
     rng = random.Random(0x50414c4d)
     if isinstance(backend, Host):
         poly_padded(backend)
+    relocation_cases = relocation_groups(backend)
     pem_cases = public_pem(backend)
     chacha_records = chacha(backend, rng)
     records = aes(backend, rng)
@@ -1470,6 +1545,7 @@ def main():
           f'{signatures} ECDSA valid/tampered cases, {ed_fields} Ed25519 field cases, '
           f'{products} generic products, {public_cases} public-key arithmetic cases, '
           f'{rsa_cases} RSA-65537 cases, {pem_cases} public PEM cases, '
+          f'{relocation_cases} relocation groups, '
           f'{sha256_cases} SHA-256 vectors, '
           f'{sha_cases} SHA-384/512 vectors, '
           f'{hmac_cases} HMAC-SHA256 and {hmac384_cases} HMAC-SHA384 vectors; '

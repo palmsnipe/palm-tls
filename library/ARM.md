@@ -11,26 +11,41 @@ protection execute in a native ARMlet through the SDK's `PceNativeCall` trap.
 
 1. PalmTLS checks `sysFtrNumProcessorID` against its supported ARMv4T-or-newer
    CPU models before executing native code. Unknown/older models retain 68K math.
-2. The selected TLS engine locks the `armc:1` resource and allocates one reusable
-   request buffer.
-3. wolfSSL's TFM `fp_mul`/`fp_sqr`, P-256 scalar multiplication/validation/order preparation, SHA-256
+2. For V2 relocation tables, the resident loader briefly locks `armc:1`
+   and tests the relocation command on two local addresses. If the lock or
+   test fails, the loader uses the existing 68K relocation loop. A prior
+   ARM self-test failure also selects that loop. Legacy tables stay on 68K.
+3. The loader releases its lock. The selected TLS engine then locks
+   `armc:1` independently and allocates one reusable request buffer.
+4. wolfSSL's TFM `fp_mul`/`fp_sqr`, P-256 scalar multiplication/validation/order preparation, SHA-256
    compression, and AES-128/256-GCM hooks marshal operands through that buffer.
-4. The ARMlet performs carry-safe bignum multiplication (packing 16-bit TFM
+5. The ARMlet performs carry-safe bignum multiplication (packing 16-bit TFM
    digits into 32-bit words), SHA-256's 64-round compression function, P-256
    Montgomery/Jacobian scalar multiplication and Jacobian-to-affine mapping,
    or whole-record AES-GCM encryption/decryption and authentication.
-5. Before normal use, bignum multiplication, P-256 key generation,
+6. Before normal use, bignum multiplication, P-256 key generation,
    unmapped generator multiplication and affine mapping, P-256 point
    validation with valid/off-curve/out-of-range inputs, SHA-256 of
    `abc`, NIST AES-128/256-GCM vectors and a P-256 order-arithmetic vector run as native known-answer tests without
    networking.
-6. Failed tests disable the affected acceleration. RSA public exponentiation
+7. Failed tests disable the affected acceleration. RSA public exponentiation
    has a separate test on first use and falls back to wolfSSL on failure.
 
 The buffer is reused because allocating once per multiply would erase much of
 the native-code benefit and fragment Palm's dynamic heap. Palm OS serializes
 system-library trap calls, so the buffer remains private to one TLS step even
 when two session state machines are interleaved.
+
+The OS 5 resident code checks each relocation group and sends its halfword
+offsets and target bank address in one native call. The ARMlet checks each
+offset before updating the writable copy. A failure during a group aborts
+the load and discards the partially relocated engine. The loader writes
+each completed storage bank once. No relocation buffer survives the load.
+
+Resident session calls use Palm OS memory traps to clear results and copy
+parameters. Opening the same protocol as the loaded engine skips a database
+scan. Cold opens, protocol switches and opens after purge still check the
+installed resources. See the [loader and session benchmarks](bench/baselines/2026-12-11-arm-relocate).
 
 AES-GCM acceleration tracks one wolfSSL `Aes` object per direction for each
 of the two session slots. The first eligible record allocates 759 bytes of
