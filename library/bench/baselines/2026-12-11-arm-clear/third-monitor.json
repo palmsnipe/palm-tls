@@ -1,0 +1,6 @@
+{
+  "scope": "Partial third trial, starting during the second TX launch. Sampled full argument lists for processes whose executable name starts with cp-uarm. The earlier full-trial counter relied on a truncated executable field and was discarded.",
+  "period_seconds": 0.5,
+  "checks": 47,
+  "checks_with_other_emulators": 47
+}

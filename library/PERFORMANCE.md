@@ -1,5 +1,30 @@
 # PalmTLS performance review
 
+## ARM temporary buffer clearing
+
+The shared ARMv4T loop clears 32 bytes with three store-multiple
+instructions after aligning the destination. Against `2ecd0a7`,
+37-byte ChaCha20-Poly1305 records took 6.65–12.02% fewer native
+instructions across request alignments and directions. AES-128-GCM
+saved 0.97–2.26% with a cached key and 7.48–8.30% on the uncached
+fallback. At 16 KiB the saving was below 0.15% for either cipher.
+All four ARM packages shrank by 608 bytes. The measured stack depths
+and all 68K resources stayed the same.
+
+Median time saved in 30 matched pairs per operation on cp-uarm
+at 100 MIPS was as follows.
+
+| Model | ChaCha20-Poly1305 seal, 37 B | Uncached AES-128-GCM seal, 37 B | HMAC-SHA256, 32 B |
+| --- | ---: | ---: | ---: |
+| Tungsten E2 / PXA255 | 5.12% | 6.43% | 2.70% |
+| Palm TX / PXA270 | 3.24% | 7.95% | 2.63% |
+
+The timer includes the Palm native call. Other emulators shared
+the host and the Palm timer advances in 10 ms ticks. The first
+E2 trial showed a 0.85% increase in median uncached AES time.
+Across all trials, 137 of 180 matched pairs improved.
+[Measurements and verification](bench/baselines/2026-12-11-arm-clear)
+
 ## ARM Poly1305 for ChaCha20-Poly1305
 
 Against `7bcddf2`, the ARM loop keeps the accumulator in registers

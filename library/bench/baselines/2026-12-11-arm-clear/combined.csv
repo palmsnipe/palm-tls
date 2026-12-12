@@ -1,0 +1,7 @@
+board,operation,baseline_us,candidate_us,median_change_pct,median_pair_change_pct,faster,tied,slower
+e2,chacha_37,39.673,36.621,-7.69,-5.12,23,2,5
+e2,gcm_uncached_37,104.980,101.318,-3.49,-6.43,25,2,3
+e2,hmac_sha256_32,90.332,90.332,0.00,-2.70,21,5,4
+tx,chacha_37,56.152,53.711,-4.35,-3.24,22,2,6
+tx,gcm_uncached_37,134.277,124.512,-7.27,-7.95,27,0,3
+tx,hmac_sha256_32,97.656,96.436,-1.25,-2.63,19,3,8

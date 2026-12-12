@@ -1489,6 +1489,10 @@ def generic_multiply(backend, rng):
     sizes = [(0, 0), (0, 255), (255, 0), (1, 2), (2, 1), (1, 255), (255, 8),
              (8, 255), (128, 128), (131, 131), (131, 132), (132, 131)]
     sizes += [(n, n) for n in range(1, 18)]
+    # A zero operand clears exactly the declared output width. Sweep
+    # short widths on either side of the grouped 32-byte stores. The
+    # four request offsets also exercise odd tails after alignment.
+    sizes += [(0, n) for n in range(1, 34)]
     count = 0
     for a, b in sizes:
         # Maximal carries, then inputs with explicit leading zero digits.

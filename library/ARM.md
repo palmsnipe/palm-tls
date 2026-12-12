@@ -67,6 +67,17 @@ read-only and unknown native statuses trigger fallback. Startup qualification
 also runs positive and negative checks through the real wolfSSL API; failures
 disable acceleration. The public library ABI does not change.
 
+## Clearing temporary buffers
+
+On ARMv4T, `ClearSecret` uses volatile assembly to clear key copies
+and temporary buffers used by the record ciphers, hashes and integer
+arithmetic. It aligns the destination with up to three byte stores,
+then clears 32 bytes per iteration with three grouped stores. It
+writes the final 0–31 bytes without reading the buffer or writing
+past its end. This saves a fixed amount of work for each buffer,
+which matters most on short records.
+[Instruction counts and bounds checks](bench/baselines/2026-12-11-arm-clear)
+
 ## ChaCha20-Poly1305
 
 The ARM TLS 1.3 engine also supports the `TLS_CHACHA20_POLY1305_SHA256` cipher

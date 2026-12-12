@@ -1,0 +1,66 @@
+{
+  "browser": {
+    "e2": {
+      "fixture": "rsa",
+      "full": 10,
+      "resumed": 5,
+      "signature_scheme": "rsa_pss_rsae_sha256",
+      "cipher": "TLS_AES_256_GCM_SHA384",
+      "database_zip_sha256": "e4deefd537d009048119ebf4e1256ad6fc8062813f5fbebb3cea982407dd8a2e",
+      "server_log_sha256": "dcb419db174e98d5e9324a453ed254290d96a9abd77d52b35798c3152e62e2c3",
+      "results_sha256": "40c13e0b70fc0c43415e5b34b5491dfaef569d09ca467111180ef42ef0672976",
+      "library_sha256": "980abe4d4a2af361d184b72049bbfc8b16ab5cd4cfe06fa59f42964ef3aee3dc",
+      "arm_image_sha256": "2f634fc9608886ee622d9cd699566e3ee560a0b024e59bce6844137228f6b1e2",
+      "prc_sha256": "ed491bc64605d91ed2b47dd43414256ae701aef97ad552fc670aceb7dd320deb",
+      "session_sha256": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+      "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7"
+    },
+    "tx": {
+      "fixture": "rsa",
+      "full": 10,
+      "resumed": 5,
+      "signature_scheme": "rsa_pss_rsae_sha256",
+      "cipher": "TLS_AES_256_GCM_SHA384",
+      "database_zip_sha256": "41d88a84d777a29fb15d227d7e51f604ca75429fd8a76a40054c09c6b09797c2",
+      "server_log_sha256": "dcb419db174e98d5e9324a453ed254290d96a9abd77d52b35798c3152e62e2c3",
+      "results_sha256": "94724736fac1399a142ce2991ae23e920aa0bddf7a57361aac8d81bf5e70fc4f",
+      "library_sha256": "980abe4d4a2af361d184b72049bbfc8b16ab5cd4cfe06fa59f42964ef3aee3dc",
+      "arm_image_sha256": "2f634fc9608886ee622d9cd699566e3ee560a0b024e59bce6844137228f6b1e2",
+      "prc_sha256": "ed491bc64605d91ed2b47dd43414256ae701aef97ad552fc670aceb7dd320deb",
+      "session_sha256": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374",
+      "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7"
+    }
+  },
+  "chacha": {
+    "e2": {
+      "fixture": "mixed",
+      "full": 10,
+      "resumed": 5,
+      "signature_scheme": "ecdsa_secp256r1_sha256",
+      "cipher": "TLS_CHACHA20_POLY1305_SHA256",
+      "database_zip_sha256": "c97017956787827a2fa97684ba6332e8ae263b7b209f0b36b98a96adbfff9c6c",
+      "server_log_sha256": "17280fbe1c26d706fe111beccd675eabfda78a3073d18ea2d0dd3eb4b2d97198",
+      "results_sha256": "0fd7d0f3f58b4280e4ef620f7ef82de0de98cdf1cc8c898a7ffdedbdeb333e4e",
+      "library_sha256": "095e7e4371cb0e308346205c1d6bf22f91001a23a0c6c4c78507247132fc4158",
+      "arm_image_sha256": "2f634fc9608886ee622d9cd699566e3ee560a0b024e59bce6844137228f6b1e2",
+      "prc_sha256": "6abb2cefaf924a2ed7afcbd43dd8f29b62700ebd4ed6d0d926c4519be25e89ad",
+      "session_sha256": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+      "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7"
+    },
+    "tx": {
+      "fixture": "mixed",
+      "full": 10,
+      "resumed": 5,
+      "signature_scheme": "ecdsa_secp256r1_sha256",
+      "cipher": "TLS_CHACHA20_POLY1305_SHA256",
+      "database_zip_sha256": "e98462c17b06240c6348fb3286df3c7327bd0d5429c2c495e1ea2303184e4da4",
+      "server_log_sha256": "17280fbe1c26d706fe111beccd675eabfda78a3073d18ea2d0dd3eb4b2d97198",
+      "results_sha256": "740cced44d2720ee2076ceca8a7675ea83b57618fac5f3b7c0cf204d8c1ca5bb",
+      "library_sha256": "095e7e4371cb0e308346205c1d6bf22f91001a23a0c6c4c78507247132fc4158",
+      "arm_image_sha256": "2f634fc9608886ee622d9cd699566e3ee560a0b024e59bce6844137228f6b1e2",
+      "prc_sha256": "6abb2cefaf924a2ed7afcbd43dd8f29b62700ebd4ed6d0d926c4519be25e89ad",
+      "session_sha256": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374",
+      "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7"
+    }
+  }
+}

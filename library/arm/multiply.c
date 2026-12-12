@@ -198,7 +198,58 @@ static u32 WriteRsaLimbs(volatile u8 *destination, const u32 *words, u32 used)
     return used * 2 - 1;
 }
 
-static void ClearSecret(volatile void *pointerP, u32 length);
+/* Volatile stores keep the wipe in optimized builds. ARM request fields
+ * can start at any byte. Reach a word boundary without crossing the end,
+ * then clear the common 32- and 64-byte buffers with grouped stores. */
+#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
+__attribute__((naked, noinline))
+static void ClearSecret(volatile void *pointerP, u32 length)
+{
+    __asm__ volatile(
+        "mov r2, #0\n\t"
+        "mov r3, #0\n\t"
+        "1: tst r0, #3\n\t"
+        "beq 2f\n\t"
+        "subs r1, r1, #1\n\t"
+        "bxlo lr\n\t"
+        "strb r2, [r0], #1\n\t"
+        "b 1b\n\t"
+
+        "2: mov r12, #0\n\t"
+        "3: subs r1, r1, #32\n\t"
+        "blo 4f\n\t"
+        "stmia r0!, {r2, r3, r12}\n\t"
+        "stmia r0!, {r2, r3, r12}\n\t"
+        "stmia r0!, {r2, r3}\n\t"
+        "bne 3b\n\t"
+        "bx lr\n\t"
+
+        /* The low five bits still encode the remainder. Shift the
+         * 16- and 8-byte bits into C and N, then the 4- and 2-byte
+         * bits. Z after the first shift means no bytes below 16. */
+        "4: movs r1, r1, lsl #28\n\t"
+        "stmiacs r0!, {r2, r3}\n\t"
+        "stmiacs r0!, {r2, r3}\n\t"
+        "bxeq lr\n\t"
+        "stmiami r0!, {r2, r3}\n\t"
+        "movs r1, r1, lsl #2\n\t"
+        "strcs r2, [r0], #4\n\t"
+        "strhmi r2, [r0], #2\n\t"
+        "movs r1, r1, lsl #1\n\t"
+        "strbmi r2, [r0]\n\t"
+        "bx lr\n\t"
+    );
+}
+#else
+static void ClearSecret(volatile void *pointerP, u32 length)
+{
+    volatile u8 *bytesP = (volatile u8 *)pointerP;
+    while (length != 0) {
+        *bytesP++ = 0;
+        length--;
+    }
+}
+#endif
 
 /* Pack both inputs once. Each multiplier word occupies the future carry
  * slot just beyond its row, so that slot can be reused as soon as the
@@ -809,28 +860,6 @@ static u32 AesSubWord(u32 word)
         ((u32)kAesSbox[(word >> 16) & 255U] << 16) |
         ((u32)kAesSbox[(word >> 8) & 255U] << 8) |
         kAesSbox[word & 255U];
-}
-
-/* Volatile stores keep secret-buffer clearing in optimized ARM builds. */
-static void ClearSecret(volatile void *pointerP, u32 length)
-{
-    volatile u8 *bytesP = (volatile u8 *)pointerP;
-#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
-    /* Some request buffers are unaligned. Keep the byte loop for those
-     * and use alias-safe word stores for aligned storage. */
-    typedef u32 WipeWord __attribute__((may_alias));
-    if (((__UINTPTR_TYPE__)bytesP & 3U) == 0U) {
-        volatile WipeWord *wordsP = (volatile WipeWord *)bytesP;
-        for (u32 words = length / 4U; words; words--)
-            *wordsP++ = 0;
-        bytesP = (volatile u8 *)wordsP;
-        length &= 3U;
-    }
-#endif
-    while (length != 0) {
-        *bytesP++ = 0;
-        length--;
-    }
 }
 
 static u64 ReadBigEndian64(const volatile u8 *bytesP)

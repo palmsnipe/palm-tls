@@ -1,0 +1,7 @@
+board,operation,baseline_ms,candidate_ms,change_percent,faster,tied,slower
+e2,chacha_37,0.037842,0.036621,-3.23,9,1,0
+e2,gcm_uncached_37,0.104980,0.097656,-6.98,10,0,0
+e2,hmac_sha256_32,0.090332,0.087891,-2.70,8,1,1
+tx,chacha_37,0.042114,0.040283,-4.35,9,0,1
+tx,gcm_uncached_37,0.124512,0.112305,-9.80,10,0,0
+tx,hmac_sha256_32,0.091553,0.089111,-2.67,8,1,1
