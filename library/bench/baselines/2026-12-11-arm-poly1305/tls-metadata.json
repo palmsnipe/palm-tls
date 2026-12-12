@@ -1,0 +1,234 @@
+{
+  "baseline_commit": "7bcddf2a4a0cd03abda71f2c22cd717c66b72ecb",
+  "prior_fixture_metadata_sha256": "3c4128ddffa639a28fce529e017749d9db772e60b0c3be53819eefe575762abe",
+  "prior_build_metadata_sha256": "2a05239a928e1d898071fc62548c86bd4301702a3ecd32fbfee8e3516b6e0f53",
+  "mips": 100,
+  "tick_hz": 100,
+  "cipher": "TLS_CHACHA20_POLY1305_SHA256",
+  "tls": "TLSv1.3",
+  "sessions_sha256": {
+    "e2": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+    "tx": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374"
+  },
+  "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+  "fixture": {
+    "trust_anchor_count": 8,
+    "trust_bytes": 4560,
+    "trust_sha256": "8cbf846c6f56a1c84bfe1bdfa6ed449e1102a608a4722a5ea7bfd2005ce8381a",
+    "leaf_sha256": "89938ee3285702303239ea68297a822f3798a0fc1346bc9aabc6718adfc0a7b4",
+    "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+    "tls13_group": "p256",
+    "port": 19443
+  },
+  "streams": {
+    "2048": {
+      "KiB_per_direction": 2048,
+      "blocks_per_direction": 128,
+      "client_code_sha256": "28fb49d7bd4ea6afc98781d46d39a7be1b42103b0cd6247a90411e837197c26b",
+      "server_sha256": "df292623246e10573e7c951b96a864923680e77ef4859aa9e5a4aa15c3fd14dc",
+      "fixture_patch": "../2026-12-08-arm-chacha-poly/tls-2mib-fixture.patch"
+    }
+  },
+  "builds": {
+    "baseline": {
+      "prc_sha256": "372040ece11bd8609ca822a0b2e9626ac5aa13b010ee099b365bb8bee7c18fd9",
+      "armc_sha256": "d44019ec25ef4416b3e1ee9d5e4221b314db7e4b8adadfbedc4bda12590693c6",
+      "armc_bytes": 55300,
+      "bound_benchmark_prc_sha256": "76a8b677bd7d34b44c7cf3a7f8d7397c2aabb1ba7d879c1a2ef09f4b4a2bebb6"
+    },
+    "candidate": {
+      "prc_sha256": "c960417063129ee457cb55b943bc453f1f6fd6adee5f1e36f7d630d800ce4c0f",
+      "armc_sha256": "b512d40746a73ad0c56caee699762e34c15328e60ed9fc910c45083b1ad433b0",
+      "armc_bytes": 55140,
+      "bound_benchmark_prc_sha256": "8f4f188877c85254cf1f351ff52e937eaeb0d7e38d6906247c9815d02fba75e7"
+    }
+  },
+  "sample_checks": "Each connection transferred the specified number of KiB in each direction. The client sent distinct numbered 16 KiB blocks and OpenSSL verified every byte. The server applied XOR 0xa5 to the response and Palm checked each returned block. All completed sessions negotiated the requested suite and P-256 with one ClientHello and the expected resumption state.",
+  "upload_timer": "From first write through receipt of the one-byte acknowledgement after the server verified the complete upload.",
+  "download_timer": "From the one-byte request through receipt and validation of the complete download. The server waits for the request before transmitting.",
+  "timing_scope": "Includes TLS application I/O, loopback networking and cooperative waits. Excludes opening the session, allocating buffers and generating the initial payload.",
+  "statistics": "Each pass includes five cold, five warm and five resumed connections per build and board. Each combined comparison uses all 30 samples per build. Pooled rates use total bytes divided by total time. Changes use unrounded rates.",
+  "execution": "Two passes. First E2 baseline, TX baseline, TX candidate, E2 candidate. The reverse pass used E2 candidate, TX candidate, TX baseline, E2 baseline. All runs used fresh session copies. Other emulator processes were sampled roughly every half second with a pre-launch wait of up to one second on the first pass and twelve seconds on the reverse pass.",
+  "runs": [
+    {
+      "run": "first",
+      "board": "e2",
+      "build": "baseline",
+      "library_sha256": "372040ece11bd8609ca822a0b2e9626ac5aa13b010ee099b365bb8bee7c18fd9",
+      "session_sha256": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+      "prc_sha256": "76a8b677bd7d34b44c7cf3a7f8d7397c2aabb1ba7d879c1a2ef09f4b4a2bebb6",
+      "arm_image_sha256": "d44019ec25ef4416b3e1ee9d5e4221b314db7e4b8adadfbedc4bda12590693c6",
+      "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+      "database_zip_sha256": "a642eaa59b7d6d4ae98856cf8fcc419acfbb7b7777f6c73af2a1d0a81c967dd7",
+      "results_sha256": "b60ea9498697637c4b172a48edf20fb1bf1df01f76bcd9e7d75143fdfd2c3d69",
+      "server_log_sha256": "f4d8750b792d3f91e8aee4fe451c7ff820b1f823a780559a4d566533741cc7b1",
+      "launch": {
+        "folder": "e2-baseline",
+        "wait_ms": 47,
+        "initial_other_emulators": 0,
+        "other_emulators_at_launch": 0,
+        "post_launch_checks": 75,
+        "checks_with_other_emulators": 0,
+        "peak_other_emulators_after_launch": 0
+      }
+    },
+    {
+      "run": "first",
+      "board": "tx",
+      "build": "baseline",
+      "library_sha256": "372040ece11bd8609ca822a0b2e9626ac5aa13b010ee099b365bb8bee7c18fd9",
+      "session_sha256": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374",
+      "prc_sha256": "76a8b677bd7d34b44c7cf3a7f8d7397c2aabb1ba7d879c1a2ef09f4b4a2bebb6",
+      "arm_image_sha256": "d44019ec25ef4416b3e1ee9d5e4221b314db7e4b8adadfbedc4bda12590693c6",
+      "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+      "database_zip_sha256": "3a2f0490fe2d813974e86a3136140902cf962dfe1c3f9d46e5ce9304315fcd2f",
+      "results_sha256": "d24cce56bca5beb4282587b3f8ba386ee161389fed4d3a453fa4235d2333d28c",
+      "server_log_sha256": "f4d8750b792d3f91e8aee4fe451c7ff820b1f823a780559a4d566533741cc7b1",
+      "launch": {
+        "folder": "tx-baseline",
+        "wait_ms": 45,
+        "initial_other_emulators": 0,
+        "other_emulators_at_launch": 0,
+        "post_launch_checks": 83,
+        "checks_with_other_emulators": 30,
+        "peak_other_emulators_after_launch": 1
+      }
+    },
+    {
+      "run": "first",
+      "board": "tx",
+      "build": "candidate",
+      "library_sha256": "c960417063129ee457cb55b943bc453f1f6fd6adee5f1e36f7d630d800ce4c0f",
+      "session_sha256": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374",
+      "prc_sha256": "8f4f188877c85254cf1f351ff52e937eaeb0d7e38d6906247c9815d02fba75e7",
+      "arm_image_sha256": "b512d40746a73ad0c56caee699762e34c15328e60ed9fc910c45083b1ad433b0",
+      "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+      "database_zip_sha256": "33ef1275e26617eed42de0fc19bcc4ccfc9ee4ae39f212a8a0514b09b1a0a5f8",
+      "results_sha256": "9048d65285ca85b7e9f827e7c98767b9d00e47c5be73be64acf587dbe274fae3",
+      "server_log_sha256": "f4d8750b792d3f91e8aee4fe451c7ff820b1f823a780559a4d566533741cc7b1",
+      "launch": {
+        "folder": "tx-candidate",
+        "wait_ms": 96,
+        "initial_other_emulators": 0,
+        "other_emulators_at_launch": 0,
+        "post_launch_checks": 75,
+        "checks_with_other_emulators": 58,
+        "peak_other_emulators_after_launch": 2
+      }
+    },
+    {
+      "run": "first",
+      "board": "e2",
+      "build": "candidate",
+      "library_sha256": "c960417063129ee457cb55b943bc453f1f6fd6adee5f1e36f7d630d800ce4c0f",
+      "session_sha256": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+      "prc_sha256": "8f4f188877c85254cf1f351ff52e937eaeb0d7e38d6906247c9815d02fba75e7",
+      "arm_image_sha256": "b512d40746a73ad0c56caee699762e34c15328e60ed9fc910c45083b1ad433b0",
+      "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+      "database_zip_sha256": "d9376b015588378ca9baee934cace4901ac9d69ac35834029546bb4d79e30c55",
+      "results_sha256": "d6dd7c7bcd2b26f2d5e4640747c30666352b0b119830de881dbe669ff12ce24a",
+      "server_log_sha256": "f4d8750b792d3f91e8aee4fe451c7ff820b1f823a780559a4d566533741cc7b1",
+      "launch": {
+        "folder": "e2-candidate",
+        "wait_ms": 803,
+        "initial_other_emulators": 2,
+        "other_emulators_at_launch": 2,
+        "post_launch_checks": 73,
+        "checks_with_other_emulators": 73,
+        "peak_other_emulators_after_launch": 2
+      }
+    },
+    {
+      "run": "reverse",
+      "board": "e2",
+      "build": "candidate",
+      "library_sha256": "c960417063129ee457cb55b943bc453f1f6fd6adee5f1e36f7d630d800ce4c0f",
+      "session_sha256": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+      "prc_sha256": "8f4f188877c85254cf1f351ff52e937eaeb0d7e38d6906247c9815d02fba75e7",
+      "arm_image_sha256": "b512d40746a73ad0c56caee699762e34c15328e60ed9fc910c45083b1ad433b0",
+      "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+      "database_zip_sha256": "0df45b1150fecfd6e4a2e54e479ea5bf298ca3cfecc94fa57d501dd37a73eaca",
+      "results_sha256": "b270f7bb9379bc5cf70ccfcc1f9c88ad43e9e91ec8cb89f17b21ff144a5bb2ab",
+      "server_log_sha256": "f4d8750b792d3f91e8aee4fe451c7ff820b1f823a780559a4d566533741cc7b1",
+      "launch": {
+        "folder": "e2-candidate",
+        "wait_ms": 8822,
+        "initial_other_emulators": 1,
+        "other_emulators_at_launch": 0,
+        "post_launch_checks": 73,
+        "checks_with_other_emulators": 0,
+        "peak_other_emulators_after_launch": 0
+      }
+    },
+    {
+      "run": "reverse",
+      "board": "tx",
+      "build": "candidate",
+      "library_sha256": "c960417063129ee457cb55b943bc453f1f6fd6adee5f1e36f7d630d800ce4c0f",
+      "session_sha256": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374",
+      "prc_sha256": "8f4f188877c85254cf1f351ff52e937eaeb0d7e38d6906247c9815d02fba75e7",
+      "arm_image_sha256": "b512d40746a73ad0c56caee699762e34c15328e60ed9fc910c45083b1ad433b0",
+      "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+      "database_zip_sha256": "1ef227c29df789977c24134b1d977c2e07331d7ef54968cc2b2183027573d25d",
+      "results_sha256": "0ace87d88f3d23fed56eb3b5350c56fca320e5d34bc627db466bb5dea4c42f4f",
+      "server_log_sha256": "f4d8750b792d3f91e8aee4fe451c7ff820b1f823a780559a4d566533741cc7b1",
+      "launch": {
+        "folder": "tx-candidate",
+        "wait_ms": 54,
+        "initial_other_emulators": 0,
+        "other_emulators_at_launch": 0,
+        "post_launch_checks": 74,
+        "checks_with_other_emulators": 0,
+        "peak_other_emulators_after_launch": 0
+      }
+    },
+    {
+      "run": "reverse",
+      "board": "tx",
+      "build": "baseline",
+      "library_sha256": "372040ece11bd8609ca822a0b2e9626ac5aa13b010ee099b365bb8bee7c18fd9",
+      "session_sha256": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374",
+      "prc_sha256": "76a8b677bd7d34b44c7cf3a7f8d7397c2aabb1ba7d879c1a2ef09f4b4a2bebb6",
+      "arm_image_sha256": "d44019ec25ef4416b3e1ee9d5e4221b314db7e4b8adadfbedc4bda12590693c6",
+      "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+      "database_zip_sha256": "ebf978bf388baffe5c148b5aabbeab94f899078967516d9c1b80f0071150f372",
+      "results_sha256": "a5795d6bc5077aa4f3cab20a8c5dc64feca02f8a79ed14943503f81047667356",
+      "server_log_sha256": "f4d8750b792d3f91e8aee4fe451c7ff820b1f823a780559a4d566533741cc7b1",
+      "launch": {
+        "folder": "tx-baseline",
+        "wait_ms": 48,
+        "initial_other_emulators": 0,
+        "other_emulators_at_launch": 0,
+        "post_launch_checks": 74,
+        "checks_with_other_emulators": 0,
+        "peak_other_emulators_after_launch": 0
+      }
+    },
+    {
+      "run": "reverse",
+      "board": "e2",
+      "build": "baseline",
+      "library_sha256": "372040ece11bd8609ca822a0b2e9626ac5aa13b010ee099b365bb8bee7c18fd9",
+      "session_sha256": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+      "prc_sha256": "76a8b677bd7d34b44c7cf3a7f8d7397c2aabb1ba7d879c1a2ef09f4b4a2bebb6",
+      "arm_image_sha256": "d44019ec25ef4416b3e1ee9d5e4221b314db7e4b8adadfbedc4bda12590693c6",
+      "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+      "database_zip_sha256": "858044f6e2dcb10f972cc8e42dce30ef58a3fbbce19c74b403dc781a17e216ad",
+      "results_sha256": "9a00b4354e46f20b99ac2ee45b6a4b22adea139110ac51eb3eb6b5a62aaf689e",
+      "server_log_sha256": "f4d8750b792d3f91e8aee4fe451c7ff820b1f823a780559a4d566533741cc7b1",
+      "launch": {
+        "folder": "e2-baseline",
+        "wait_ms": 49,
+        "initial_other_emulators": 0,
+        "other_emulators_at_launch": 0,
+        "post_launch_checks": 73,
+        "checks_with_other_emulators": 0,
+        "peak_other_emulators_after_launch": 0
+      }
+    }
+  ],
+  "files_sha256": {
+    "tls-bandwidth-samples.csv": "00454907b2e88666dd276578e2aecf001ccdfc1a0843d9b7a6597873ebd00b16",
+    "tls-bandwidth-comparison.csv": "33de461a4724611883cf4eb059074c2a86f42b8c0de8412eea189fcbccb4c958"
+  }
+}

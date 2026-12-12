@@ -89,9 +89,14 @@ have the same nonzero offset, the ARMlet handles the edges bytewise and
 shifts the keystream to process the middle 60 bytes as aligned words.
 
 Poly1305 uses four 32-bit words and a short high limb. Clamping lets it
-fold high products into the lower words as it multiplies. A 16 KiB aligned
-record now takes about 17.25 ARM instructions per byte in Unicorn.
-[PXA255 and PXA270 record measurements](bench/baselines/2026-12-08-arm-chacha-poly)
+fold high products into the lower words as it multiplies. The ARMv4T
+loop keeps the accumulator in registers between blocks. For unaligned
+input, it reads three aligned words and combines them with the leading
+and trailing bytes, staying within the 16-byte block. A partial final
+block uses 16 bytes of zero-padded stack space. AAD and ciphertext
+are padded separately. Sealing an aligned 16 KiB record now takes
+about 16 ARM instructions per byte in Unicorn.
+[Poly1305 checks, paired timings and TLS transfers](bench/baselines/2026-12-11-arm-poly1305)
 
 AES-GCM uses secret-dependent table lookups. ChaCha20-Poly1305 avoids those
 lookups, but XScale multiplication can terminate early based on secret

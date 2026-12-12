@@ -1,5 +1,29 @@
 # PalmTLS performance review
 
+## ARM Poly1305 for ChaCha20-Poly1305
+
+Against `7bcddf2`, the ARM loop keeps the accumulator in registers
+and uses aligned word loads for the middle of unaligned blocks.
+Sealing or opening an aligned 16 KiB record took 7.31% fewer ARM
+instructions. On cp-uarm at 100 MIPS, both models also transferred
+data faster over TLS 1.3.
+
+| Model | Seal time saved | Open time saved | TLS upload gain | TLS download gain |
+| --- | ---: | ---: | ---: | ---: |
+| Tungsten E2 / PXA255 | 12.05% | 11.22% | 2.33% | 2.78% |
+| Palm TX / PXA270 | 12.73% | 6.74% | 2.15% | 1.82% |
+
+Record times are medians from paired 16 KiB tests. TLS throughput uses median
+2 MiB transfer times from the reverse-order pass, when no other
+cp-uarm process was detected. Other emulators overlapped the first
+pass, which showed larger TX gains. Pooling both passes by total
+bytes and time gave upload and download gains of 3.48% and 2.43%
+on E2 and 8.47% and 4.66% on TX. Host load and 10 ms ticks limit
+timing precision. Native stack use fell from 432 to 408 bytes in
+the stack probe. Each ARM package shrank by 160 bytes and all 68K
+resources were unchanged.
+[Poly1305 measurements and checks](bench/baselines/2026-12-11-arm-poly1305)
+
 ## ARM public P-256 inversion
 
 Against `2ded77b`, preparing the ECDSA verification scalars took

@@ -2002,6 +2002,138 @@ static void PolyInit(Poly1305 *polyP, const u32 *keyP)
 
 /* Adds whole 16-byte blocks; the last partial one is zero-padded, as the
  * AEAD construction pads AAD and ciphertext. */
+#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
+/* After reading 1..3 leading bytes, r6-r8 hold three aligned words
+ * and r12 holds the remaining 3..1 bytes. No load crosses the block. */
+#define POLY_JOIN_WORDS(head, tail) \
+    "orr r5, r5, r6, lsl #" #head "\n\t" \
+    "mov r6, r6, lsr #" #tail "\n\t" \
+    "orr r6, r6, r7, lsl #" #head "\n\t" \
+    "mov r7, r7, lsr #" #tail "\n\t" \
+    "orr r7, r7, r8, lsl #" #head "\n\t" \
+    "mov r8, r8, lsr #" #tail "\n\t" \
+    "orr r8, r8, r12, lsl #" #head "\n\t"
+
+/* Keep h in r0-r4. The stack holds the context, next byte and length.
+ * Only the public length and alignment affect branches and addresses. */
+_Static_assert(__builtin_offsetof(Poly1305, h) == 16, "Poly1305 accumulator offset");
+__attribute__((naked, noinline))
+static void PolyPadded(Poly1305 *polyP, const u8 *dataP, u32 length)
+{
+    __asm__ volatile(
+        "cmp r2, #0\n\t"
+        "bxeq lr\n\t"
+        "push {r0-r2, r4-r11, lr}\n\t"
+        "add r3, r0, #16\n\t"
+        "ldmia r3, {r0-r4}\n\t"
+        "ldmia sp, {r9-r11}\n\t"
+        "1: subs r11, r11, #16\n\t"
+        "blo 5f\n\t"
+        "ands r12, r10, #3\n\t"
+        "bne 2f\n\t"
+        "ldmia r10!, {r5-r8}\n\t"
+        "6: stmib sp, {r10, r11}\n\t"
+        "adds r0, r0, r5\n\t"
+        "adcs r1, r1, r6\n\t"
+        "adcs r2, r2, r7\n\t"
+        "adcs r3, r3, r8\n\t"
+        "adc r4, r4, #1\n\t"
+
+        /* r5-r8 = r[0..3], r9-r11 = 5*r[1..3]/4. */
+        "ldmia r9, {r5-r8}\n\t"
+        "add r9, r6, r6, lsr #2\n\t"
+        "add r10, r7, r7, lsr #2\n\t"
+        "add r11, r8, r8, lsr #2\n\t"
+        "umull r12, lr, r0, r5\n\t"
+        "umlal r12, lr, r1, r11\n\t"
+        "umlal r12, lr, r2, r10\n\t"
+        "umlal r12, lr, r3, r9\n\t"
+
+        /* Each column starts with the preceding carry plus h4*s[i].
+         * With h4 <= 6, r[i] < 2^28 and s[i] < 5*2^26, that sum is
+         * below (20 + 6*5)*2^26 and fits in one word. Recycle the
+         * consumed s register as the new high word. */
+        "mla lr, r4, r9, lr\n\t"
+        "mov r9, #0\n\t"
+        "umlal lr, r9, r0, r6\n\t"
+        "umlal lr, r9, r1, r5\n\t"
+        "umlal lr, r9, r2, r11\n\t"
+        "umlal lr, r9, r3, r10\n\t"
+
+        "mla r9, r4, r10, r9\n\t"
+        "mov r10, #0\n\t"
+        "umlal r9, r10, r0, r7\n\t"
+        "umlal r9, r10, r1, r6\n\t"
+        "umlal r9, r10, r2, r5\n\t"
+        "umlal r9, r10, r3, r11\n\t"
+
+        "mla r10, r4, r11, r10\n\t"
+        "mov r11, #0\n\t"
+        "umlal r10, r11, r0, r8\n\t"
+        "umlal r10, r11, r1, r7\n\t"
+        "umlal r10, r11, r2, r6\n\t"
+        "umlal r10, r11, r3, r5\n\t"
+        "mla r11, r4, r5, r11\n\t"
+
+        /* Fold the bits above bit 129 back into the low word. */
+        "bic r0, r11, #3\n\t"
+        "add r0, r0, r11, lsr #2\n\t"
+        "and r4, r11, #3\n\t"
+        "adds r0, r12, r0\n\t"
+        "adcs r1, lr, #0\n\t"
+        "adcs r2, r9, #0\n\t"
+        "adcs r3, r10, #0\n\t"
+        "adc r4, r4, #0\n\t"
+        "ldmia sp, {r9-r11}\n\t"
+        "cmp r11, #0\n\t"
+        "bne 1b\n\t"
+        "add r9, r9, #16\n\t"
+        "stmia r9, {r0-r4}\n\t"
+        "mov r3, #0\n\t"
+        "mov r12, #0\n\t"
+        "pop {r0-r2, r4-r11, lr}\n\t"
+        "bx lr\n\t"
+
+        "2: cmp r12, #2\n\t"
+        "blo 3f\n\t"
+        "bhi 4f\n\t"
+        "ldrh r5, [r10], #2\n\t"
+        "ldmia r10!, {r6-r8}\n\t"
+        "ldrh r12, [r10], #2\n\t"
+        POLY_JOIN_WORDS(16, 16)
+        "b 6b\n\t"
+        "3: ldrb r5, [r10], #1\n\t"
+        "ldrh r12, [r10], #2\n\t"
+        "orr r5, r5, r12, lsl #8\n\t"
+        "ldmia r10!, {r6-r8}\n\t"
+        "ldrb r12, [r10], #1\n\t"
+        POLY_JOIN_WORDS(24, 8)
+        "b 6b\n\t"
+        "4: ldrb r5, [r10], #1\n\t"
+        "ldmia r10!, {r6-r8}\n\t"
+        "ldrh r12, [r10], #2\n\t"
+        "ldrb lr, [r10], #1\n\t"
+        "orr r12, r12, lr, lsl #16\n\t"
+        POLY_JOIN_WORDS(8, 24)
+        "b 6b\n\t"
+
+        /* Copy exactly 1..15 tail bytes into a zero-padded final block. */
+        "5: add r11, r11, #16\n\t"
+        "mov r5, #0\n\t"
+        "mov r6, #0\n\t"
+        "mov r7, #0\n\t"
+        "mov r8, #0\n\t"
+        "push {r5-r8}\n\t"
+        "7: subs r11, r11, #1\n\t"
+        "ldrb r12, [r10, r11]\n\t"
+        "strb r12, [sp, r11]\n\t"
+        "bne 7b\n\t"
+        "pop {r5-r8}\n\t"
+        "b 6b\n\t"
+    );
+}
+#undef POLY_JOIN_WORDS
+#else
 static void PolyPadded(Poly1305 *polyP, const u8 *dataP, u32 length)
 {
     u32 r0 = polyP->r[0], r1 = polyP->r[1], r2 = polyP->r[2];
@@ -2061,6 +2193,7 @@ static void PolyPadded(Poly1305 *polyP, const u8 *dataP, u32 length)
     polyP->h[0] = h0; polyP->h[1] = h1; polyP->h[2] = h2;
     polyP->h[3] = h3; polyP->h[4] = h4;
 }
+#endif
 
 static void PolyFinish(Poly1305 *polyP, u8 *tagP)
 {

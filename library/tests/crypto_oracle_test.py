@@ -1347,6 +1347,14 @@ def chacha(backend, rng):
         for aad in (0,13,32):
             make = lambda n: bytes(rng.getrandbits(8) for _ in range(n)).hex()
             vectors.append(dict(key=make(32),nonce=make(12),aad=make(aad),plaintext=make(size)))
+    # Exercise every Poly1305 tail length at every word offset, after
+    # complete blocks in both the AAD and ciphertext. The two tails
+    # need independent zero padding even when they would fit together.
+    for tail in range(16):
+        for offset in range(4):
+            vectors.append(dict(key=bytes([0xff - tail]).hex() * 32,
+                                nonce=bytes([offset]).hex() * 12,
+                                aad=bytes(range(31 - tail)).hex(), plaintext='ff' * (80 + tail)))
     # Hit final reduction on the extracted ARM image too. The first 16 bytes
     # of ChaCha20 block zero for a zero key and nonce give r before clamping.
     # Solve backwards through the lengths block and two full AAD blocks to

@@ -1,0 +1,7 @@
+board,operation,baseline_ms,candidate_ms,change_percent,faster,tied,slower
+e2,chacha_seal_512,0.166016,0.151367,-8.82,9,0,1
+e2,chacha_seal_16384,3.242188,2.851562,-12.05,8,0,2
+e2,chacha_open_16384,3.828125,3.398438,-11.22,9,0,1
+tx,chacha_seal_512,0.224609,0.195312,-13.04,9,1,0
+tx,chacha_seal_16384,4.296875,3.750000,-12.73,9,0,1
+tx,chacha_open_16384,3.476562,3.242188,-6.74,9,0,1
