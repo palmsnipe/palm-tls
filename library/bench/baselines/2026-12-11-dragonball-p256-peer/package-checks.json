@@ -1,0 +1,138 @@
+{
+  "baseline_commit": "10395f1231ecaf6a7532e766d53279cbce03b3af",
+  "packages": {
+    "PalmTLS68K-Modern.prc": {
+      "baseline_bytes": 497573,
+      "candidate_bytes": 497637,
+      "delta_bytes": 64,
+      "baseline_sha256": "a335085844a49b369209c033e9ae24c9ffe13581006f00e46565bc2f9b647868",
+      "candidate_sha256": "0b67b3fc8af64b6c2fcba9e12b241dfb06e7c143fba0d62b0e493d82a2151b0a",
+      "changed_resources": [
+        "TlsC/1",
+        "TlsC/2",
+        "TlsC/3",
+        "TlsC/11",
+        "TlsC/12",
+        "TlsC/13",
+        "TlsC/14",
+        "TlsC/15",
+        "TlsR/1",
+        "TlsR/2"
+      ]
+    },
+    "PalmTLS68K-TLS13.prc": {
+      "baseline_bytes": 313947,
+      "candidate_bytes": 313979,
+      "delta_bytes": 32,
+      "baseline_sha256": "f84c00b71439e88135bccd354d8e049655d5e912e99f3a8167b26899feced626",
+      "candidate_sha256": "130eb156df3d129d2076b55c7b7e1c0b8c6dff545a0d0cdaf1cbe0e14386a1c0",
+      "changed_resources": [
+        "TlsC/11",
+        "TlsC/12",
+        "TlsC/13",
+        "TlsC/14",
+        "TlsC/15",
+        "TlsR/2"
+      ]
+    },
+    "PalmTLS68K.prc": {
+      "baseline_bytes": 649935,
+      "candidate_bytes": 649999,
+      "delta_bytes": 64,
+      "baseline_sha256": "58842f2d1af66e99a359b15169f10496969555115aa8770f0bc6be85d9233bb1",
+      "candidate_sha256": "9934a3c45f0bd9450c918a29f29ec1fb42cdec312ccce2d1aa6a53907ca9841a",
+      "changed_resources": [
+        "TlsC/1",
+        "TlsC/2",
+        "TlsC/3",
+        "TlsC/11",
+        "TlsC/12",
+        "TlsC/13",
+        "TlsC/14",
+        "TlsC/15",
+        "TlsR/1",
+        "TlsR/2"
+      ]
+    },
+    "PalmTLSArm-Browser.prc": {
+      "baseline_bytes": 399129,
+      "candidate_bytes": 399129,
+      "delta_bytes": 0,
+      "baseline_sha256": "5332bea1d373e3fc7d04777b799ebc31b0d5464a0d2a9af03e435a3fe712b68c",
+      "candidate_sha256": "5332bea1d373e3fc7d04777b799ebc31b0d5464a0d2a9af03e435a3fe712b68c",
+      "changed_resources": []
+    },
+    "PalmTLSArm-Modern.prc": {
+      "baseline_bytes": 554069,
+      "candidate_bytes": 554069,
+      "delta_bytes": 0,
+      "baseline_sha256": "43c79de6a96a1e01562b692b14c5280d77a1db11b31592568154b279ecec7e65",
+      "candidate_sha256": "43c79de6a96a1e01562b692b14c5280d77a1db11b31592568154b279ecec7e65",
+      "changed_resources": []
+    },
+    "PalmTLSArm-TLS13.prc": {
+      "baseline_bytes": 383109,
+      "candidate_bytes": 383109,
+      "delta_bytes": 0,
+      "baseline_sha256": "a17a82bd7f57fcfce689ac847368014f57e54dea63cb897b011abda597b22157",
+      "candidate_sha256": "a17a82bd7f57fcfce689ac847368014f57e54dea63cb897b011abda597b22157",
+      "changed_resources": []
+    },
+    "PalmTLSArm.prc": {
+      "baseline_bytes": 712261,
+      "candidate_bytes": 712261,
+      "delta_bytes": 0,
+      "baseline_sha256": "47b61b2590caa4cef1bfacecacf65595da2a4935eb7f3d4b27d709f963183d09",
+      "candidate_sha256": "47b61b2590caa4cef1bfacecacf65595da2a4935eb7f3d4b27d709f963183d09",
+      "changed_resources": []
+    }
+  },
+  "linked_files": {
+    "armc0001.bin": {
+      "baseline": "2f634fc9608886ee622d9cd699566e3ee560a0b024e59bce6844137228f6b1e2",
+      "candidate": "2f634fc9608886ee622d9cd699566e3ee560a0b024e59bce6844137228f6b1e2"
+    },
+    "library-tls11.elf": {
+      "baseline": "7d9a054edfd8d8f7df65fe49cc9cef4d62122f735d4c050727db44ce91253a91",
+      "candidate": "7d9a054edfd8d8f7df65fe49cc9cef4d62122f735d4c050727db44ce91253a91"
+    },
+    "library-tls13.elf": {
+      "baseline": "318921c65a8d82d7ea6539d52b0477609ab53f88d0c643381ce398d8eac1d81a",
+      "candidate": "fe84d5d7383bef8a0af523c7b090e6af686640c8fe66bca933825e728d8f6fe5"
+    },
+    "library.elf": {
+      "baseline": "00012d731ba91a2f09592589102f5dfa14dc959f5a5cd1aff85f7e17cb5fa6dd",
+      "candidate": "c4666aa5b338d1725941253f8e6d683614155c4f305060b8efb656054f9412fe"
+    },
+    "p256_comb.inc": {
+      "baseline": "d36cf8d5000fa08088b13df67695af100f77c6062fdbc0931906b2128501316a",
+      "candidate": "d36cf8d5000fa08088b13df67695af100f77c6062fdbc0931906b2128501316a"
+    },
+    "p256_comb_68k.inc": {
+      "baseline": "6e0e3594e0be29471b9068ea61d9fb9dd49bc1cbed6f9b9eb25a5eea96291bf3",
+      "candidate": "6e0e3594e0be29471b9068ea61d9fb9dd49bc1cbed6f9b9eb25a5eea96291bf3"
+    },
+    "palm_comba_68k.o": {
+      "baseline": "cccd6af108ff27b2c7ec46ed7174af68796b2a5b805db6c95e1b71d8d400d82d",
+      "candidate": "cccd6af108ff27b2c7ec46ed7174af68796b2a5b805db6c95e1b71d8d400d82d"
+    },
+    "tls_p256_68k.o": {
+      "baseline": "f0c4b4bd2951ad4a67d77eb5d16cae9bd7ac77c0e15dbe73203fc68e9655035b",
+      "candidate": "d911636918d3821c61e6ffc9cde0552000927dde919687ab7d53bc2433242936"
+    },
+    "tls_x25519_68k.o": {
+      "baseline": "27235f4521f9391b1316ac6c41826e9db4974a7a0a015b65a58515c0ea281d63",
+      "candidate": "27235f4521f9391b1316ac6c41826e9db4974a7a0a015b65a58515c0ea281d63"
+    }
+  },
+  "measurement_sha256": {
+    "comparison.csv": "60d76b8d4279d98345811e900b3a0fc5d320540afa2093ee27a99d286785660a",
+    "connections.csv": "2ba20ab6aad325d41c70fc5f21d46c83177f2a4a7d3f6b7c4cf6dad3f9187c89",
+    "key-exchange.csv": "5ae9a15af492b57e920c8a9c1db21bcf313ab2cf00c00fd6a6523c9410380f85",
+    "retry.csv": "aaf314623d974b1e9df4935ee3c9fcb377634c6ac881b4538649524da5a86f5b",
+    "samples.csv": "40da3d2f9d96d691a6e9d481bc18fa6eea13247c3195db4b8daee017e07bf15a",
+    "stack.csv": "445198f13cfc85860e1e245115cc9437871b75e0084fbd67aef354a87c65cf75",
+    "summary.csv": "9ad725a67538c3e921f4ac8c5e8fd5a7e1668cb0faa33430d687b750c3c8b398",
+    "verify.csv": "4809fdafdc7a8e749b20905c5661316c46e2f80eae06289414bf25675f88733e"
+  }
+}

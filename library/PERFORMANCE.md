@@ -1,5 +1,25 @@
 # PalmTLS performance review
 
+## 68K P-256 shared-secret computation
+
+Against `10395f1`, signed five-bit windows cut median P-256 agreement
+from **1,970 to 1,770 ms** (10.2%) on the m515 emulator at stock speed.
+Key generation stayed at 580 ms. The linked agreement fixture used
+10.1% fewer instructions and 332 fewer stack bytes. The Full and Modern
+68K packages grew by 64 bytes each and TLS 1.3 Only grew by 32 bytes.
+
+| Full open | Cold median before → after | Repeat median before → after |
+| --- | ---: | ---: |
+| TLS 1.2 with P-256 | 6,520 → 6,330 ms | 3,945 → 3,745 ms |
+| TLS 1.3 with P-256 after retry | 7,170 → 6,990 ms | 4,280 → 4,080 ms |
+| TLS 1.3 with X25519 | 6,000 → 5,990 ms | 3,085 → 3,100 ms |
+
+The X25519 ranges overlap for both states. The usual server comparison
+reuses verified baseline samples from the exact same PRC. The P-256
+retry and standalone agreement comparisons use fresh runs for both builds.
+
+[Stock m515 results, agreement phases and reproduction](bench/baselines/2026-12-11-dragonball-p256-peer)
+
 ## 68K P-256 generator multiplication
 
 On the Palm m515 emulator at stock speed, a signed seven-tooth comb

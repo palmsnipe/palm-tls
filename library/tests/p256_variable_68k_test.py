@@ -28,8 +28,7 @@ class Agreement(M68k):
         self.field_input(self.PRIME, P)
         self.top = self.HEAP
         self.allocations = set()
-        # The public table's inversion uses wolfSSL, with Palm heap calls
-        # supplied by a bounded test heap in this CPU-only session.
+        # Supply a bounded test heap for any wolfSSL allocations.
         for function, hook in (('WolfPalmMalloc', self.allocate), ('WolfPalmFree', self.release)):
             address = self.symbols[function]
             self.cpu.mem_write(address, b'\x4e\x75')  # RTS
@@ -78,6 +77,39 @@ class Agreement(M68k):
         return events
 
 
+def check_blinded_windows(agreement, scalar, peer, blind):
+    # Capture the point at the start of each group of five doublings.
+    # Checking both coordinates catches a reversed sign that ECDH's final
+    # X coordinate alone cannot distinguish.
+    address = agreement.symbols['PointDouble']
+    points = []
+
+    def capture(cpu, pc, size, context):
+        points.append(bytes(cpu.mem_read(agreement.stack_argument(), 96)))
+
+    agreement.cpu.ctl_flush_tb()
+    hook = agreement.cpu.hook_add(uc.UC_HOOK_CODE, capture, begin=address, end=address)
+    try:
+        agreement.agree(scalar, peer, blind)
+    finally:
+        agreement.cpu.hook_del(hook)
+        agreement.cpu.ctl_flush_tb()
+    assert len(points) == 255
+    odd = scalar if scalar & 1 else N - scalar
+    inverse_r = pow(1 << 256, -1, P)
+    for index in range(0, 255, 5):
+        x, y, z = (sum(word << (16 * i) for i, word in enumerate(limbs)) * inverse_r % P
+                   for limbs in struct.iter_unpack('>16H', points[index]))
+        assert z != 0
+        if index == 0:
+            assert z == blind
+        # Each completed window leaves the high scalar prefix rounded
+        # to an odd integer by setting its low bit.
+        prefix = (odd >> (255 - index)) | 1
+        expected_x, expected_y = multiply(prefix, peer)
+        assert x == expected_x * z**2 % P and y == expected_y * z**3 % P, index
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('elf', type=Path)
@@ -85,10 +117,16 @@ def main():
     args = parser.parse_args()
     agreement = Agreement(args.elf, args.nm)
     rng = random.Random(25668)
-    scalars = (1, 2, 15, 16, 1 << 255, N - 2, N - 1,
+    scalars = {1, 2, 15, 16, 1 << 255, N - 2, N - 1,
                *(1 << bit for bit in range(0, 256, 15)),
-               *(rng.randrange(1, N) for _ in range(40)))
-    for index, scalar in enumerate(scalars):
+               *(rng.randrange(1, N) for _ in range(40))}
+    # Sweep all 32 signed digit encodings at every window position,
+    # including those spanning two 16-bit limbs, for both input parities.
+    for first in range(32):
+        odd = 1 + sum(((first + i) % 32) << (1 + 5 * i) for i in range(51))
+        assert 0 < odd < N
+        scalars.update((odd, N - odd))
+    for index, scalar in enumerate(sorted(scalars)):
         peer = multiply(rng.randrange(1, N), G)
         agreement.agree(scalar, peer, (1, P - 1, rng.randrange(1, P))[index % 3])
 
@@ -106,10 +144,12 @@ def main():
 
     # Hold the peer fixed: its public inversion may have a different trace
     # for different peer points. Vary both private scalar and projective scale.
-    traces = [agreement.agree(scalar, G, blind, trace=True)
-              for scalar, blind in ((1, 1), (N - 1, P - 1), (1 << 255, 7))]
+    traces = []
+    for scalar, blind in ((1, 1), (N - 1, P - 1), (1 << 255, 7), (N - 2, 2)):
+        check_blinded_windows(agreement, scalar, G, blind)
+        traces.append(agreement.agree(scalar, G, blind, trace=True))
     assert traces[0][0] > 0 and traces[0][1] > 0 and len(set(traces)) == 1, traces
-    print(f'Three identical traces, {traces[0][0]} instructions and {traces[0][1]} data accesses')
+    print(f'Four identical traces, {traces[0][0]} instructions and {traces[0][1]} data accesses')
 
 
 if __name__ == '__main__':

@@ -3,10 +3,15 @@
 set -euo pipefail
 : "${M515_SESSION:?Path to a ready m515 session}"
 : "${CLOUDPILOT:?Path to the native CloudpilotEmu DragonBall executable}"
-: "${BASELINE_PRC:?Path to the full f7f4755 68K library}"
+: "${BASELINE_PRC:?Path to the full baseline 68K library}"
 : "${CANDIDATE_PRC:?Path to the full candidate 68K library}"
 : "${OUTPUT_DIR:?Path for a new private run directory}"
 server_python=${SERVER_PYTHON:-python3}
+group=${TLS13_GROUP:-x25519}
+case "$group" in
+    x25519|p256) ;;
+    *) echo "TLS13_GROUP must be x25519 or p256" >&2; exit 2 ;;
+esac
 repo=$(pwd)
 harness_dir=$(cd "$(dirname "$0")" && pwd)
 mkdir "$OUTPUT_DIR"
@@ -20,7 +25,7 @@ if [[ -n "${REUSE_FIXTURE:-}" ]]; then
     reuse_arg="--reuse-fixtures"
 fi
 "$server_python" "$bench/handshake-server.py" --directory "$fixture" --port 23443 \
-    --anchors 8 --group x25519 ${reuse_arg:+"$reuse_arg"} > "$out/server.log" 2>&1 &
+    --anchors 8 --group "$group" ${reuse_arg:+"$reuse_arg"} > "$out/server.log" 2>&1 &
 server_pid=$!
 trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT
 for ((i=0; i<300; ++i)); do
@@ -44,13 +49,16 @@ for name in baseline candidate; do
         --output "$out/$name" --dragonball-overclock 1 --handshake --network \
         --handshake-fixture "$fixture" --prc "$out/build/PalmTLSHandshakeBench.prc" --library "$lib"
 done
-"$server_python" - "$out" "$bench" <<'PYTHON'
+"$server_python" - "$out" "$bench" "$group" <<'PYTHON'
 import hashlib
 import json
 import statistics
 import sys
 from pathlib import Path
-out, bench = map(Path, sys.argv[1:])
+out, bench = map(Path, sys.argv[1:3])
+group = sys.argv[3]
+# The m515 client offers X25519 first and retries for P-256.
+hellos = {'x25519': 1, 'p256': 2}[group]
 sys.path.insert(0, str(bench))
 from handshake_results import extract, load
 for name in ('baseline', 'candidate'):
@@ -58,13 +66,13 @@ for name in ('baseline', 'candidate'):
     meta = json.loads((run / 'metadata.json').read_text())
     data = extract(run/'databases.zip')
     assert (run / 'results.csv').read_text() == data
-    rows, _ = load(data, dragonball=True)
+    rows, phases = load(data, dragonball=True)
     logs = [json.loads(s) for s in (run/'server-connections.jsonl').read_text().splitlines()]
     assert len(logs) == 18
     for row in logs[:10]:
-        assert row['version'] == 'TLSv1.3' and row['group'] == 'x25519'
+        assert row['version'] == 'TLSv1.3' and row['group'] == group
         assert row['cipher'] == 'TLS_AES_128_GCM_SHA256' and row['request'] == 'probe\n'
-        assert row['client_hellos'] == 1 and not row['resumed']
+        assert row['client_hellos'] == hellos and not row['resumed']
     assert 'BAD_CERTIFICATE' in logs[10]['error'] and 'UNKNOWN_CA' in logs[11]['error']
     for row in logs[12:]:
         assert row['version'] == 'TLSv1.2' and row['cipher'] == 'ECDHE-ECDSA-AES128-GCM-SHA256'
@@ -86,4 +94,7 @@ for name in ('baseline', 'candidate'):
         timings = [(v['load_ticks']+v['handshake_ticks'])*1000/v['frequency']
                    for (case,sample),v in rows.items() if case=='cache_full_'+state]
         print(name, 'TLS1.3', state, statistics.median(timings), 'ms')
+        agreement = [phases[case,sample,0,'key_agreement'][0] * 1000 / v['frequency']
+                     for (case,sample),v in rows.items() if case=='cache_full_'+state]
+        print(name, 'TLS1.3', group, state, 'agreement', statistics.median(agreement), 'ms')
 PYTHON

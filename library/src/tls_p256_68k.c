@@ -16,7 +16,6 @@ enum { FIELD_LIMBS = 16 };
 typedef struct { u16 v[FIELD_LIMBS]; } Fe256;
 typedef struct { Fe256 x, y; } Affine256;
 typedef struct { Fe256 x, y, z; } Point256;
-typedef struct { Fe256 z, z2, z3; } ProjectiveScale;
 
 _Static_assert(sizeof(mp_digit) == 2 && FP_SIZE >= FIELD_LIMBS,
     "fixed-base P-256 requires the 16-bit TFM layout");
@@ -701,13 +700,6 @@ static void PointDoublePublic(Point256 *point)
     PointDoubleWith(point, FeMultiplyPublic, FeSquarePublic, true, NULL);
 }
 
-static void SelectMixed(Fe256 *out, const volatile Fe256 *sum,
-    const volatile Fe256 *initial, u16 keep, u16 add, u16 start)
-{
-    for (unsigned i = 0; i < FIELD_LIMBS; ++i)
-        out->v[i] = (out->v[i] & keep) | (sum->v[i] & add) | (initial->v[i] & start);
-}
-
 /* The private schedule guarantees distinct, non-opposite finite operands.
  * Public verification handles equal and opposite points explicitly. */
 static inline __attribute__((always_inline)) void PointMixedSumWith(Point256 *sum,
@@ -749,7 +741,7 @@ static inline __attribute__((always_inline)) void PointMixedSumWith(Point256 *su
         multiply(&sum->z, &point->z, &h);
 }
 
-static void PointMixedSumPublic(Point256 *sum, const Point256 *point,
+static __attribute__((noinline)) void PointMixedSumPublic(Point256 *sum, const Point256 *point,
     const Affine256 *affine)
 {
     PointMixedSumWith(sum, point, affine, FeMultiplyPublic, FeSquarePublic, true);
@@ -763,38 +755,15 @@ static void PointMixedSumPrivate(Point256 *sum, const Point256 *point,
     PointMixedSumWith(sum, point, affine, FeMultiply, FeSquare, false);
 }
 
-/* The processed scalar bits and the new digit occupy disjoint positions
- * in the peer window. Their sum is below the group order, so real finite
- * additions can neither double nor cancel. Starting from infinity uses
- * the same formula and selects the blinded table point instead. */
-static void PointAddDigit(Point256 *point, const Affine256 *affine, u16 apply,
-    const ProjectiveScale *scale)
+/* Both private schedules select a zero-based row by scanning every
+ * affine point. The table access pattern is independent of the digit. */
+static void SelectAffine(Affine256 *selected, const volatile Affine256 *table,
+    unsigned rows, u16 digit)
 {
-    Point256 sum;
-    Fe256 x, y;
-    u16 start = (u16)(0U - (apply & FeIsZero(&point->z)));
-    u16 keep = (u16)(apply - 1U);
-    u16 add = (u16)~(keep | start);
-    PointMixedSumPrivate(&sum, point, affine);
-    FeMultiply(&x, &affine->x, &scale->z2);
-    FeMultiply(&y, &affine->y, &scale->z3);
-    SelectMixed(&point->x, &sum.x, &x, keep, add, start);
-    SelectMixed(&point->y, &sum.y, &y, keep, add, start);
-    SelectMixed(&point->z, &sum.z, &scale->z, keep, add, start);
-}
-
-/* Both tables start each row with X and Y. Scan that entire prefix
- * in 32-bit chunks, skipping the peer table's normalized Z. */
-static void SelectAffine(Affine256 *selected, const volatile void *table,
-    unsigned rows, unsigned stride, u16 digit)
-{
-    _Static_assert(sizeof(Affine256) == 16 * sizeof(u32) &&
-        sizeof(Point256) == sizeof(Affine256) + sizeof(Fe256), "68K point layout");
-    const volatile uint8_t *entry = table;
+    _Static_assert(sizeof(Affine256) == 16 * sizeof(u32), "68K affine layout");
     memset(selected, 0, sizeof(*selected));
-    digit |= IsZero(digit); /* The first row is the dummy for digit zero. */
-    for (u16 row = 1; row <= rows; ++row, entry += stride) {
-        const volatile uint8_t *src = entry;
+    for (u16 row = 0; row < rows; ++row) {
+        const volatile Affine256 *src = &table[row];
         Affine256 *dest = selected;
         u32 word, mask = 0UL - IsZero(row ^ digit);
         __asm__ volatile(
@@ -832,12 +801,16 @@ static void LoadPublicMontgomery(Fe256 *out, const mp_int *value)
     FeMultiplyPublic(out, out, &kMontgomerySquare);
 }
 
-static void PrepareScale(ProjectiveScale *scale, const mp_int *randomizer)
+/* Start a private schedule with the affine point at a fresh nonzero Z. */
+static void BlindPoint(Point256 *point, const Affine256 *affine,
+    const mp_int *randomizer, Fe256 *power)
 {
-    LoadInteger(&scale->z, randomizer);
-    FeMultiply(&scale->z, &scale->z, &kMontgomerySquare);
-    FeSquare(&scale->z2, &scale->z);
-    FeMultiply(&scale->z3, &scale->z2, &scale->z);
+    LoadInteger(&point->z, randomizer);
+    FeMultiply(&point->z, &point->z, &kMontgomerySquare);
+    FeSquare(power, &point->z);
+    FeMultiply(&point->x, &affine->x, power);
+    FeMultiply(power, power, &point->z);
+    FeMultiply(&point->y, &affine->y, power);
 }
 
 static void ClearSecret(void *memory, unsigned size)
@@ -855,6 +828,15 @@ static void ConditionalNegate(Fe256 *value, const Fe256 *modulus, u16 mask,
     PalmSubtractWords16(difference->v, modulus->v, value->v);
     for (unsigned i = 0; i < FIELD_LIMBS; ++i)
         value->v[i] ^= (value->v[i] ^ difference->v[i]) & mask;
+}
+
+/* Return the sign mask for recovering kP from the odd representative. */
+static u16 LoadOddScalar(Fe256 *odd, const mp_int *scalar, Fe256 *difference)
+{
+    LoadInteger(odd, scalar);
+    u16 negate = (odd->v[0] & 1U) - 1U;
+    ConditionalNegate(odd, &kOrder, negate, difference);
+    return negate;
 }
 
 _Static_assert(P256_COMB_WIDTH == 7 && P256_COMB_WINDOWS == 37 &&
@@ -885,28 +867,21 @@ void PalmTlsP256MakePublic(const mp_int *scalar, const mp_int *randomizer,
     struct {
         Point256 point;
         Affine256 selected;
-        ProjectiveScale scale;
         Fe256 squared, cubed, inverse;
     } work;
 
     /* Reuse the map's scratch until the last addition. For even k, use
      * the odd scalar n-k and negate the result. */
     Fe256 *odd = &work.inverse;
-    LoadInteger(odd, scalar);
-    u16 negate = (odd->v[0] & 1U) - 1U;
-    ConditionalNegate(odd, &kOrder, negate, &work.squared);
-    PrepareScale(&work.scale, randomizer);
+    u16 negate = LoadOddScalar(odd, scalar, &work.squared);
 
     for (int window = P256_COMB_WINDOWS - 1; window >= 0; --window) {
         u16 negative;
         u16 row = GeneratorCombRow(odd, (unsigned)window, &negative);
-        SelectAffine(&work.selected, kGeneratorComb, P256_COMB_DIGITS,
-            sizeof(Affine256), row + 1U);
+        SelectAffine(&work.selected, kGeneratorComb, P256_COMB_DIGITS, row);
         ConditionalNegate(&work.selected.y, &kPrime, negative, &work.squared);
         if (window == P256_COMB_WINDOWS - 1) {
-            FeMultiply(&work.point.x, &work.selected.x, &work.scale.z2);
-            FeMultiply(&work.point.y, &work.selected.y, &work.scale.z3);
-            work.point.z = work.scale.z;
+            BlindPoint(&work.point, &work.selected, randomizer, &work.squared);
         }
         else {
             /* Both A+D and A-D retain the leading +2^258 before
@@ -934,8 +909,6 @@ void PalmTlsP256MakePublic(const mp_int *scalar, const mp_int *randomizer,
 
     ClearSecret(&work, sizeof(work));
 }
-
-enum { WINDOW_BITS = 4, WINDOW_POINTS = (1 << WINDOW_BITS) - 1 };
 
 static u16 IsCanonical(const mp_int *value, const u16 *limit)
 {
@@ -1049,51 +1022,65 @@ int PalmTlsP256VerifyScalars(mp_int *digest, mp_int *r, const mp_int *s,
     return err;
 }
 
-/* Walk the prefix products backward. On entry reciprocal is the inverse
- * of the product through this Z, on exit it is the inverse through the
- * preceding Z. The first entry has no preceding product. */
-static void NormalizePublicXY(Fe256 *x, Fe256 *y, const Fe256 *z, Fe256 *reciprocal,
-    const Fe256 *preceding)
+static void NormalizePublicXY(Affine256 *point, const Fe256 *inverse)
 {
-    Fe256 inverse = *reciprocal, power;
-    if (preceding) {
-        FeMultiplyPublic(&inverse, reciprocal, preceding);
-        FeMultiplyPublic(reciprocal, reciprocal, z);
-    }
-    FeSquarePublic(&power, &inverse);
-    FeMultiplyPublic(x, x, &power);
-    FeMultiplyPublic(&power, &power, &inverse);
-    FeMultiplyPublic(y, y, &power);
+    Fe256 power;
+    FeSquarePublic(&power, inverse);
+    FeMultiplyPublic(&point->x, &point->x, &power);
+    FeMultiplyPublic(&power, &power, inverse);
+    FeMultiplyPublic(&point->y, &point->y, &power);
 }
 
-/* Normalize count finite public points using one inverse. */
-static int NormalizePublicPoints(Point256 *data, unsigned count, Fe256 *products)
+/* Add the current odd multiple to 2P at the same Z. The new odd
+ * multiple and the rescaled 2P share Z' = Z*h. The caller tracks Z.
+ * None of P, 3P, ..., 29P can equal +/-2P in this prime-order group. */
+static void NextOddMultiple(Point256 *twice, const Affine256 *previous,
+    Affine256 *sum, Fe256 *h)
 {
-    Fe256 reciprocal;
-    products[0] = data[0].z;
-    for (unsigned i = 1; i < count; ++i)
-        FeMultiplyPublic(&products[i], &products[i - 1], &data[i].z);
-    int err = FeInversePublic(&reciprocal, &products[count - 1]);
+    Fe256 r, h2, w;
+    FeSubtractPublic(h, &previous->x, &twice->x);
+    FeSubtractPublic(&r, &previous->y, &twice->y);
+    FeSquarePublic(&h2, h);
+    /* Rescale 2P by h while computing the new odd multiple. */
+    FeMultiplyPublic(&twice->x, &twice->x, &h2);
+    FeMultiplyPublic(&w, &previous->x, &h2);
+    FeSquarePublic(&sum->x, &r);
+    FeSubtractPublic(&sum->x, &sum->x, &twice->x);
+    FeSubtractPublic(&sum->x, &sum->x, &w);
+    FeSubtractPublic(&w, &w, &twice->x);         /* h^3 */
+    FeMultiplyPublic(&twice->y, &twice->y, &w);
+    FeSubtractPublic(&w, &twice->x, &sum->x);
+    FeMultiplyPublic(&sum->y, &r, &w);
+    FeSubtractPublic(&sum->y, &sum->y, &twice->y);
+}
+
+/* The final-window bound below depends on bit 5 of the group order. */
+enum { PEER_BITS = 5, PEER_ROWS = 1 << (PEER_BITS - 1) };
+
+/* table[0] is the validated affine peer. Build 3P, 5P, ..., 31P
+ * with one doubling, then undo the successive Z ratios backwards.
+ * Since Z[i] = Z[i-1]*h[i-1], one inverse suffices for all rows. */
+static __attribute__((noinline)) int BuildPeerTable(Affine256 *table)
+{
+    Point256 twice = {table[0].x, table[0].y, kMontgomeryOne};
+    Fe256 h[PEER_ROWS - 1], inverse;
+    Affine256 original;
+    PointDoubleWith(&twice, FeMultiplyPublic, FeSquarePublic, true, &original);
+    const Affine256 *previous = &original;
+    for (unsigned i = 1; i < PEER_ROWS; ++i) {
+        NextOddMultiple(&twice, previous, &table[i], &h[i - 1]);
+        FeMultiplyPublic(&twice.z, &twice.z, &h[i - 1]);
+        previous = &table[i];
+    }
+    int err = FeInversePublic(&inverse, &twice.z);
     if (err != MP_OKAY)
         return err;
-    for (unsigned i = count; i-- > 0;) {
-        NormalizePublicXY(&data[i].x, &data[i].y, &data[i].z, &reciprocal,
-            i ? &products[i - 1] : NULL);
-        data[i].z = kMontgomeryOne;
+    for (unsigned i = PEER_ROWS - 1; i > 0; --i) {
+        NormalizePublicXY(&table[i], &inverse);
+        if (i > 1)
+            FeMultiplyPublic(&inverse, &inverse, &h[i - 1]);
     }
     return MP_OKAY;
-}
-
-static int BuildPeerTable(Point256 *table, const Affine256 *peer)
-{
-    Fe256 products[WINDOW_POINTS - 1];
-    table[0] = (Point256){peer->x, peer->y, kMontgomeryOne};
-    for (unsigned i = 1; i < WINDOW_POINTS; i += 2) {
-        table[i] = table[i / 2];
-        PointDoublePublic(&table[i]);
-        PointMixedSumPublic(&table[i + 1], &table[i], peer);
-    }
-    return NormalizePublicPoints(table + 1, WINDOW_POINTS - 1, products);
 }
 
 /* The wolfSSL caller supplies an affine peer, fresh randomizer in scratch->z,
@@ -1102,37 +1089,50 @@ int PalmTlsP256Agree(const mp_int *scalar, const ecc_point *peer,
     const mp_int *order, mp_int *modulus, ecc_point *scratch, byte *out)
 {
     (void)modulus; /* The native field uses the fixed P-256 prime. */
-    Point256 table[WINDOW_POINTS];
+    Affine256 table[PEER_ROWS];
     struct {
         Affine256 selected;
         Point256 point;
-        ProjectiveScale scale;
-        Fe256 inverse;
+        Fe256 odd, inverse;
     } work;
 
     if (!IsCanonical(scalar, order->dp) || scalar->used == 0)
         return ECC_PRIV_KEY_E;
 
     PalmTlsEcdheProfileEnter(palmTlsEcdheValidate);
-    int err = LoadPeer(&work.selected, peer);
+    int err = LoadPeer(&table[0], peer);
     PalmTlsEcdheProfileLeave();
     if (err != MP_OKAY)
         return err;
 
     PalmTlsEcdheProfileEnter(palmTlsEcdheMultiply);
-    err = BuildPeerTable(table, &work.selected);
+    err = BuildPeerTable(table);
     if (err != MP_OKAY) {
         PalmTlsEcdheProfileLeave();
         return err;
     }
-    PrepareScale(&work.scale, scratch->z);
-    memset(&work.point, 0, sizeof(work.point));
-    for (int window = FIELD_LIMBS * 16 / WINDOW_BITS - 1; window >= 0; --window) {
-        u16 digit = (scalar->dp[window / 4] >> (WINDOW_BITS * (window % 4))) & WINDOW_POINTS;
-        for (unsigned i = 0; i < WINDOW_BITS; ++i)
+    /* kP and (n-k)P have the same X coordinate. For odd K, start
+     * with P, then absorb five bits b at a time as 32*A + (2*b-31).
+     * After each window the coefficient is 2*floor(K/2^bit) + 1. */
+    LoadOddScalar(&work.odd, scalar, &work.inverse);
+    BlindPoint(&work.point, &table[0], scratch->z, &work.inverse);
+    for (int bit = 256 - PEER_BITS; bit > 0; bit -= PEER_BITS) {
+        unsigned limb = (unsigned)bit / 16, shift = (unsigned)bit % 16;
+        u32 chunk = work.odd.v[limb];
+        if (shift > 16 - PEER_BITS)
+            chunk |= (u32)work.odd.v[limb + 1] << 16;
+        u16 bits = (chunk >> shift) & ((1U << PEER_BITS) - 1);
+        u16 negative = (bits >> (PEER_BITS - 1)) - 1U;
+        u16 row = (bits ^ negative) & (PEER_ROWS - 1);
+        SelectAffine(&work.selected, table, PEER_ROWS, row);
+        ConditionalNegate(&work.selected.y, &kPrime, negative, &work.inverse);
+        for (unsigned i = 0; i < PEER_BITS; ++i)
             PointDouble(&work.point);
-        SelectAffine(&work.selected, table, WINDOW_POINTS, sizeof(Point256), digit);
-        PointAddDigit(&work.point, &work.selected, IsZero(digit) ^ 1U, &work.scale);
+        /* For the doubled coefficient A and digit D, A +/- D are
+         * positive and below n before the last window. At bit 1,
+         * A+D = K and A-D = K XOR 62. The latter is below 2n and
+         * cannot equal n because bit 5 of n is clear and K < n. */
+        PointMixedSumPrivate(&work.point, &work.point, &work.selected);
     }
     PalmTlsEcdheProfileLeave();
 
@@ -1184,21 +1184,8 @@ static void BuildOddMultiples(Point256 *point, VerifyTable *out, Fe256 *z, unsig
     const Affine256 *previous = &original;
     for (unsigned i = part + VERIFY_PARTS; i < VERIFY_POINTS; i += VERIFY_PARTS) {
         Affine256 *sum = &out->points[i];
-        Fe256 h, r, h2, w;
-        FeSubtractPublic(&h, &previous->x, &point->x);
-        FeSubtractPublic(&r, &previous->y, &point->y);
-        FeSquarePublic(&h2, &h);
-        /* Rescale 2P by h while computing the new odd multiple. */
-        FeMultiplyPublic(&point->x, &point->x, &h2);
-        FeMultiplyPublic(&w, &previous->x, &h2);
-        FeSquarePublic(&sum->x, &r);
-        FeSubtractPublic(&sum->x, &sum->x, &point->x);
-        FeSubtractPublic(&sum->x, &sum->x, &w);
-        FeSubtractPublic(&w, &w, &point->x);         /* h^3 */
-        FeMultiplyPublic(&point->y, &point->y, &w);
-        FeSubtractPublic(&w, &point->x, &sum->x);
-        FeMultiplyPublic(&sum->y, &r, &w);
-        FeSubtractPublic(&sum->y, &sum->y, &point->y);
+        Fe256 h;
+        NextOddMultiple(point, previous, sum, &h);
         FeMultiplyPublic(&z[i - 1], sharedZ, &h);
         sharedZ = &z[i - 1];
         previous = sum;
@@ -1235,9 +1222,16 @@ static __attribute__((noinline)) int BuildVerifyTable(VerifyTable *out)
     if (err != MP_OKAY)
         return err;
     for (unsigned i = COUNT; i-- > 0;) {
-        Affine256 *entry = &out->points[i + 1];
-        NormalizePublicXY(&entry->x, &entry->y, &z[i], &reciprocal,
-            i ? &products[i - 1] : NULL);
+        /* Undo the prefix product before moving to the preceding Z. */
+        Fe256 inverse;
+        if (i) {
+            FeMultiplyPublic(&inverse, &reciprocal, &products[i - 1]);
+            FeMultiplyPublic(&reciprocal, &reciprocal, &z[i]);
+        }
+        else {
+            inverse = reciprocal;
+        }
+        NormalizePublicXY(&out->points[i + 1], &inverse);
     }
     return MP_OKAY;
 }

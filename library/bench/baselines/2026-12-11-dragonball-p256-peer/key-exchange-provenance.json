@@ -1,0 +1,41 @@
+{
+  "baseline_commit": "10395f1231ecaf6a7532e766d53279cbce03b3af",
+  "session_sha256": "5f208009b2a26a044961a876b7461155916446ada671670d8eac0d996c175bb6",
+  "emulator_sha256": "6894c538666df16dfce41b26704a6eb274fad1d621163a961fb8f17d68a7027e",
+  "dragonball_overclock": 1,
+  "clock_hz": 100,
+  "benchmark": "Stock m515 key exchange, five fixtures per operation. The app links each saved P-256 and Comba build with identical benchmark X25519 controls. Fresh session copies, no network.",
+  "archive_sha256": "bdc74937d39acad437850a3c5d3dc9588fd7550872fe0343fcb92dc94b652f4e",
+  "app_source_sha256": "3a7810ad26708a3ff1706768837e860817f0446f496528042dd7960ced32c84e",
+  "builds": {
+    "baseline": {
+      "tls_p256_68k.o": "f0c4b4bd2951ad4a67d77eb5d16cae9bd7ac77c0e15dbe73203fc68e9655035b",
+      "palm_comba_68k.o": "cccd6af108ff27b2c7ec46ed7174af68796b2a5b805db6c95e1b71d8d400d82d",
+      "key_exchange_vectors.inc": "55b7705d098128e34a437bf44d4d54c17ef576caab4365cc4fd66e9dafd8e242",
+      "key-exchange.o": "0fc4760b37ad1118d90219ab8c1b4596d0fc4230b727f68c7ef88379b5935896",
+      "x25519-68k.o": "1187124d41a12058585d7343652e3e33764c79ca1578a95a4f5ef3f032ffe50e",
+      "x25519-portable.o": "e2d43dd1cdfa72ccc1820aed7186075746dc6c87f17a85fa5fb9b7b5b717c7ee",
+      "x25519_comb.inc": "ae96380907c1f123d94cf6044dd28714b98379d1c557e58e4da050533f63a76f",
+      "startup.o": "ebfdc3cae299accfb09bd90b15d0d7a24ea50b9ccc22cb0302d1732c6b319681",
+      "PalmTLSKeyExchangeBench.prc": "0856852ec7878880d6a0fe8b6ae591aadd33d9077ac680c6ffff9afaad5e16d7",
+      "key-exchange-code0001.bin": "9dda83627a28614d071f51e892f0cc3ba403955423acb2fdc91185e977d27042",
+      "results_sha256": "a5abbaf412270fc185e6316d65e0a492666a7b88a6756cb990f2e28266d71467",
+      "palm_backup_sha256": "83f9084e4e86d31448bf75385ffbf832d01bb9ea1f6936a9c383c0f14fdad591"
+    },
+    "candidate": {
+      "tls_p256_68k.o": "d911636918d3821c61e6ffc9cde0552000927dde919687ab7d53bc2433242936",
+      "palm_comba_68k.o": "cccd6af108ff27b2c7ec46ed7174af68796b2a5b805db6c95e1b71d8d400d82d",
+      "key_exchange_vectors.inc": "55b7705d098128e34a437bf44d4d54c17ef576caab4365cc4fd66e9dafd8e242",
+      "key-exchange.o": "0fc4760b37ad1118d90219ab8c1b4596d0fc4230b727f68c7ef88379b5935896",
+      "x25519-68k.o": "1187124d41a12058585d7343652e3e33764c79ca1578a95a4f5ef3f032ffe50e",
+      "x25519-portable.o": "e2d43dd1cdfa72ccc1820aed7186075746dc6c87f17a85fa5fb9b7b5b717c7ee",
+      "x25519_comb.inc": "ae96380907c1f123d94cf6044dd28714b98379d1c557e58e4da050533f63a76f",
+      "startup.o": "ebfdc3cae299accfb09bd90b15d0d7a24ea50b9ccc22cb0302d1732c6b319681",
+      "PalmTLSKeyExchangeBench.prc": "f6110ddafadfac835e642e516d3b534ff2b1544ec9e5ab5dc9044fef01c52e40",
+      "key-exchange-code0001.bin": "df77db1b920fb42941bf79acf88d80e100a5139cad4e24fe89f5ee1d64977a37",
+      "results_sha256": "469f122d5471782eeaf75c4d12c9f8661b36171e35e4c0e0fe3f191db6e5c659",
+      "palm_backup_sha256": "7f9e89a0faaa337e5929961554736b5352a6c4e810da1541638609b83e2795b6"
+    }
+  },
+  "samples_sha256": "5ae9a15af492b57e920c8a9c1db21bcf313ab2cf00c00fd6a6523c9410380f85"
+}

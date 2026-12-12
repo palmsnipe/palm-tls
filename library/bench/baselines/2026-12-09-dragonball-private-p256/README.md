@@ -81,6 +81,11 @@ database and server logs before printing the medians.
 bash library/bench/baselines/2026-12-09-dragonball-private-p256/reproduce.sh
 ```
 
+The runner defaults to X25519 on TLS 1.3. Set `TLS13_GROUP=p256` to
+require a P-256 retry in the same dual-protocol test. The server log
+must show two ClientHellos for every successful TLS 1.3 connection
+in this mode. TLS 1.2 uses P-256 in both modes.
+
 To reproduce the TLS 1.3 retry measurements, run the standard
 [handshake benchmark](../../README.md#dragonball-tls-13-handshakes)
 from each revision with `--dragonball-overclock 1 --group x25519 --server-group p256

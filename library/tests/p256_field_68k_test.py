@@ -284,16 +284,16 @@ def check_selection(machine):
     table, out = 0x101002, 0x103002
     rng = random.Random(68063)
     count = 0
-    for rows, stride in ((64, 64), (15, 96)):
-        data = rng.randbytes(rows * stride)
+    for rows in (64, 16):
+        data = rng.randbytes(rows * 64)
         machine.cpu.mem_write(table, data)
         traces = set()
-        for digit in range(rows + 1):
+        for digit in range(rows):
             machine.cpu.mem_write(out - 2, b'OK' + b'\xa5' * 64 + b'OK')
-            args = struct.pack('>IIHHH', out, table, rows, stride, digit)
+            args = struct.pack('>IIHH', out, table, rows, digit)
             _, trace = machine.invoke('SelectAffine', args, True)
             traces.add(trace)
-            offset = (max(1, digit) - 1) * stride  # zero selects the dummy first row
+            offset = digit * 64
             assert machine.cpu.mem_read(out - 2, 68) == b'OK' + data[offset:offset + 64] + b'OK'
             count += 1
         assert len(traces) == 1, 'private selection has digit-dependent instructions or addresses'
@@ -301,33 +301,28 @@ def check_selection(machine):
     return count
 
 
-def check_batch_normalization(cpu):
-    points, products = 0x101002, 0x102002
-    radix = 1 << 256
-    rng = random.Random(6864)
-    cases = 0
-    for count in (3, 4, 14):
-        for first_z in (1, 2, 1 << 224, P - 2, P - 1, 0, None):
-            original, expected = bytearray(), bytearray()
-            for i in range(count):
-                x, y = rng.randrange(P), rng.randrange(P)
-                z = rng.randrange(1, P) if first_z is None else (first_z if i == 0 else 1)
-                original.extend(b''.join(encode(c * radix % P) for c in (x, y, z)))
-                if z:
-                    inv = pow(z, -1, P)
-                    expected.extend(b''.join(encode(c * radix % P) for c in
-                                             (x * inv**2, y * inv**3, 1)))
-            cpu.cpu.mem_write(points - 2, b'OK' + bytes(original) + b'OK')
-            cpu.cpu.mem_write(products - 2, b'OK' + bytes(count * LIMBS.size) + b'OK')
-            # The 68K ABI passes unsigned in a 16-bit stack slot.
-            packed = struct.pack('>IHI', points, count, products)
-            status, _ = cpu.invoke('NormalizePublicPoints', packed, False)
-            assert (status == 0) == (first_z != 0)
-            want = expected if first_z != 0 else original
-            assert cpu.cpu.mem_read(points - 2, len(original) + 4) == b'OK' + want + b'OK'
-            assert cpu.cpu.mem_read(products - 2, 2) == cpu.cpu.mem_read(products + count * LIMBS.size, 2) == b'OK'
-            cases += count
-    return cases
+def check_peer_table(machine, cases):
+    # Rebuild P, 3P, ..., 31P with independent affine additions.
+    table = 0x101002
+    checked = 0
+    for peer, _ in cases:
+        if peer is None:
+            continue
+        expected = bytearray()
+        current, twice = peer, add(peer, peer)
+        for _ in range(16):
+            expected.extend(b''.join(encode((c << 256) % P) for c in current))
+            current = add(current, twice)
+        machine.cpu.mem_write(table - 2, b'OK' + bytes(expected[:64]) + b'\xa5' * (15 * 64) + b'OK')
+        status, _ = machine.invoke('BuildPeerTable', (table,), False)
+        assert status == 0
+        assert machine.cpu.mem_read(table - 2, 16 * 64 + 4) == b'OK' + expected + b'OK'
+        checked += 16
+    # Bypass the normal peer validation to exercise a zero final Z.
+    machine.cpu.mem_write(table, bytes(64))
+    status, _ = machine.invoke('BuildPeerTable', (table,), False)
+    assert status != 0
+    return checked + 1
 
 
 def check_public_inverse(cpu):
@@ -390,12 +385,9 @@ def verify(cpu):
         check(cpu, 'private_square', a, alias='left')
         check(cpu, 'private_multiply', a, a, alias='both')
         count += 3
-    if 'NormalizePublicPoints' in cpu.symbols:
-        count += check_batch_normalization(cpu)
     if 'FeInversePublic' in cpu.symbols:
         count += check_public_inverse(cpu)
-    if 'SelectAffine' in cpu.symbols:
-        count += check_selection(cpu)
+    count += check_selection(cpu)
     return count + check_reduction(cpu) + check_private_reduction(cpu) + check_private_schedule(cpu)
 
 
@@ -408,7 +400,7 @@ def main():
     candidate = M68k(args.elf, args.nm)
     cases = doubling_cases()
     doubles = check_doubling(candidate, cases)
-    public = check_public_points(candidate, cases)
+    public = check_public_points(candidate, cases) + check_peer_table(candidate, cases)
     print(f'# {verify(candidate) + len(cases) + public} linked field and point cases passed')
     if args.baseline:
         baseline = M68k(args.baseline, args.nm)
