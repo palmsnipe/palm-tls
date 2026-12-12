@@ -145,13 +145,16 @@ capacity.
 
 The ARM variant moves each complete P-256 operation across the architecture
 boundary as one call. General points use a signed five-bit window with
-16 odd multiples. Generator multiplication uses three interleaved five-tooth comb
-tables with 31 entries each. The first of 18 windows initializes the
-accumulator, leaving 17 point doublings. Both private lookup paths read
-every row in order and use conditional register moves to retain the
-matching coordinates. The control flow and addresses are independent of
-the private scalar. Operand-dependent multiplier timing on real XScale
-processors remains a separate consideration.
+16 odd multiples. Generator multiplication uses four interleaved signed
+six-tooth comb tables of 32 affine points each. The first digit initializes
+the accumulator. Eleven windows need 10 doublings and 43 mixed additions.
+Both paths choose the odd representative of the reduced scalar and negate
+the result for even inputs. They scan every row in order and use conditional
+register moves to retain the matching coordinates. The tested valid scalars
+followed identical control flow and memory addresses within each path.
+Operand-dependent multiplier timing on real XScale processors remains a
+separate consideration.
+[Signed comb bounds, traces and timings](bench/baselines/2026-12-11-arm-p256-comb)
 
 For key generation on the built-in P-256 curve, wolfSSL still draws
 40 bytes from the connection RNG. Command 21 reduces the first 256 bits

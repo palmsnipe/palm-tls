@@ -1,0 +1,101 @@
+{
+  "baseline_commit": "9354b967d871469a8c76fcd1a86345c23a631cca",
+  "packages": {
+    "PalmTLS68K-Modern.prc": {
+      "baseline_bytes": 496761,
+      "candidate_bytes": 496761,
+      "baseline_sha256": "e4b03ac157f452a373ba7795a5870a2185e30ee9c9d1211e9d620c2d8132760e",
+      "candidate_sha256": "8b4ec1c4d61b61e6acc7f23a47ec30fd16c85e185f982e80d987b7f3d544a9cd",
+      "changed": []
+    },
+    "PalmTLS68K-TLS13.prc": {
+      "baseline_bytes": 313541,
+      "candidate_bytes": 313541,
+      "baseline_sha256": "24d4499e760954fb9c35011b1cd7ea082e85f4dfe567fe59f90738f8477cfc7c",
+      "candidate_sha256": "db8ecf9656e7c395090a77575d6c43f93bd16a194f6b926739e747ae1c4eb0a4",
+      "changed": []
+    },
+    "PalmTLS68K.prc": {
+      "baseline_bytes": 649123,
+      "candidate_bytes": 649123,
+      "baseline_sha256": "19264b2f38d01a1908a235791b850a1f55a4bd5efed142d2e44473dbac9041bf",
+      "candidate_sha256": "e9320f943255f17858ed4492b238ebf9557915810d5c3f921e231239655dad0e",
+      "changed": []
+    },
+    "PalmTLSArm-Browser.prc": {
+      "baseline_bytes": 398657,
+      "candidate_bytes": 400257,
+      "baseline_sha256": "2a0035378508211f15a229c03f9429361009777502e2f4aeb5d2e04249b14a54",
+      "candidate_sha256": "6fd81e4435587693375aa6087746ba67790d523ef944687467903497cfa67298",
+      "changed": [
+        "armc:1"
+      ]
+    },
+    "PalmTLSArm-Modern.prc": {
+      "baseline_bytes": 553597,
+      "candidate_bytes": 555197,
+      "baseline_sha256": "5609732564186fc601e5c6bed5359a903daaaafe7065f8791a0b015e6ce62a74",
+      "candidate_sha256": "63d6b50ccc6032d7e057554a219ec65150907c9c053a881d470d59b10818635e",
+      "changed": [
+        "armc:1"
+      ]
+    },
+    "PalmTLSArm-TLS13.prc": {
+      "baseline_bytes": 382637,
+      "candidate_bytes": 384237,
+      "baseline_sha256": "c24e2b21aa4f3e8421d8c120abe054ed671aa67fde74fde387f135b6a8ee5850",
+      "candidate_sha256": "d5b4c12bf2961c06dbb9793be52d21e466c67bec2d41c0ce695632b917d5c5dc",
+      "changed": [
+        "armc:1"
+      ]
+    },
+    "PalmTLSArm.prc": {
+      "baseline_bytes": 711789,
+      "candidate_bytes": 713389,
+      "baseline_sha256": "c9ce8044959de0b76b649242e210017fc0d0f593b366141522a4219d6652632d",
+      "candidate_sha256": "d78a5307d32a7d0db2be7666a74ed29fea6d6a38d9dd02fe1c68ebc0cd8e43d6",
+      "changed": [
+        "armc:1"
+      ]
+    }
+  },
+  "identical_arm_engine_elf_sha256": {
+    "library-tls13.elf": "289861ccef2d5e0916699ae3a756a792151688ca68556f8fe01cb551ece15e34",
+    "library-tls11.elf": "1b625977360137d1ed9fc9a2b3538080537e2c3940511ae35bcd3f13a4042a76",
+    "library-browser.elf": "c2ae71dcef5e9182a83fc9fcbecdf0011f18f8d3eace6b0a3fc11ee29e03d884",
+    "library.elf": "79872944cb66d38745a30313d42fa0a58292dde5294301c4b2bcd56a3e04a314"
+  },
+  "files_sha256": {
+    "instructions.csv": "bd189187304ac169881ec934236e1fd4cf4912af8562a9db5115ca96ae300353",
+    "stack.csv": "e9f0c61bac68702b5f14d1df4c78328bffbc8c2ea62c63a222ce3be69884e075",
+    "compact-instructions.csv": "1318f2bd7866fb6e93fc5a0f9e708ee664705954212fd7175fe1e0a7a03f1a96",
+    "keygen.csv": "ba3f64ef1365aa2d2f892e14648f6d5bebf3eb242ad1aaf89a720f63766787ab",
+    "baseline-keygen-traces.csv": "1ec5a1d4befab2ac08a9ee93699b56bfedc9ce0251765fb26a50742d07dc9237",
+    "keygen-traces.csv": "2aacdb3cc913fe4951bfbc66faae9869275bf03ad7dc582e0aed75d21edb686b"
+  },
+  "control_cases": {
+    "instructions": {
+      "samples": 136,
+      "identical": 136
+    },
+    "stack": {
+      "samples": 34,
+      "identical": 34
+    }
+  },
+  "identical_68k_comb_sha256": "5cd9d0cb32e066e3b238e7763f245d3c1782753df4aa75536832890604afc191",
+  "armc": {
+    "baseline": {
+      "bytes": 54060,
+      "sha256": "03cc576d46a1fcc1e6c5a8deb99d4658e04da1788316d932752cd8737d2708f4"
+    },
+    "compact": {
+      "bytes": 51564,
+      "sha256": "0eecbc8f1de1e3dda755221c02ef57a6fbfb5e9053eb8f4650bd5405d9bee8e4"
+    },
+    "candidate": {
+      "bytes": 55660,
+      "sha256": "05424e6b6b1cf78f98a37d5d7bc1147aa58f6d4eab8ea30ad4f60ddb36fbea86"
+    }
+  }
+}

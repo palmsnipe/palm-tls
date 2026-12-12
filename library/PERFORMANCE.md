@@ -1,5 +1,20 @@
 # PalmTLS performance review
 
+## ARM P-256 generator multiplication
+
+Against `9354b96`, a signed six-tooth comb cut median P-256 key generation
+time from 4.336 to 3.555 ms on the emulated Tungsten E2 (18.02%) and
+from 5.078 to 4.141 ms on the emulated Palm TX (18.46%). Each call
+starts with a supplied 40-byte draw and returns the scalar and public
+point. Native stack use fell by 104 bytes. Each ARM package grew by
+1,600 bytes. All 68K package resources stayed identical.
+
+Across both boards and four certificate chains, mean cold TLS 1.3 opens
+fell from 152 to 150 ms. Cold, warm and resumed medians held at 150, 70
+and 40 ms respectively. The 10 ms guest clock limits the precision of
+individual handshake measurements.
+[Paired measurements, table sizes and TLS runs](bench/baselines/2026-12-11-arm-p256-comb)
+
 ## ARM RSA signature verification
 
 Compared with `7d13372`, direct Montgomery conversion reduced median

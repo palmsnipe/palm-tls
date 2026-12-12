@@ -947,6 +947,29 @@ def signed_window_scalar():
     return k
 
 
+def signed_comb_scalars():
+    # Construct scalars as integer sums, independently of the native recoder.
+    # Table 3's top tooth covers bits 253..263. Only windows 0, 1 and 10
+    # can be positive there. Pack three positive rows per scalar, varying
+    # the row across tables so a table swap changes the expected point.
+    scalars = []
+    seen = set()
+    for start in range(0, 32, 3):
+        k = 0
+        for table in range(4):
+            for slot, window in enumerate((0, 1, 10, 2, 3, 4, 5, 6, 7, 8, 9)):
+                row = (start + slot + 7 * table) % 32
+                sign = 1 if slot < 3 else -1
+                digit = (1 << 220) + sum((1 if row & (1 << i) else -1) << (44 * i)
+                                         for i in range(5))
+                k += (sign * digit) << (11 * table + window)
+                seen.add((table, row, sign))
+        assert 0 < k < N and k & 1
+        scalars.append(k)
+    assert seen == set(itertools.product(range(4), range(32), (-1, 1)))
+    return scalars
+
+
 def secret_scalar_traces(backend):
     """Compare native key generation and multiplication across private inputs."""
     import hashlib
@@ -965,8 +988,9 @@ def secret_scalar_traces(backend):
     machine.ctl_remove_cache(backend.CODE,backend.CODE+0x10000)
     try:
         scalars = (1, N - 1, int('10' * 32, 16), N + 30)
-        draws = (1, (N << 64) - 1, (N << 64) + 1, (1 << 320) - 1)
-        for name, base, inputs in (('fixed base', G, scalars),
+        comb = signed_comb_scalars()[0]
+        draws = (1, (N << 64) - 1, (N << 64) + 1, (1 << 320) - 1, comb, N - comb)
+        for name, base, inputs in (('fixed base', G, scalars + (comb, N - comb, N - 2)),
                                    ('general point', multiply(7, G), scalars + (signed_window_scalar(),)),
                                    ('key generation', None, draws)):
             reference=None
@@ -997,6 +1021,8 @@ def p256_keygen(backend, rng):
     # 43*G and 379*G have a leading zero byte in Y and X, respectively.
     for multiple in (N, 2 * N, N << 32, N << 64, maximum // N * N):
         samples.extend((multiple - 1, multiple, multiple + 1))
+    comb = signed_comb_scalars()[0]
+    samples.extend((comb, N - comb, (N << 64) - 2, (N << 64) + 2))
     samples.extend(rng.getrandbits(320) for _ in range(32))
     cases = [(sample, 1, 0, 0) for sample in samples]
     # Repeat the widest input at every alignment with different unused bytes.
@@ -1072,19 +1098,24 @@ def p256(backend, rng):
         backend.inverse(integer(0), actual)
         assert actual.raw == integer(0), 'zero inverse convention'
     # N+30 used to reach an equal-point addition in the last radix-16 window.
-    # Above-order inputs must still work, including a zero digit after reduction.
+    # Above-order inputs must still work after reduction.
     scalars = [1, 2, 3, N - 1, N + 1, N + 16, N + 30, 2**256 - 1,
                2**252, int('10' * 32, 16)] + [rng.randrange(1, N) for _ in range(12)]
-    # Exercise every row in all three private five-tooth comb tables.
-    # The first four windows fit even the last tooth (bits 252..255).
-    columns = 1 | (1 << 18) | (1 << 36)
-    for start in range(0, 32, 4):
-        scalars.append(sum(columns << (54 * tooth + window)
-                           for window in range(4) for tooth in range(5)
-                           if (start + window) & (1 << tooth)))
     scalars.append(0xfedcba9876543210)
     q = multiply(7, G)
     products = list(itertools.product(scalars, (G, q)))
+    # For k = 2D + 1 with all final teeth positive, the last mixed add
+    # combines (D + 1)G and DG. The even complement uses the same digits
+    # and negates the result.
+    # At N-2 the final sum nearly cancels, and N+2 reduces to an even k.
+    final_mask = sum(1 << (44 * i + 1) for i in range(6))
+    near_double = 1 + final_mask
+    # Flipping the last digit of n would produce equal points if the
+    # generator path skipped scalar reduction.
+    assert N < (N ^ final_mask) < 1 << 256
+    comb = signed_comb_scalars()
+    products += [(k, G) for k in comb + [N - comb[0], near_double, N - near_double,
+                                         N - 3, N - 2, N + 2, N + 3, N ^ final_mask]]
     # At N-2 the final add nearly cancels. At N-16 and N-18 its digit
     # crosses from -31 to +31. Compare N-30 with the N+30 reduction above.
     signed = signed_window_scalar()

@@ -2901,12 +2901,6 @@ static void PointSetInfinity(Point256 *pointP)
     for (index = 0; index < 8; index++) pointP->z.v[index] = 0;
 }
 
-static u32 EqualSmall(u32 left, u32 right)
-{
-    u32 difference = left ^ right;
-    return ((difference | (0U - difference)) >> 31) ^ 1U;
-}
-
 static u32 FeEqual(const Fe256 *leftP, const Fe256 *rightP)
 {
     u32 difference = 0;
@@ -2996,21 +2990,6 @@ static void PointDouble(Point256 *resultP, const Point256 *pointP)
     FeSubtract(&resultP->y, &resultP->y, &temporary1);
 }
 
-/* Always read all three operands. The output may alias the accumulator. */
-static void SelectMixedCoordinate(Fe256 *resultP,
-                                  const volatile Fe256 *accumulatorP,
-                                  const volatile Fe256 *sumP,
-                                  const volatile Fe256 *affineP,
-                                  u32 keepMask, u32 sumMask, u32 affineMask)
-{
-#if defined(__clang__)
-#pragma clang loop unroll(full)
-#endif
-    for (u32 limb = 0; limb < 8U; limb++)
-        resultP->v[limb] = (accumulatorP->v[limb] & keepMask) |
-            (sumP->v[limb] & sumMask) | (affineP->v[limb] & affineMask);
-}
-
 /* Unscaled mixed addition (madd-2004-hmv). For distinct finite
  * inputs this is the sum. The output may overwrite the accumulator. */
 static void PointAddMixedRaw(Point256 *resultP, const Point256 *pointP,
@@ -3034,26 +3013,6 @@ static void PointAddMixedRaw(Point256 *resultP, const Point256 *pointP,
     FeMultiply(&temporary, &pointP->y, &hhh);
     FeSubtract(&resultP->y, &s2, &temporary);
     FeMultiply(&resultP->z, &pointP->z, &h);
-}
-
-/* Generator comb digits can be zero. Discard the sum for a zero
- * digit and select the affine operand when adding to infinity. */
-static void PointAddMixed(Point256 *resultP, const Point256 *pointP,
-                          const Fe256 *affineXP, const Fe256 *affineYP,
-                          u32 applyAddition)
-{
-    Point256 result;
-    u32 wasInfinity = FeIsZero(&pointP->z);
-    PointAddMixedRaw(&result, pointP, affineXP, affineYP);
-    u32 keepMask = applyAddition - 1U;
-    u32 affineMask = 0U - (applyAddition & wasInfinity);
-    u32 sumMask = ~(keepMask | affineMask);
-    SelectMixedCoordinate(&resultP->x, &pointP->x, &result.x, affineXP,
-                          keepMask, sumMask, affineMask);
-    SelectMixedCoordinate(&resultP->y, &pointP->y, &result.y, affineYP,
-                          keepMask, sumMask, affineMask);
-    SelectMixedCoordinate(&resultP->z, &pointP->z, &result.z, &kR,
-                          keepMask, sumMask, affineMask);
 }
 
 /* Add public Jacobian points using the right operand's cached Z powers.
@@ -3277,6 +3236,12 @@ static void SelectPrivateCoordinate(Fe256 *resultP, const volatile Fe256 *firstP
     );
 }
 #undef P256_SELECT_PAIR
+#else
+static u32 EqualSmall(u32 left, u32 right)
+{
+    u32 difference = left ^ right;
+    return ((difference | (0U - difference)) >> 31) ^ 1U;
+}
 #endif
 
 /* Read every row in order. The coordinate selector is public. */
@@ -3286,14 +3251,13 @@ static void SelectGeneratorCoordinate(Fe256 *resultP,
 {
 #if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
     const volatile Fe256 *firstP = y ? &tableP[0].y : &tableP[0].x;
-    SelectPrivateCoordinate(resultP, firstP, digit - 1U, sizeof(Affine256),
+    SelectPrivateCoordinate(resultP, firstP, digit, sizeof(Affine256),
                             P256_COMB_DIGITS);
 #else
     Fe256 selected = {{0}};
-    for (u32 index = 1; index <= P256_COMB_DIGITS; index++) {
+    for (u32 index = 0; index < P256_COMB_DIGITS; index++) {
         u32 mask = 0U - EqualSmall(index, digit);
-        const volatile Fe256 *coordP = y ? &tableP[index - 1U].y :
-            &tableP[index - 1U].x;
+        const volatile Fe256 *coordP = y ? &tableP[index].y : &tableP[index].x;
 #if defined(__clang__)
 #pragma clang loop unroll(full)
 #endif
@@ -3302,14 +3266,6 @@ static void SelectGeneratorCoordinate(Fe256 *resultP,
     }
     FeCopy(resultP, &selected);
 #endif
-}
-
-static void SelectGeneratorComb(Affine256 *resultP, u32 table, u32 digit)
-{
-    /* For digit zero use G as a dummy operand and discard the addition. */
-    digit |= EqualSmall(digit, 0);
-    SelectGeneratorCoordinate(&resultP->x, kGeneratorComb[table], digit, 0U);
-    SelectGeneratorCoordinate(&resultP->y, kGeneratorComb[table], digit, 1U);
 }
 
 /* Scan the same rows regardless of the secret digit. Keep one coordinate
@@ -3338,22 +3294,6 @@ static void SelectWindowCoordinate(Fe256 *resultP,
 
 static void ReduceP256Scalar(Order256 *resultP, const volatile u8 *scalarP);
 
-/* The first window starts at infinity. Select either the affine point
- * or infinity with a mask, without doubling or doing a mixed addition. */
-static void PointStartWindow(Point256 *pointP, const Affine256 *selectedP,
-                            u32 apply)
-{
-    u32 mask = 0U - apply;
-#if defined(__clang__)
-#pragma clang loop unroll(full)
-#endif
-    for (u32 limb = 0; limb < 8U; limb++) {
-        pointP->x.v[limb] = (selectedP->x.v[limb] & mask) | (kOne.v[limb] & ~mask);
-        pointP->y.v[limb] = (selectedP->y.v[limb] & mask) | (kOne.v[limb] & ~mask);
-        pointP->z.v[limb] = kR.v[limb] & mask;
-    }
-}
-
 /* The caller owns the point and can reuse it as affine scratch space. */
 static u32 P256WritePoint(Point256 *resultP, volatile u8 *outputP, u32 map)
 {
@@ -3377,7 +3317,7 @@ static u32 P256WritePoint(Point256 *resultP, volatile u8 *outputP, u32 map)
 }
 
 static u32 BuildOddWindow(Point256 *tableP);
-static u32 ReadOddScalar(Order256 *resultP, const volatile u8 *scalarP);
+static u32 MakeOddScalar(Order256 *resultP, const Order256 *scalarP);
 
 static void ConditionalNegateY(Fe256 *yP, u32 mask)
 {
@@ -3419,7 +3359,8 @@ static __attribute__((noinline)) u32 P256MultiplyGeneralPoint(
     FeCopy(&table[0].z, &kR);
     if (!BuildOddWindow(table))
         return PALM_TLS_ARMLET_ERROR;
-    u32 negate = ReadOddScalar(&scalar, scalarP);
+    ReduceP256Scalar(&scalar, scalarP);
+    u32 negate = MakeOddScalar(&scalar, &scalar);
     PointCopy(&result, &table[0]);
     /* Before addition, 32*A is positive and larger than |d|. Only the
      * last window can reach n. Equality modulo n would need 32*A=n+d.
@@ -3437,39 +3378,69 @@ static __attribute__((noinline)) u32 P256MultiplyGeneralPoint(
     return P256WritePoint(&result, outputP, map);
 }
 
+/* For odd K, use signs on all 264 powers of two. The top sign is
+ * positive and sign i below it is positive iff bit i+1 of K is set.
+ * Their sum is 2^263 - (2^263 - 1) + 2*floor(K/2) = K. */
+_Static_assert(P256_COMB_TABLES == 4 && P256_COMB_WIDTH == 6 &&
+               P256_COMB_WINDOWS == 11 && P256_COMB_DIGITS == 32,
+               "signed comb layout and exceptional-point bounds");
+
+static void SelectGeneratorComb(Affine256 *selectedP, const Order256 *oddP,
+                                u32 table, u32 window)
+{
+    u32 digit = 0;
+    for (u32 i = 0; i < P256_COMB_WIDTH; i++) {
+        u32 tooth = i * P256_COMB_TABLES + table;
+        u32 bit = 1U + window + tooth * P256_COMB_WINDOWS;
+        u32 positive = bit < 256U ? (oddP->v[bit >> 5] >> (bit & 31U)) & 1U :
+                                   (bit == 264U);
+        digit |= positive << i;
+    }
+    /* Store only positive top teeth. Reverse all signs for a negative
+     * top tooth, then negate the selected point. Always scan all rows. */
+    u32 negative = (digit >> (P256_COMB_WIDTH - 1U)) - 1U;
+    u32 row = (digit ^ negative) & (P256_COMB_DIGITS - 1U);
+    SelectGeneratorCoordinate(&selectedP->x, kGeneratorComb[table], row, 0U);
+    SelectGeneratorCoordinate(&selectedP->y, kGeneratorComb[table], row, 1U);
+    ConditionalNegateY(&selectedP->y, negative);
+}
+
 static u32 P256MultiplyGenerator(const Order256 *scalarP,
                                  volatile u8 *outputP, u32 map)
 {
     Point256 result;
-    int window;
-    u32 index;
+    Affine256 selected;
+    Order256 odd;
+    u32 negate = MakeOddScalar(&odd, scalarP);
 #ifdef PALM_ARMLET_HOST_TEST
     PalmTlsArmletFixedBaseCalls++;
 #endif
-    PointSetInfinity(&result);
-    /* The tables assign each scalar bit to a disjoint tooth. On the
-     * reduced scalar a nonzero accumulator and addition term encode
-     * distinct positive coefficients below n. */
-    for (window = P256_COMB_WINDOWS - 1; window >= 0; window--) {
+    /* For accumulator A and digit D, A +/- D retains the positive
+     * leading term. In window 10 both sums are below 2^254. At w=1..9
+     * the signs 263 down to 254+w already sum to 2^254 after scaling
+     * by 2^-w. Lower terms total less than 2^254 in magnitude. At w=0
+     * both sums are below 2^256 and even until table 0.
+     * Finally A+D=K. If A-D=n, flipping the last six signs would give
+     * K>n since the highest flipped bit (221) of n is zero. Only K=n
+     * can produce infinity, at the final addition for scalar zero. */
+    for (int window = P256_COMB_WINDOWS - 1; window >= 0; window--) {
         if (window != (int)P256_COMB_WINDOWS - 1)
             PointDouble(&result, &result);
-        for (u32 table = 0; table < P256_COMB_TABLES; table++) {
-            Affine256 selected;
-            u32 digit = 0;
-            for (index = 0; index < P256_COMB_WIDTH; index++) {
-                u32 tooth = index * P256_COMB_TABLES + table;
-                u32 bit = (u32)window + tooth * P256_COMB_WINDOWS;
-                if (bit < 256U)
-                    digit |= ((scalarP->v[bit >> 5] >> (bit & 31U)) & 1U) << index;
+        for (int table = P256_COMB_TABLES - 1; table >= 0; table--) {
+            SelectGeneratorComb(&selected, &odd, (u32)table, (u32)window);
+            if (window == (int)P256_COMB_WINDOWS - 1 &&
+                table == (int)P256_COMB_TABLES - 1) {
+                FeCopy(&result.x, &selected.x);
+                FeCopy(&result.y, &selected.y);
+                FeCopy(&result.z, &kR);
+            } else {
+                PointAddMixedRaw(&result, &result, &selected.x, &selected.y);
             }
-            SelectGeneratorComb(&selected, table, digit);
-            if (window == (int)P256_COMB_WINDOWS - 1 && table == 0U)
-                PointStartWindow(&result, &selected, EqualSmall(digit, 0) ^ 1U);
-            else
-                PointAddMixed(&result, &result, &selected.x, &selected.y,
-                              EqualSmall(digit, 0) ^ 1U);
         }
     }
+    ConditionalNegateY(&result.y, negate);
+    ClearSecret(&selected, sizeof(selected));
+    ClearSecret(&odd, sizeof(odd));
     return P256WritePoint(&result, outputP, map);
 }
 
@@ -4012,14 +3983,13 @@ static void ReduceP256Scalar(Order256 *resultP, const volatile u8 *scalarP)
 
 /* Choose K = k for odd k and K = n-k for even k, including zero.
  * Return the mask for negating the final point when K = n-k. */
-static u32 ReadOddScalar(Order256 *resultP, const volatile u8 *scalarP)
+static u32 MakeOddScalar(Order256 *resultP, const Order256 *scalarP)
 {
     Order256 negative;
-    ReduceP256Scalar(resultP, scalarP);
-    u32 mask = (resultP->v[0] & 1U) - 1U;
-    OrderSubtract(&negative, &kOrder, resultP);
+    u32 mask = (scalarP->v[0] & 1U) - 1U;
+    OrderSubtract(&negative, &kOrder, scalarP);
     for (u32 i = 0; i < 8U; i++)
-        resultP->v[i] ^= (negative.v[i] ^ resultP->v[i]) & mask;
+        resultP->v[i] = scalarP->v[i] ^ ((negative.v[i] ^ scalarP->v[i]) & mask);
     ClearSecret(&negative, sizeof(negative));
     return mask;
 }
