@@ -3,6 +3,7 @@
 import ctypes as ct
 import os
 from pathlib import Path
+import random
 import shlex
 import subprocess
 import tempfile
@@ -81,6 +82,35 @@ def integer(number):
     ct.memset(value.dp, 0xa5, ct.sizeof(value.dp))
     ct.memmove(value.dp, raw, len(raw))
     return value
+
+
+def check_conversion(lib):
+    # Check the residue directly, before exponentiation can hide an error.
+    convert = lib.PalmTlsArmletRsaToMontgomery
+    ptr = ct.POINTER(ct.c_uint32)
+    convert.argtypes = [ptr, ptr, ptr, ct.c_uint32, ptr]
+    convert.restype = None
+    rng = random.Random(0x525341)
+    for words in (64, 96, 128):
+        radix = 1 << (32 * words)
+        unit = radix >> 64
+        moduli = [radix // 2 + 1, radix - 1, radix - unit - 1, radix - unit + 1]
+        moduli.extend(rng.randrange(radix // 2, radix) | 1 for _ in range(64))
+
+        def limbs(value):
+            return (ct.c_uint32 * words)(*((value >> (32 * i)) & 0xffffffff
+                                            for i in range(words)))
+
+        for m in moduli:
+            for x in (0, 1, m - 1, m // 2, pow(radix, -1, m), rng.randrange(m)):
+                base, modulus = limbs(x), limbs(m)
+                result = (ct.c_uint32 * words)()
+                scratch = (ct.c_uint32 * (2 * words + 2))()
+                scratch[0] = scratch[-1] = 0xa55a5aa5
+                convert(result, base, modulus, words, ct.cast(ct.byref(scratch, 4), ptr))
+                assert result[:] == limbs(x * radix % m)[:], (words, x, m)
+                assert base[:] == limbs(x)[:] and modulus[:] == limbs(m)[:]
+                assert scratch[0] == scratch[-1] == 0xa55a5aa5
 
 
 def check(lib):
@@ -194,5 +224,7 @@ with tempfile.TemporaryDirectory() as directory:
         '-std=c17', '-O2', '-shared', '-fPIC', '-Wall', '-Wextra', '-Werror',
         '-DPALM_ARMLET_HOST_TEST', '-I' + str(root / 'arm'), '-I' + str(root / 'build/generated'),
         str(unit), str(root / 'arm/multiply.c'), '-o', str(binary)], check=True)
-    check(ct.CDLL(str(binary)))
-print('RSA-65537 bridge self-test, operand checks, padding and fallback passed')
+    lib = ct.CDLL(str(binary))
+    check_conversion(lib)
+    check(lib)
+print('RSA-65537 conversion, bridge self-test, operand checks, padding and fallback passed')

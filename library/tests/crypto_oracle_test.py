@@ -361,6 +361,11 @@ def invoke_with_memory(backend, data, skew, memory):
         host_base.value = previous
 
 
+# Older benchmark modules, including the RSA probe's instruction meter,
+# import the original name of this shared memory helper.
+aes_whole_invoke = invoke_with_memory
+
+
 def relocation_groups(backend):
     base = backend.DATA + 0x2000 if isinstance(backend, Arm) else 0
     cases = 0
@@ -1540,6 +1545,25 @@ def rsa_public_65537(backend, rng):
             (radix - (1 << 32), radix - 1),
             (int('ffffffff00000000' * (words // 2), 16), radix - 1),
             (int('ffff0000' * words, 16), radix - 1),
+        ])
+        # The first two bases have identical high words, but increasing the
+        # low word by one changes floor(B*x/m) and requires a correction.
+        # Cross the reciprocal boundary C = B+1 -> B, and use moduli whose
+        # top two words round up to B^2 (carry) or just below it.
+        b = 1 << 32
+        unit = radix // (b * b)
+        low = radix // 2 + 1
+        boundary = radix - b * unit
+        high = radix - unit + 1
+        cases.extend([
+            (radix // 4, low),  # xR mod m = 1
+            (radix // 4 + 1, low),
+            (radix // 2 - 1, low + b * unit),
+            (pow(radix, -1, boundary - 1), boundary - 1),  # xR mod m = 1
+            (boundary - 1, boundary + 1),
+            (high - 2, high),
+            (b - 1, high),
+            (b, high - 2),
         ])
         for i, (x, m) in enumerate(cases):
             data = request(20)

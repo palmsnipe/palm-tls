@@ -373,6 +373,60 @@ static u32 RsaMontgomeryMultiply(u32 *v, const u32 *b, const u32 *m,
     return 1;
 }
 
+/* B = 2^32. Round the normalized modulus up to its first two words,
+ * D = ceil(m/B^(words-2)). The low word of m is odd, so always round up.
+ * Return floor(B^3/D) - B. D is in (B^2/2, B^2], so the leading quotient
+ * digit is 1. Divide the remaining (B^2-D)*B without a division helper. */
+static u32 RsaReciprocal(const u32 *m, u32 words)
+{
+    u64 divisor = (((u64)m[words - 1] << 32) | m[words - 2]) + 1;
+    if (!divisor) return 0; /* D = B^2. */
+    u64 remainder = 0 - divisor;
+    u32 quotient = 0;
+    for (u32 i = 0; i < 32; i++) {
+        u32 high = (u32)(remainder >> 63);
+        remainder <<= 1;
+        quotient <<= 1;
+        if (high || remainder >= divisor) {
+            remainder -= divisor;
+            quotient |= 1U;
+        }
+    }
+    return quotient;
+}
+
+/* Public RSA inputs only. Compute base*R mod m, R = B^words, in the
+ * existing product buffer. Each step shifts the reduced residue x by
+ * one word and subtracts a multiple of m. The window moves toward the
+ * start of the buffer, so a shift writes just one new low word. */
+RSA_SCOPE void PalmTlsArmletRsaToMontgomery(u32 *v, const u32 *base,
+    const u32 *m, u32 words, u32 *product)
+{
+    u32 reciprocal = RsaReciprocal(m, words);
+    u32 *x = product + words;
+    for (u32 i = 0; i < words; i++) {
+        x[i] = base[i];
+        v[i] = 0;
+    }
+    RsaSubtract(v, m, words); /* v = R - m */
+    for (u32 i = 0; i < words; i++) {
+        /* Let T = z*B+y = floor(x/B^(words-2)), U = m/B^(words-2).
+         * Estimate B*x/m from below by T*floor(B^3/D)/B^2. Truncating
+         * x, rounding U up and rounding the reciprocal down lose less
+         * than B/U + B*T/(U*D) + T/B^2 < 4/B + 1 in total. Thus q is
+         * at most two low. The sum in the high product fits in 64 bits. */
+        u32 z = x[words - 1], y = x[words - 2];
+        u64 middle = (u64)z * reciprocal + y + (((u64)y * reciprocal) >> 32);
+        u32 q = z + (u32)(middle >> 32);
+        *--x = 0;
+        /* B*x - q*m = B*x + q*(R-m) - q*R. */
+        u32 high = z + AddProduct(x, v, words, q) - q;
+        while (high || RsaAtLeast(x, m, words))
+            high -= RsaSubtract(x, m, words);
+    }
+    for (u32 i = 0; i < words; i++) v[i] = x[i];
+}
+
 /* Variable-time RSA verification, never for private exponents. */
 static __attribute__((noinline)) u32 RsaPublic65537(const volatile u8 *left,
     const volatile u8 *right, volatile u8 *output, u32 words, u32 reserved)
@@ -387,28 +441,9 @@ static __attribute__((noinline)) u32 RsaPublic65537(const volatile u8 *left,
         return PALM_TLS_ARMLET_ERROR;
     u32 inverse = RsaInverse(m[0]);
 
-    /* R = 2^(32*words). Since R/2 < m < R, R-m is Montgomery one.
-     * Double words/2 times, then square six times in Montgomery form.
-     * (words/2)*64 = 32*words, so this gives R^2 mod m without division. */
-    for (u32 i = 0; i < words; i++) v[i] = 0;
-    RsaSubtract(v, m, words);
-    for (u32 i = 0; i < words / 2; i++) {
-        u32 carry = 0;
-        for (u32 j = 0; j < words; j++) {
-            u32 high = v[j] >> 31;
-            v[j] = (v[j] << 1) | carry;
-            carry = high;
-        }
-        if (carry || RsaAtLeast(v, m, words)) RsaSubtract(v, m, words);
-    }
-    for (u32 i = 0; i < 6; i++)
-        if (!RsaMontgomeryMultiply(v, v, m, words, inverse, product))
-            return PALM_TLS_ARMLET_ERROR;
-
     /* Convert x to xR, square to x^65536 R, then multiply by ordinary
      * x to supply the last factor and leave Montgomery form in one step. */
-    if (!RsaMontgomeryMultiply(v, base, m, words, inverse, product))
-        return PALM_TLS_ARMLET_ERROR;
+    PalmTlsArmletRsaToMontgomery(v, base, m, words, product);
     for (u32 i = 0; i < 16; i++)
         if (!RsaMontgomeryMultiply(v, v, m, words, inverse, product))
             return PALM_TLS_ARMLET_ERROR;

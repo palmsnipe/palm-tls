@@ -1,0 +1,1189 @@
+{
+  "baseline_commit": "7d13372a4152479cebc61960b0f7ed2162e8cec9",
+  "fixture_reference_archive_sha256": "158687896ca2403b385e34283dc0291b26ef0405bf08480d475b137623a5b848",
+  "builds": {
+    "baseline": {
+      "prc_sha256": "33c0bc71f3495a45bca7c137001f443a44d8e302d14e40babebf4d9a08dd2994",
+      "prc_bytes": 711613,
+      "armc_sha256": "b553343a8c1feb458416165773b03874328b92b50bf9520fb398f44a2c30c3ed",
+      "armc_bytes": 53884
+    },
+    "candidate": {
+      "prc_sha256": "c9ce8044959de0b76b649242e210017fc0d0f593b366141522a4219d6652632d",
+      "prc_bytes": 711789,
+      "armc_sha256": "03cc576d46a1fcc1e6c5a8deb99d4658e04da1788316d932752cd8737d2708f4",
+      "armc_bytes": 54060
+    }
+  },
+  "fixtures": {
+    "mixed": {
+      "trust_anchor_count": 8,
+      "trust_bytes": 5097,
+      "trust_sha256": "9ec2493a0b11e2f36e6858c1858707e81980fa52789f0dbbeb0b8b08a4af1265",
+      "leaf_sha256": "07a66ab56842679461e1bca05759c4676bb23f47a93e4daba0f869eaec456362",
+      "port": 19443,
+      "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+      "tls13_group": "p256",
+      "root0_cert_sha256": "16efddeb81e71518ef12a45c9a16b19dd45a6cb310254cad801ffd9a354f035e",
+      "issuer_bits": 2048,
+      "server_public_key_sha256": "20fddd5382ba7dabb89817fa2fb813817969057a26d026959ad2fd38d4342405",
+      "leaf_key": "P-256",
+      "certificate_verify": "ecdsa_secp256r1_sha256",
+      "certificate_verify_scheme": "0x0403",
+      "client_code_sha256": "f00a7647d6590a4b2de0edb7361d1a42914f3949215827e79f33033b9de385de",
+      "runs_per_board_and_build": 3,
+      "board_order_per_build": [
+        "e2",
+        "tx",
+        "tx",
+        "e2",
+        "e2",
+        "tx"
+      ]
+    },
+    "rsa": {
+      "trust_anchor_count": 8,
+      "trust_bytes": 5097,
+      "trust_sha256": "16889052d92d54941956f141b856ca3240b520bf9f39de409c04ccf10973c5c7",
+      "leaf_sha256": "19877540bc2ac85b42d1074c07e870fad22c97a032566ab73b592df34fa2c862",
+      "port": 19443,
+      "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+      "tls13_group": "p256",
+      "root0_cert_sha256": "cb47cecf0af5a77821904e937f86af363e698e5de89e2e3ed91a790acc0ac0d0",
+      "issuer_bits": 2048,
+      "server_public_key_sha256": "b59c073cc860c5bbbb292f615007c4449345826b4cad94d521e7ae14efea6d84",
+      "leaf_key": "RSA-2048",
+      "certificate_verify": "rsa_pss_rsae_sha256",
+      "certificate_verify_scheme": "0x0804",
+      "client_code_sha256": "ff2f8865f67a2e82b5673575656886906d0b89c1563bde0d7825b2e42f2f3625",
+      "runs_per_board_and_build": 3,
+      "board_order_per_build": [
+        "e2",
+        "tx",
+        "tx",
+        "e2",
+        "e2",
+        "tx"
+      ]
+    },
+    "mixed4096": {
+      "trust_anchor_count": 8,
+      "trust_bytes": 5791,
+      "trust_sha256": "c2c9c50358ac3ebe97e33d80347581f9763131e380893c5797e7697511ca6c20",
+      "leaf_sha256": "c9249638a1a17a913447dd2c3b8dc99fcec34592c6b131245f0b7f048a839e1a",
+      "port": 19443,
+      "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+      "tls13_group": "p256",
+      "root0_cert_sha256": "153804a596f12f7c5928577a8f0576d39ed89e356b2cc7f50bd405fe05912a46",
+      "issuer_bits": 4096,
+      "server_public_key_sha256": "20fddd5382ba7dabb89817fa2fb813817969057a26d026959ad2fd38d4342405",
+      "leaf_key": "P-256",
+      "certificate_verify": "ecdsa_secp256r1_sha256",
+      "certificate_verify_scheme": "0x0403",
+      "client_code_sha256": "3a32155a24a1ab0f4bdd3748cc30192298a4f33c24b7b599728e6132bc21c183",
+      "runs_per_board_and_build": 3,
+      "board_order_per_build": [
+        "e2",
+        "tx",
+        "tx",
+        "e2",
+        "e2",
+        "tx"
+      ]
+    },
+    "p256": {
+      "trust_anchor_count": 8,
+      "trust_bytes": 4560,
+      "trust_sha256": "8cbf846c6f56a1c84bfe1bdfa6ed449e1102a608a4722a5ea7bfd2005ce8381a",
+      "leaf_sha256": "89938ee3285702303239ea68297a822f3798a0fc1346bc9aabc6718adfc0a7b4",
+      "port": 19443,
+      "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+      "tls13_group": "p256",
+      "root0_cert_sha256": "8dc82b94682d35242885d3f1eb54788f446bbe0ba6f2f3c8240f8c31f75a2ed7",
+      "issuer_bits": 256,
+      "server_public_key_sha256": "7cdfb6e05080cecbe078c76c063570a137901757e23e075f4e41c6485391df78",
+      "leaf_key": "P-256",
+      "certificate_verify": "ecdsa_secp256r1_sha256",
+      "certificate_verify_scheme": "0x0403",
+      "client_code_sha256": "bf145630c7f6520f69221dd15d978c61aed8219a9cd61b639673f379985e582b",
+      "runs_per_board_and_build": 3,
+      "board_order_per_build": [
+        "e2",
+        "tx",
+        "tx",
+        "e2",
+        "e2",
+        "tx"
+      ]
+    }
+  },
+  "runs": [
+    {
+      "fixture": "mixed",
+      "board": "e2",
+      "build": "baseline",
+      "run": 1,
+      "prc_sha256": "4c8d8483195dc57b63b52187f5a8b4353e4b77274b27022b38643c9c6baa7ad6",
+      "palm_backup_sha256": "01cff9eeb4c802cb2db701b1b3efeae390878fc51e51af5839bf3340e484ac3b",
+      "results_sha256": "423a90a57eb32799fb1b44d962de5438383dbeb681b7c9cf6ce5b10b95a91f7e",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed",
+      "board": "e2",
+      "build": "baseline",
+      "run": 2,
+      "prc_sha256": "4c8d8483195dc57b63b52187f5a8b4353e4b77274b27022b38643c9c6baa7ad6",
+      "palm_backup_sha256": "f34c07789f03c5782ac62a5562a686b366148ed1f957d03826b8c02f6bba9339",
+      "results_sha256": "339ce9490abd529157c9d05202a75140acbfe991acacc7ece3655e6deeb12e82",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed",
+      "board": "e2",
+      "build": "baseline",
+      "run": 3,
+      "prc_sha256": "4c8d8483195dc57b63b52187f5a8b4353e4b77274b27022b38643c9c6baa7ad6",
+      "palm_backup_sha256": "132d7ebe3bbeede7b47a034c62b18affc036d6a1c72915caec9f01d3e773fa4c",
+      "results_sha256": "87b2cec1d76a6c6f98391abc43b2d3e989ea1fe5a53294904582646079e790e1",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed",
+      "board": "tx",
+      "build": "baseline",
+      "run": 1,
+      "prc_sha256": "4c8d8483195dc57b63b52187f5a8b4353e4b77274b27022b38643c9c6baa7ad6",
+      "palm_backup_sha256": "791e7622f4d619e29fb63bac7348d6a2beaa06e8743cee54b8a64834f27775c4",
+      "results_sha256": "7b34f4ff88dbe8b747f6c3a4f31d4f4263cc441fddcd544e37bfbae81f310a7b",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed",
+      "board": "tx",
+      "build": "baseline",
+      "run": 2,
+      "prc_sha256": "4c8d8483195dc57b63b52187f5a8b4353e4b77274b27022b38643c9c6baa7ad6",
+      "palm_backup_sha256": "d1d4a688671efa61443b46e55299b1f71b6d05364d2ddb79f5c9d367177bb05d",
+      "results_sha256": "e100a03c39e4d4242327e42b41a4512cd80ce248718ac497bf2f5770864eefd6",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed",
+      "board": "tx",
+      "build": "baseline",
+      "run": 3,
+      "prc_sha256": "4c8d8483195dc57b63b52187f5a8b4353e4b77274b27022b38643c9c6baa7ad6",
+      "palm_backup_sha256": "156bc49386b5defaa0221cc7683ab626b41673bf96174358809b52b80f02cf41",
+      "results_sha256": "a74a82059ffd4fcac346f384af5a524a24b84e682ff77733369d929efd41fde4",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed",
+      "board": "e2",
+      "build": "candidate",
+      "run": 1,
+      "prc_sha256": "522d7ac04f42c741276864adafc0e671c4d05689093819490cfbd0dea2a7a1b0",
+      "palm_backup_sha256": "cbac994907990fcaae5c0a0f27c941c383b3e0308ee3c6e8be2cf0748a6c4bf4",
+      "results_sha256": "f487b7e55b43a20a4eaa881d4cd7078bda343f6378198d2585e5e9af5ae7f5ca",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed",
+      "board": "e2",
+      "build": "candidate",
+      "run": 2,
+      "prc_sha256": "522d7ac04f42c741276864adafc0e671c4d05689093819490cfbd0dea2a7a1b0",
+      "palm_backup_sha256": "df8da6e5781b167e2cde3eaaeedf10862643558b789d6e64c7349252ffa03121",
+      "results_sha256": "de143cbe81331659500b7e9bdeb36dd72c6ca1b0ab8511b8b809ffefe9f5dfc0",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed",
+      "board": "e2",
+      "build": "candidate",
+      "run": 3,
+      "prc_sha256": "522d7ac04f42c741276864adafc0e671c4d05689093819490cfbd0dea2a7a1b0",
+      "palm_backup_sha256": "eb30f2b163324eb9b60c57ae63d753d08865cbb66beb2550e55976c931f78e65",
+      "results_sha256": "9f51f2b8585ae7d7be0b0ca41930865ec756ee33768d902766ca0c653826cc25",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed",
+      "board": "tx",
+      "build": "candidate",
+      "run": 1,
+      "prc_sha256": "522d7ac04f42c741276864adafc0e671c4d05689093819490cfbd0dea2a7a1b0",
+      "palm_backup_sha256": "7e7d037be4d1fc3b3de27ba607752773fdda15194d3527fd0573631adb2843a1",
+      "results_sha256": "431f54a16b2a0e8a09f611227e2ffa9fe4e62d012388f2deb86c3b49d64b5b78",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed",
+      "board": "tx",
+      "build": "candidate",
+      "run": 2,
+      "prc_sha256": "522d7ac04f42c741276864adafc0e671c4d05689093819490cfbd0dea2a7a1b0",
+      "palm_backup_sha256": "b0b512013f0486902d113d615c682c38087dad161cd28dc26340458d1848bcc2",
+      "results_sha256": "431f54a16b2a0e8a09f611227e2ffa9fe4e62d012388f2deb86c3b49d64b5b78",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed",
+      "board": "tx",
+      "build": "candidate",
+      "run": 3,
+      "prc_sha256": "522d7ac04f42c741276864adafc0e671c4d05689093819490cfbd0dea2a7a1b0",
+      "palm_backup_sha256": "9cdc54392b8302be9ce23e906f24b3e7e86ec210e312697cbb86d31c02ab8344",
+      "results_sha256": "67c4e527d4b1ffe35ba4c73bb2269940a239590db1510e252770ed4481f8ea12",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "rsa",
+      "board": "e2",
+      "build": "baseline",
+      "run": 1,
+      "prc_sha256": "dfab92cc20e8441d00fcd917f91461d2f94625d5c367b279ae97506a9c039c8f",
+      "palm_backup_sha256": "553e50634ee8915a0ce56afa647724e5efe89377a790fffd1d988e1c295f631b",
+      "results_sha256": "bf0bd08878dd428af903987f6a644684d88dd0b821655287cd61f60689cedd9d",
+      "server_log_sha256": "dcb419db174e98d5e9324a453ed254290d96a9abd77d52b35798c3152e62e2c3"
+    },
+    {
+      "fixture": "rsa",
+      "board": "e2",
+      "build": "baseline",
+      "run": 2,
+      "prc_sha256": "dfab92cc20e8441d00fcd917f91461d2f94625d5c367b279ae97506a9c039c8f",
+      "palm_backup_sha256": "396a54dffffc395ab1478701e01f9786f2bd3bc6e0cca4c51fa5e63785b4fe10",
+      "results_sha256": "a83c4f4b4534932bb7ba57629ddd87241119390c6223a095103c0672b86c6bfa",
+      "server_log_sha256": "dcb419db174e98d5e9324a453ed254290d96a9abd77d52b35798c3152e62e2c3"
+    },
+    {
+      "fixture": "rsa",
+      "board": "e2",
+      "build": "baseline",
+      "run": 3,
+      "prc_sha256": "dfab92cc20e8441d00fcd917f91461d2f94625d5c367b279ae97506a9c039c8f",
+      "palm_backup_sha256": "82ee0c3dd9294116c37a21f020f33fcda09e90f2439111c6eb5bab71651df592",
+      "results_sha256": "f6c204a20939a279701a85ae08f837ecc5c2a1f778c17125a33de35a6bfcd38e",
+      "server_log_sha256": "dcb419db174e98d5e9324a453ed254290d96a9abd77d52b35798c3152e62e2c3"
+    },
+    {
+      "fixture": "rsa",
+      "board": "tx",
+      "build": "baseline",
+      "run": 1,
+      "prc_sha256": "dfab92cc20e8441d00fcd917f91461d2f94625d5c367b279ae97506a9c039c8f",
+      "palm_backup_sha256": "3e6d382f87b3cfd2b708ad0c586e7cca5c92d3050a4d900c7b2131d2aee1df57",
+      "results_sha256": "16d66ae7707a4b08a9311c780869934e045984666ead9096775cff98735e256b",
+      "server_log_sha256": "dcb419db174e98d5e9324a453ed254290d96a9abd77d52b35798c3152e62e2c3"
+    },
+    {
+      "fixture": "rsa",
+      "board": "tx",
+      "build": "baseline",
+      "run": 2,
+      "prc_sha256": "dfab92cc20e8441d00fcd917f91461d2f94625d5c367b279ae97506a9c039c8f",
+      "palm_backup_sha256": "add71e5964765f5453038e9eeeafef4417182ee00eafd5d8c8b8cabf860962a9",
+      "results_sha256": "3efbe2f289b18511258a3d6505e5c20133fab453123a5053d0457f71ef7eec25",
+      "server_log_sha256": "dcb419db174e98d5e9324a453ed254290d96a9abd77d52b35798c3152e62e2c3"
+    },
+    {
+      "fixture": "rsa",
+      "board": "tx",
+      "build": "baseline",
+      "run": 3,
+      "prc_sha256": "dfab92cc20e8441d00fcd917f91461d2f94625d5c367b279ae97506a9c039c8f",
+      "palm_backup_sha256": "7dbe000f6dcde095501ce60fde24261179f405b2103039d87cd3db934fa917f0",
+      "results_sha256": "5004d3b8d079bf4f2166171dc1ce1ac6d2a99a99af968346c8f49061c0a2cebd",
+      "server_log_sha256": "dcb419db174e98d5e9324a453ed254290d96a9abd77d52b35798c3152e62e2c3"
+    },
+    {
+      "fixture": "rsa",
+      "board": "e2",
+      "build": "candidate",
+      "run": 1,
+      "prc_sha256": "2e7a8a92bed4b00dc20c05dc7aba2d4c25c90ee138862607e69b39f62de2ca6e",
+      "palm_backup_sha256": "f33fe22641c5d13d23e9a5fa43af050ca26540d1c59e8f958a806360cfcffec6",
+      "results_sha256": "13fe236c4cdd24395127f5f22e119ab32841ff5dbf0a0ea18390be25785726d7",
+      "server_log_sha256": "dcb419db174e98d5e9324a453ed254290d96a9abd77d52b35798c3152e62e2c3"
+    },
+    {
+      "fixture": "rsa",
+      "board": "e2",
+      "build": "candidate",
+      "run": 2,
+      "prc_sha256": "2e7a8a92bed4b00dc20c05dc7aba2d4c25c90ee138862607e69b39f62de2ca6e",
+      "palm_backup_sha256": "e292e59df44ff32a2e802b2eab6edcc5482774b5a71d5364ba4e6995ef26f807",
+      "results_sha256": "f48f5ebc4cf7e791b6c44bb23ef607161f7f42749c8beb51a508704014ebe7a4",
+      "server_log_sha256": "dcb419db174e98d5e9324a453ed254290d96a9abd77d52b35798c3152e62e2c3"
+    },
+    {
+      "fixture": "rsa",
+      "board": "e2",
+      "build": "candidate",
+      "run": 3,
+      "prc_sha256": "2e7a8a92bed4b00dc20c05dc7aba2d4c25c90ee138862607e69b39f62de2ca6e",
+      "palm_backup_sha256": "28f75d341ac615461ef956e82279859a88b2cf724f34ee9535eea74ea27fc833",
+      "results_sha256": "e99b92df9c87dca7c9432085b497937160379bee1949685f81d32ca04f71a21a",
+      "server_log_sha256": "dcb419db174e98d5e9324a453ed254290d96a9abd77d52b35798c3152e62e2c3"
+    },
+    {
+      "fixture": "rsa",
+      "board": "tx",
+      "build": "candidate",
+      "run": 1,
+      "prc_sha256": "2e7a8a92bed4b00dc20c05dc7aba2d4c25c90ee138862607e69b39f62de2ca6e",
+      "palm_backup_sha256": "0a3462d209688a9679e164cb9dbd8cc3176169d8d104a0b451667894bec3c8e0",
+      "results_sha256": "b872746a42aac1360c1561247d02b6fff2e8f11a9e414d2acdc4ed277ccc2238",
+      "server_log_sha256": "dcb419db174e98d5e9324a453ed254290d96a9abd77d52b35798c3152e62e2c3"
+    },
+    {
+      "fixture": "rsa",
+      "board": "tx",
+      "build": "candidate",
+      "run": 2,
+      "prc_sha256": "2e7a8a92bed4b00dc20c05dc7aba2d4c25c90ee138862607e69b39f62de2ca6e",
+      "palm_backup_sha256": "e4e7ccae1cd1cbf89ec06d98424d4e4fc80147744c7fdcddc9301c42fc404663",
+      "results_sha256": "bdf8fea8ac87235a1db78e5580ac0231ccc00846c6b20ed1c300737a3ea8ff65",
+      "server_log_sha256": "dcb419db174e98d5e9324a453ed254290d96a9abd77d52b35798c3152e62e2c3"
+    },
+    {
+      "fixture": "rsa",
+      "board": "tx",
+      "build": "candidate",
+      "run": 3,
+      "prc_sha256": "2e7a8a92bed4b00dc20c05dc7aba2d4c25c90ee138862607e69b39f62de2ca6e",
+      "palm_backup_sha256": "951ba31792cd95988bd861431c6ee676045954395cad5617635c0e1e3fc2827e",
+      "results_sha256": "b16347b9964fcd7445765b2f0d687057eaef29075bd6d48f3cb11f9814f267a1",
+      "server_log_sha256": "dcb419db174e98d5e9324a453ed254290d96a9abd77d52b35798c3152e62e2c3"
+    },
+    {
+      "fixture": "mixed4096",
+      "board": "e2",
+      "build": "baseline",
+      "run": 1,
+      "prc_sha256": "110f7c25b9c8372a223d15292d5565a57be7193693cd2378432b2e2c06f52eca",
+      "palm_backup_sha256": "e6fb607f942767b5bf79e35b7ff54786842ab0c6cbb7369017908e37bd4be97f",
+      "results_sha256": "5e758ccfbded30f965249c139a7b76ab69db2b87b0ea849e78413aeebec5e7af",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed4096",
+      "board": "e2",
+      "build": "baseline",
+      "run": 2,
+      "prc_sha256": "110f7c25b9c8372a223d15292d5565a57be7193693cd2378432b2e2c06f52eca",
+      "palm_backup_sha256": "96f5a4568b81c5f820acc735d5e938ba0ffb329cc82aefc6e74762e15d1269ed",
+      "results_sha256": "443c2e6c4ba8a84a7e302267993590e27c2291f3e4d134779ea67f5835f274df",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed4096",
+      "board": "e2",
+      "build": "baseline",
+      "run": 3,
+      "prc_sha256": "110f7c25b9c8372a223d15292d5565a57be7193693cd2378432b2e2c06f52eca",
+      "palm_backup_sha256": "e9ade04a44499b0d502795c9380a3163846f4472b0339313f2d74ceb0615113b",
+      "results_sha256": "36f541bc5143b33cf2ef5d4c88cf9d91326d87ff5528a08bdccfaf2ea04869de",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed4096",
+      "board": "tx",
+      "build": "baseline",
+      "run": 1,
+      "prc_sha256": "110f7c25b9c8372a223d15292d5565a57be7193693cd2378432b2e2c06f52eca",
+      "palm_backup_sha256": "cda7bb9ff1df8ae2270f5301cfb104e7952b2f50240b82716553e09f47268f25",
+      "results_sha256": "d4143ab9852eb14e776ebbf85bd46a7a6276e1ab8e2d7a74685da977a1c50b51",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed4096",
+      "board": "tx",
+      "build": "baseline",
+      "run": 2,
+      "prc_sha256": "110f7c25b9c8372a223d15292d5565a57be7193693cd2378432b2e2c06f52eca",
+      "palm_backup_sha256": "95f908c1b51248d3ccf24cc8e118c661ba33d5526d5b547de8cb675d3289f843",
+      "results_sha256": "be17d91f99f6afc725421df8985a6d04dc0c8a01edee9c4fb0ef8035ad18633e",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed4096",
+      "board": "tx",
+      "build": "baseline",
+      "run": 3,
+      "prc_sha256": "110f7c25b9c8372a223d15292d5565a57be7193693cd2378432b2e2c06f52eca",
+      "palm_backup_sha256": "5491738c50697982808aa0730275e0e2e43583905333c698e7a997079e4a5f88",
+      "results_sha256": "00b973e8c92f33e1c3e219aa90dbe626ecb6ba56258688e0c12823ab95b3caaf",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed4096",
+      "board": "e2",
+      "build": "candidate",
+      "run": 1,
+      "prc_sha256": "b1a0d308986a59e7ed0e4aa7066ca2fa05e2c96fdde38ab7cf705564eecce11d",
+      "palm_backup_sha256": "fd4df8118cfbb22ac80f719903092dfc49b7d0e39e48afb8d4931bdc8511fe1d",
+      "results_sha256": "c26722efec3317e8572e9c5bff860168f509d37286964448561de838f9118a3f",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed4096",
+      "board": "e2",
+      "build": "candidate",
+      "run": 2,
+      "prc_sha256": "b1a0d308986a59e7ed0e4aa7066ca2fa05e2c96fdde38ab7cf705564eecce11d",
+      "palm_backup_sha256": "b8877c7dc390c6922b416410c3283ad6c9ab0dbbdc84e137ca400f073366c7bf",
+      "results_sha256": "c26722efec3317e8572e9c5bff860168f509d37286964448561de838f9118a3f",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed4096",
+      "board": "e2",
+      "build": "candidate",
+      "run": 3,
+      "prc_sha256": "b1a0d308986a59e7ed0e4aa7066ca2fa05e2c96fdde38ab7cf705564eecce11d",
+      "palm_backup_sha256": "5ca1221e0e3f30cc2dec6f81760c4b379c5159cf2db836054efb665a03e62443",
+      "results_sha256": "466d0d494532f7987f6ffd32125f0c8c04733a5bbb293704986cd2369b2632de",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed4096",
+      "board": "tx",
+      "build": "candidate",
+      "run": 1,
+      "prc_sha256": "b1a0d308986a59e7ed0e4aa7066ca2fa05e2c96fdde38ab7cf705564eecce11d",
+      "palm_backup_sha256": "b0e2a9958ac9b34ab508fa1babdf1d28630eea32064a105d2798f5714eb56f39",
+      "results_sha256": "9fb22a5b9af4900365a7ea8a9f12825ff43f8fa4d0041e977e0a2f20fe94f375",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed4096",
+      "board": "tx",
+      "build": "candidate",
+      "run": 2,
+      "prc_sha256": "b1a0d308986a59e7ed0e4aa7066ca2fa05e2c96fdde38ab7cf705564eecce11d",
+      "palm_backup_sha256": "c636ce54ba578dc1c747bf3ce0938984441a54a29c2b48a570e5931552f4863a",
+      "results_sha256": "9044a3c8594a1e71ed074749462ecb320121ea1f4ac614ca22e9d790362b02f0",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "mixed4096",
+      "board": "tx",
+      "build": "candidate",
+      "run": 3,
+      "prc_sha256": "b1a0d308986a59e7ed0e4aa7066ca2fa05e2c96fdde38ab7cf705564eecce11d",
+      "palm_backup_sha256": "4366e7d4ea3dea9394f1a13eceb7cd5b6d8f185a81cd1bf3b22de4c9765a0809",
+      "results_sha256": "54a795b767b8e551bce3318b96180b9799ccba9bbe54cc5e09996fbe11aba940",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "p256",
+      "board": "e2",
+      "build": "baseline",
+      "run": 1,
+      "prc_sha256": "c8b67d36058ad141b00a91e1f45084f7f4ab2163292de617a156575408dd2e0a",
+      "palm_backup_sha256": "3e692a27ee1d6a8650c8c523b1c43e42e3a54b9a43a5b438c5b6d5d5526a269f",
+      "results_sha256": "3599029af15ea821b6abd020abe68ef46dcff8b35f50f67095a8be3c2abe4d2f",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "p256",
+      "board": "e2",
+      "build": "baseline",
+      "run": 2,
+      "prc_sha256": "c8b67d36058ad141b00a91e1f45084f7f4ab2163292de617a156575408dd2e0a",
+      "palm_backup_sha256": "04073ef8aaf36c29426c6e6d623ca42c9438d1a815b06b87a4e22d66defa6502",
+      "results_sha256": "d00739754574e9bf20600556fb7049b14fa1059bc96d2058fd4c9e14eabb851b",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "p256",
+      "board": "e2",
+      "build": "baseline",
+      "run": 3,
+      "prc_sha256": "c8b67d36058ad141b00a91e1f45084f7f4ab2163292de617a156575408dd2e0a",
+      "palm_backup_sha256": "0755fde261152803b48f2cee59c9d9dedbecc580d7ea5069122a5e81837dc87c",
+      "results_sha256": "30fd9c478703a898ec060688a76af3dc242aa5f44ebdb0e5b5ab84d8e6607897",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "p256",
+      "board": "tx",
+      "build": "baseline",
+      "run": 1,
+      "prc_sha256": "c8b67d36058ad141b00a91e1f45084f7f4ab2163292de617a156575408dd2e0a",
+      "palm_backup_sha256": "7a3031e8b3b2acbc63189c29122332da9e8727733c024a9f7842a8900cee6f1b",
+      "results_sha256": "ed09bce8df98f326c1491810dcac940f6e2554e20a139c4706dd34f55dc7b8cf",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "p256",
+      "board": "tx",
+      "build": "baseline",
+      "run": 2,
+      "prc_sha256": "c8b67d36058ad141b00a91e1f45084f7f4ab2163292de617a156575408dd2e0a",
+      "palm_backup_sha256": "8ae645136f5232a5cbf8e3d0ead07a7dc90b3d3fa325f0edc68614c3c84626f9",
+      "results_sha256": "218b6628b336453e163dcc3c40fb1cb6d43827fb39b541ebd6e001d1fb906204",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "p256",
+      "board": "tx",
+      "build": "baseline",
+      "run": 3,
+      "prc_sha256": "c8b67d36058ad141b00a91e1f45084f7f4ab2163292de617a156575408dd2e0a",
+      "palm_backup_sha256": "db3c31bb2a750e66339446964cb6d65a372d6b5a0ccdee5bcc8313debda40e7a",
+      "results_sha256": "caeb2acac768003968fe26ef63d33bea23709e54a658141d5dcb17ee685c0e7b",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "p256",
+      "board": "e2",
+      "build": "candidate",
+      "run": 1,
+      "prc_sha256": "e46d86346cb65abb94a47987c9840a9566aa4f76aa0a06faf1fce1ca0bd2dccd",
+      "palm_backup_sha256": "251c87f6128fa67e9cb53d220c496b44bc1d6a5f393b8be1afb76f1b0c73486e",
+      "results_sha256": "4d8aee3dc07e802f04eafb5c5a5e4aa123f6368667b26cfccfcb0835c1b4feb4",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "p256",
+      "board": "e2",
+      "build": "candidate",
+      "run": 2,
+      "prc_sha256": "e46d86346cb65abb94a47987c9840a9566aa4f76aa0a06faf1fce1ca0bd2dccd",
+      "palm_backup_sha256": "9248bfd3c8585e3695da55c2e0fae6bf950fdac68870a0aee3776ac0e15a5a23",
+      "results_sha256": "9fb749f4755650ed535ed67ea0bae74dd8cfc2d2bcfa2baee0b467f3bf44cabc",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "p256",
+      "board": "e2",
+      "build": "candidate",
+      "run": 3,
+      "prc_sha256": "e46d86346cb65abb94a47987c9840a9566aa4f76aa0a06faf1fce1ca0bd2dccd",
+      "palm_backup_sha256": "f4aea56c1a96168e1762d336c9172674d37ee7a7d1cdd4ef447ba37dfd284560",
+      "results_sha256": "66776f40533941df652800e6c198bfea72ae40d1d937ccce21fff919e0d3abb0",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "p256",
+      "board": "tx",
+      "build": "candidate",
+      "run": 1,
+      "prc_sha256": "e46d86346cb65abb94a47987c9840a9566aa4f76aa0a06faf1fce1ca0bd2dccd",
+      "palm_backup_sha256": "3dc9815496a5b48021f1bccc65eee4ab22c22bb6b9a8f891b28d59037407de8e",
+      "results_sha256": "d9aeb82bddd1726adddef9cf8f45abccee37b6a2699263d6fc8ad60ceb73641d",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "p256",
+      "board": "tx",
+      "build": "candidate",
+      "run": 2,
+      "prc_sha256": "e46d86346cb65abb94a47987c9840a9566aa4f76aa0a06faf1fce1ca0bd2dccd",
+      "palm_backup_sha256": "e2f1c41c8b5aaae922a595f19744e70092570bee78fa7b79e0be87c0c3af77e9",
+      "results_sha256": "8af25e2aea4caefb7842130a1c5321911c925ca410466584efc05aefea79d08b",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    },
+    {
+      "fixture": "p256",
+      "board": "tx",
+      "build": "candidate",
+      "run": 3,
+      "prc_sha256": "e46d86346cb65abb94a47987c9840a9566aa4f76aa0a06faf1fce1ca0bd2dccd",
+      "palm_backup_sha256": "71eaa029f16fcacc4a89c9d5b4787125cd05fe2f58f2782d63f60a1365f9b0ec",
+      "results_sha256": "fad3a4beca264cc71a1dd8e0d8d2286045604816df999a75f6d449177f814f18",
+      "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+    }
+  ],
+  "boards": {
+    "e2": "Tungsten E2 (PXA255)",
+    "tx": "Palm TX (PXA270)"
+  },
+  "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+  "sessions_sha256": {
+    "e2": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+    "tx": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374"
+  },
+  "mips": 100,
+  "tick_hz": 100,
+  "tls": "TLSv1.3",
+  "cipher": "TLS_AES_256_GCM_SHA384",
+  "ecdhe_group": "p256",
+  "client_source_sha256": "845ffeacbb8b644007d6a667c29a86e525e3c9b90ce1558b563425c8945e036b",
+  "stock_server_source_sha256": "bd5d1b1f4fc2c0af45ea74a49c3410c49c544270d73b22f048a100a6ab6d30de",
+  "prior_server_patch_sha256": "7baa5c96561bd843e8b09e72ee511b6ff79f677e117e247be582d1cfebdf14b5",
+  "patched_server_sha256": "924cb5070131a70a911d27406acf8d155eb8a3d7da2efd764d68ae8a59cc0b0a",
+  "rsa4096_server_sha256": "95d6f13a362f81e6c47399a431c3782b1a58ac0c5788c7a0c5ea53bbad3a4971",
+  "reproduction_patches_sha256": {
+    "reproduce-import.patch": "bcad10ffa138da9f62f7e19700e465bd63b1e29895144c09ff6d29f1e0accd56",
+    "rsa4096-server.patch": "67c5c9bd3baf1b0655d793343f7e7afd89cd439e9989950e44cf5a80a2056ade"
+  },
+  "control_fixture_archive_sha256": "68299e37a562ca2e1a9b9e413f218161f01ca51771cacc8a4aadf37b3595619b",
+  "reproduction": "Use the reproduction procedure in 2026-12-10-arm-import with the Full ARM PRCs from 7d13372 and the candidate identified in the builds section. Run three sessions per board for every fixture, including mixed4096. Rebind the benchmark armc:1 to each library with bind-release-image.py.",
+  "prior_benchmark": "All 360 baseline observations are the candidate results archived in 2026-12-11-arm-aes-keys. The frozen 7d13372 library matches exactly. We re-extracted all 24 Palm databases and checked client and library hashes, server logs, samples and summary rows against that commit. All 24 candidate runs used fresh private session copies.",
+  "client_binding": "For each fixture, we verified the entire installed client PRC against the output of bind-release-image.py with its matching Full ARM library. All client resources other than the bound ARM image are identical.",
+  "host": "These PalmTLS sessions ran sequentially. The baseline and candidate were measured in separate batches. The launch checks record whether other emulator jobs were running when each session began. The 100 Hz guest clock and host load limit interpretation of small differences.",
+  "prior_handshake_samples_sha256": "60e613ed0efb6686ee017a57de2b8cb3f75075fb307218cde4d553a0424e88b5",
+  "method": "Each session used the unprofiled release benchmark and a fresh copy of its board image with a local OpenSSL server. Five triples started with a cache purge and ran cold full, warm full and resumed handshakes in that order. One cp-uarm process ran for this measurement series at a time.",
+  "validation": "CA store and localhost hostname verification. The server recorded the selected P-256 key share, exact cipher, one ClientHello, session reuse and the live CertificateVerify signature scheme. Every exchange checked a release-probe request and OK response, followed by successful TLS close.",
+  "timing": "The Palm clock runs at 100 Hz. Each open starts after TCP connect and ends when the handshake succeeds. Cold full includes engine loading. Application I/O and close are excluded. Reductions use individual open_ticks observations and unrounded arithmetic.",
+  "certificate_chain": "Each fixture has eight trust anchors. The p256 control uses a P-256 issuer, a P-256 leaf and ECDSA with SHA-256. The other three issuers use RSA with exponent 65537 and PKCS#1 v1.5 signatures with SHA-256. The mixed fixtures share the P-256 server key and the same seven other P-256 anchors. The rsa fixture has an RSA-2048 leaf. Each fixture is held fixed across builds.",
+  "launch_checks": {
+    "baseline": {
+      "session_count": 24,
+      "launches_with_other_emulators": 21
+    },
+    "candidate": {
+      "session_count": 24,
+      "launches_with_other_emulators": 2
+    }
+  },
+  "baseline_launches": [
+    {
+      "fixture": "mixed4096",
+      "board": "e2",
+      "run": 1,
+      "wait_ms": 1642,
+      "initial_other_emulators": 1,
+      "other_emulators_at_launch": 2,
+      "post_launch_checks": 17,
+      "checks_with_other_emulators": 17,
+      "peak_other_emulators_after_launch": 2
+    },
+    {
+      "fixture": "mixed4096",
+      "board": "tx",
+      "run": 1,
+      "wait_ms": 1529,
+      "initial_other_emulators": 1,
+      "other_emulators_at_launch": 1,
+      "post_launch_checks": 17,
+      "checks_with_other_emulators": 17,
+      "peak_other_emulators_after_launch": 1
+    },
+    {
+      "fixture": "mixed4096",
+      "board": "tx",
+      "run": 2,
+      "wait_ms": 1518,
+      "initial_other_emulators": 1,
+      "other_emulators_at_launch": 1,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 11,
+      "peak_other_emulators_after_launch": 1
+    },
+    {
+      "fixture": "mixed4096",
+      "board": "e2",
+      "run": 2,
+      "wait_ms": 30,
+      "initial_other_emulators": 0,
+      "other_emulators_at_launch": 0,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 16,
+      "peak_other_emulators_after_launch": 1
+    },
+    {
+      "fixture": "mixed4096",
+      "board": "e2",
+      "run": 3,
+      "wait_ms": 1509,
+      "initial_other_emulators": 1,
+      "other_emulators_at_launch": 1,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 18,
+      "peak_other_emulators_after_launch": 1
+    },
+    {
+      "fixture": "mixed4096",
+      "board": "tx",
+      "run": 3,
+      "wait_ms": 1659,
+      "initial_other_emulators": 1,
+      "other_emulators_at_launch": 1,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 18,
+      "peak_other_emulators_after_launch": 1
+    },
+    {
+      "fixture": "rsa",
+      "board": "e2",
+      "run": 1,
+      "wait_ms": 1684,
+      "initial_other_emulators": 1,
+      "other_emulators_at_launch": 1,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 14,
+      "peak_other_emulators_after_launch": 1
+    },
+    {
+      "fixture": "rsa",
+      "board": "tx",
+      "run": 1,
+      "wait_ms": 1667,
+      "initial_other_emulators": 1,
+      "other_emulators_at_launch": 1,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 18,
+      "peak_other_emulators_after_launch": 1
+    },
+    {
+      "fixture": "rsa",
+      "board": "tx",
+      "run": 2,
+      "wait_ms": 1669,
+      "initial_other_emulators": 1,
+      "other_emulators_at_launch": 1,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 18,
+      "peak_other_emulators_after_launch": 1
+    },
+    {
+      "fixture": "rsa",
+      "board": "e2",
+      "run": 2,
+      "wait_ms": 1508,
+      "initial_other_emulators": 1,
+      "other_emulators_at_launch": 1,
+      "post_launch_checks": 17,
+      "checks_with_other_emulators": 8,
+      "peak_other_emulators_after_launch": 1
+    },
+    {
+      "fixture": "rsa",
+      "board": "e2",
+      "run": 3,
+      "wait_ms": 29,
+      "initial_other_emulators": 0,
+      "other_emulators_at_launch": 0,
+      "post_launch_checks": 17,
+      "checks_with_other_emulators": 0,
+      "peak_other_emulators_after_launch": 0
+    },
+    {
+      "fixture": "rsa",
+      "board": "tx",
+      "run": 3,
+      "wait_ms": 30,
+      "initial_other_emulators": 0,
+      "other_emulators_at_launch": 0,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 4,
+      "peak_other_emulators_after_launch": 1
+    },
+    {
+      "fixture": "mixed",
+      "board": "e2",
+      "run": 1,
+      "wait_ms": 1513,
+      "initial_other_emulators": 1,
+      "other_emulators_at_launch": 1,
+      "post_launch_checks": 17,
+      "checks_with_other_emulators": 17,
+      "peak_other_emulators_after_launch": 1
+    },
+    {
+      "fixture": "mixed",
+      "board": "tx",
+      "run": 1,
+      "wait_ms": 1659,
+      "initial_other_emulators": 1,
+      "other_emulators_at_launch": 1,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 18,
+      "peak_other_emulators_after_launch": 1
+    },
+    {
+      "fixture": "mixed",
+      "board": "tx",
+      "run": 2,
+      "wait_ms": 1679,
+      "initial_other_emulators": 1,
+      "other_emulators_at_launch": 1,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 15,
+      "peak_other_emulators_after_launch": 1
+    },
+    {
+      "fixture": "mixed",
+      "board": "e2",
+      "run": 2,
+      "wait_ms": 1654,
+      "initial_other_emulators": 1,
+      "other_emulators_at_launch": 1,
+      "post_launch_checks": 17,
+      "checks_with_other_emulators": 17,
+      "peak_other_emulators_after_launch": 1
+    },
+    {
+      "fixture": "mixed",
+      "board": "e2",
+      "run": 3,
+      "wait_ms": 1660,
+      "initial_other_emulators": 1,
+      "other_emulators_at_launch": 1,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 18,
+      "peak_other_emulators_after_launch": 2
+    },
+    {
+      "fixture": "mixed",
+      "board": "tx",
+      "run": 3,
+      "wait_ms": 1511,
+      "initial_other_emulators": 2,
+      "other_emulators_at_launch": 2,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 18,
+      "peak_other_emulators_after_launch": 2
+    },
+    {
+      "fixture": "p256",
+      "board": "e2",
+      "run": 1,
+      "wait_ms": 1510,
+      "initial_other_emulators": 2,
+      "other_emulators_at_launch": 2,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 18,
+      "peak_other_emulators_after_launch": 2
+    },
+    {
+      "fixture": "p256",
+      "board": "tx",
+      "run": 1,
+      "wait_ms": 1657,
+      "initial_other_emulators": 1,
+      "other_emulators_at_launch": 1,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 18,
+      "peak_other_emulators_after_launch": 1
+    },
+    {
+      "fixture": "p256",
+      "board": "tx",
+      "run": 2,
+      "wait_ms": 1644,
+      "initial_other_emulators": 1,
+      "other_emulators_at_launch": 1,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 18,
+      "peak_other_emulators_after_launch": 1
+    },
+    {
+      "fixture": "p256",
+      "board": "e2",
+      "run": 2,
+      "wait_ms": 1650,
+      "initial_other_emulators": 1,
+      "other_emulators_at_launch": 1,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 15,
+      "peak_other_emulators_after_launch": 1
+    },
+    {
+      "fixture": "p256",
+      "board": "e2",
+      "run": 3,
+      "wait_ms": 1654,
+      "initial_other_emulators": 1,
+      "other_emulators_at_launch": 1,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 18,
+      "peak_other_emulators_after_launch": 1
+    },
+    {
+      "fixture": "p256",
+      "board": "tx",
+      "run": 3,
+      "wait_ms": 1660,
+      "initial_other_emulators": 1,
+      "other_emulators_at_launch": 1,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 18,
+      "peak_other_emulators_after_launch": 1
+    }
+  ],
+  "candidate_launches": [
+    {
+      "fixture": "mixed4096",
+      "board": "e2",
+      "run": 1,
+      "wait_ms": 25,
+      "initial_other_emulators": 0,
+      "other_emulators_at_launch": 0,
+      "post_launch_checks": 17,
+      "checks_with_other_emulators": 0,
+      "peak_other_emulators_after_launch": 0
+    },
+    {
+      "fixture": "mixed4096",
+      "board": "tx",
+      "run": 1,
+      "wait_ms": 24,
+      "initial_other_emulators": 0,
+      "other_emulators_at_launch": 0,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 0,
+      "peak_other_emulators_after_launch": 0
+    },
+    {
+      "fixture": "mixed4096",
+      "board": "tx",
+      "run": 2,
+      "wait_ms": 24,
+      "initial_other_emulators": 0,
+      "other_emulators_at_launch": 0,
+      "post_launch_checks": 17,
+      "checks_with_other_emulators": 0,
+      "peak_other_emulators_after_launch": 0
+    },
+    {
+      "fixture": "mixed4096",
+      "board": "e2",
+      "run": 2,
+      "wait_ms": 25,
+      "initial_other_emulators": 0,
+      "other_emulators_at_launch": 0,
+      "post_launch_checks": 17,
+      "checks_with_other_emulators": 0,
+      "peak_other_emulators_after_launch": 0
+    },
+    {
+      "fixture": "mixed4096",
+      "board": "e2",
+      "run": 3,
+      "wait_ms": 25,
+      "initial_other_emulators": 0,
+      "other_emulators_at_launch": 0,
+      "post_launch_checks": 17,
+      "checks_with_other_emulators": 0,
+      "peak_other_emulators_after_launch": 0
+    },
+    {
+      "fixture": "mixed4096",
+      "board": "tx",
+      "run": 3,
+      "wait_ms": 36,
+      "initial_other_emulators": 0,
+      "other_emulators_at_launch": 0,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 0,
+      "peak_other_emulators_after_launch": 0
+    },
+    {
+      "fixture": "rsa",
+      "board": "e2",
+      "run": 1,
+      "wait_ms": 31,
+      "initial_other_emulators": 0,
+      "other_emulators_at_launch": 0,
+      "post_launch_checks": 17,
+      "checks_with_other_emulators": 0,
+      "peak_other_emulators_after_launch": 0
+    },
+    {
+      "fixture": "rsa",
+      "board": "tx",
+      "run": 1,
+      "wait_ms": 29,
+      "initial_other_emulators": 0,
+      "other_emulators_at_launch": 0,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 0,
+      "peak_other_emulators_after_launch": 0
+    },
+    {
+      "fixture": "rsa",
+      "board": "tx",
+      "run": 2,
+      "wait_ms": 27,
+      "initial_other_emulators": 0,
+      "other_emulators_at_launch": 0,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 0,
+      "peak_other_emulators_after_launch": 0
+    },
+    {
+      "fixture": "rsa",
+      "board": "e2",
+      "run": 2,
+      "wait_ms": 27,
+      "initial_other_emulators": 0,
+      "other_emulators_at_launch": 0,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 0,
+      "peak_other_emulators_after_launch": 0
+    },
+    {
+      "fixture": "rsa",
+      "board": "e2",
+      "run": 3,
+      "wait_ms": 29,
+      "initial_other_emulators": 0,
+      "other_emulators_at_launch": 0,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 0,
+      "peak_other_emulators_after_launch": 0
+    },
+    {
+      "fixture": "rsa",
+      "board": "tx",
+      "run": 3,
+      "wait_ms": 29,
+      "initial_other_emulators": 0,
+      "other_emulators_at_launch": 0,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 0,
+      "peak_other_emulators_after_launch": 0
+    },
+    {
+      "fixture": "mixed",
+      "board": "e2",
+      "run": 1,
+      "wait_ms": 27,
+      "initial_other_emulators": 0,
+      "other_emulators_at_launch": 0,
+      "post_launch_checks": 17,
+      "checks_with_other_emulators": 0,
+      "peak_other_emulators_after_launch": 0
+    },
+    {
+      "fixture": "mixed",
+      "board": "tx",
+      "run": 1,
+      "wait_ms": 31,
+      "initial_other_emulators": 0,
+      "other_emulators_at_launch": 0,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 0,
+      "peak_other_emulators_after_launch": 0
+    },
+    {
+      "fixture": "mixed",
+      "board": "tx",
+      "run": 2,
+      "wait_ms": 28,
+      "initial_other_emulators": 0,
+      "other_emulators_at_launch": 0,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 0,
+      "peak_other_emulators_after_launch": 0
+    },
+    {
+      "fixture": "mixed",
+      "board": "e2",
+      "run": 2,
+      "wait_ms": 27,
+      "initial_other_emulators": 0,
+      "other_emulators_at_launch": 0,
+      "post_launch_checks": 17,
+      "checks_with_other_emulators": 0,
+      "peak_other_emulators_after_launch": 0
+    },
+    {
+      "fixture": "mixed",
+      "board": "e2",
+      "run": 3,
+      "wait_ms": 26,
+      "initial_other_emulators": 0,
+      "other_emulators_at_launch": 0,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 0,
+      "peak_other_emulators_after_launch": 0
+    },
+    {
+      "fixture": "mixed",
+      "board": "tx",
+      "run": 3,
+      "wait_ms": 28,
+      "initial_other_emulators": 0,
+      "other_emulators_at_launch": 0,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 0,
+      "peak_other_emulators_after_launch": 0
+    },
+    {
+      "fixture": "p256",
+      "board": "e2",
+      "run": 1,
+      "wait_ms": 28,
+      "initial_other_emulators": 0,
+      "other_emulators_at_launch": 0,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 0,
+      "peak_other_emulators_after_launch": 0
+    },
+    {
+      "fixture": "p256",
+      "board": "tx",
+      "run": 1,
+      "wait_ms": 28,
+      "initial_other_emulators": 0,
+      "other_emulators_at_launch": 0,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 0,
+      "peak_other_emulators_after_launch": 0
+    },
+    {
+      "fixture": "p256",
+      "board": "tx",
+      "run": 2,
+      "wait_ms": 28,
+      "initial_other_emulators": 0,
+      "other_emulators_at_launch": 0,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 0,
+      "peak_other_emulators_after_launch": 0
+    },
+    {
+      "fixture": "p256",
+      "board": "e2",
+      "run": 2,
+      "wait_ms": 27,
+      "initial_other_emulators": 0,
+      "other_emulators_at_launch": 0,
+      "post_launch_checks": 17,
+      "checks_with_other_emulators": 11,
+      "peak_other_emulators_after_launch": 1
+    },
+    {
+      "fixture": "p256",
+      "board": "e2",
+      "run": 3,
+      "wait_ms": 802,
+      "initial_other_emulators": 1,
+      "other_emulators_at_launch": 1,
+      "post_launch_checks": 17,
+      "checks_with_other_emulators": 17,
+      "peak_other_emulators_after_launch": 1
+    },
+    {
+      "fixture": "p256",
+      "board": "tx",
+      "run": 3,
+      "wait_ms": 860,
+      "initial_other_emulators": 1,
+      "other_emulators_at_launch": 1,
+      "post_launch_checks": 18,
+      "checks_with_other_emulators": 2,
+      "peak_other_emulators_after_launch": 1
+    }
+  ],
+  "baseline_sessions_with_observed_overlap": 23,
+  "launch_method": "Baseline counts use all 24 final sessions from the prior study. Immediately before each candidate cp-uarm launch we checked for other cp-uarm processes, using a one-second wait budget. Through emulator exit we polled at roughly half-second intervals, excluding our own process. Short overlaps can escape detection.",
+  "candidate_sessions_with_observed_overlap": 3,
+  "candidate_source": "Full ARM build based on 7d13372. All candidate samples use the exact PRC and native image hashes recorded under builds.candidate.",
+  "changed_resources": [
+    "armc:1"
+  ],
+  "files_sha256": {
+    "handshake-samples.csv": "4cfa546943b64f98490db107110427c951ac636bf053b5acd5cde18ca6aa73bd",
+    "handshake-summary.csv": "5978baaadf07f9b1c21fec0657e3e24df13eb554f751a9d25d4e9f0f46474d16",
+    "handshake-comparison.csv": "439fec73a0a2c7070b986ca5bd73f1cac1d7e25315e5b1877e15ad4bb495d49b"
+  }
+}

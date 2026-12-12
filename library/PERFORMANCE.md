@@ -1,5 +1,19 @@
 # PalmTLS performance review
 
+## ARM RSA signature verification
+
+Compared with `7d13372`, direct Montgomery conversion reduced median
+time per public RSA-65537 operation by 28.33–29.73% on the PXA255 and
+PXA270 emulators. The new ARMlet was faster in all 60 paired batches
+across 2048, 3072 and 4096 bits. Peak native stack use fell by 16 bytes.
+Each ARM package grew by 176 bytes. All 68K resources stayed identical.
+
+With an RSA-4096 issuer and P-256 server, mean cold TLS 1.3 opens
+fell from 176.00 to 164.67 ms on the Tungsten E2 and from 183.33 to
+167.33 ms on the Palm TX. The baseline had more emulator contention.
+Warm medians held at 70 ms for every chain.
+[Paired RSA timings, TLS opens and arithmetic checks](bench/baselines/2026-12-11-arm-rsa-conversion)
+
 ## ARM TLS 1.3 AES-GCM key setup
 
 The ARMlet now expands the key once for both the native record cache
