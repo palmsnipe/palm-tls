@@ -56,10 +56,10 @@ function limbs(value) {
     }).join(",");
 }
 
-const width = 6;
+const width = format === "arm" ? 6 : 7;
 const tables = format === "arm" ? 4 : 1;
 const windows = Math.ceil(256 / (width * tables));
-const digits = format === "arm" ? 1 << (width - 1) : (1 << width) - 1;
+const digits = 1 << (width - 1);
 
 function combTable(tableIndex) {
     let tooth = generator;
@@ -70,15 +70,15 @@ function combTable(tableIndex) {
         basis.push(tooth);
     }
     const rows = [];
-    // ARM uses signs on every tooth. Store only positive top teeth.
+    // Both targets use signs on every tooth. Store only positive top teeth.
     // Complementing all lower signs and negating Y supplies the other half.
     const negative = basis.map(({x, y}) => ({x, y: mod(-y)}));
     for (let row = 0; row < digits; row++) {
         let point = null;
-        const digit = format === "arm" ? digits + row : row + 1;
+        const digit = digits + row;
         for (let bit = 0; bit < width; bit++) {
             if (digit & (1 << bit)) point = add(point, basis[bit]);
-            else if (format === "arm") point = add(point, negative[bit]);
+            else point = add(point, negative[bit]);
         }
         rows.push(` {{{${limbs(mod(point.x * montgomeryR))}}},{{${limbs(mod(point.y * montgomeryR))}}}}`);
     }

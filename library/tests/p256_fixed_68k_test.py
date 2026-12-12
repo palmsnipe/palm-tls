@@ -106,17 +106,76 @@ class M68k:
         return coordinates, trace_result
 
 
+def check_signed_comb(machine):
+    # Reconstruct each table point from the signed integer coefficient
+    # independently of the generator's iterative point additions.
+    table = machine.symbols['kGeneratorComb']
+    for row in range(64):
+        coefficient = (1 << 222) + sum((1 if row >> i & 1 else -1) << (37 * i)
+                                      for i in range(6))
+        expected = bytearray()
+        for coordinate in multiply(coefficient, G):
+            value = (coordinate << 256) % P
+            expected.extend(struct.pack('>16H', *[(value >> (16 * i)) & 0xffff for i in range(16)]))
+        assert machine.cpu.mem_read(table + row * 64, 64) == expected, row
+
+
+def check_blinded_windows(machine, scalar, blind):
+    # At entry to each doubling, the preceding window is complete.
+    # Check the projective scale as well as the affine result so that
+    # losing the randomizer cannot go unnoticed in a known-answer test.
+    address = machine.symbols['PointDouble']
+    points = []
+
+    def capture(cpu, pc, size, context):
+        sp = cpu.reg_read(regs.UC_M68K_REG_A7)
+        point, = struct.unpack('>I', cpu.mem_read(sp + 4, 4))
+        points.append(bytes(cpu.mem_read(point, 96)))
+
+    machine.cpu.ctl_flush_tb()
+    hook = machine.cpu.hook_add(uc.UC_HOOK_CODE, capture, begin=address, end=address)
+    try:
+        coordinates, _ = machine.run(scalar, blind)
+    finally:
+        machine.cpu.hook_del(hook)
+        machine.cpu.ctl_flush_tb()
+    assert coordinates == multiply(scalar, G)
+    assert len(points) == 36
+    odd = scalar if scalar & 1 else N - scalar
+    inverse_r = pow(1 << 256, -1, P)
+    coefficient = 0
+    for index, point in enumerate(points):
+        x, y, z = (sum(word << (16 * i) for i, word in enumerate(limbs)) * inverse_r % P
+                   for limbs in struct.iter_unpack('>16H', point))
+        assert z != 0
+        if index == 0:
+            assert z == blind
+        # The high rows of all seven teeth have been processed.
+        window = 36 - index
+        coefficient *= 2
+        for tooth in range(7):
+            bit = 37 * tooth + window
+            positive = bit == 258 or (odd >> (bit + 1)) & 1
+            coefficient += (1 if positive else -1) << (37 * tooth)
+        assert 0 < coefficient < N
+        expected_x, expected_y = multiply(coefficient, G)
+        assert x == expected_x * z**2 % P and y == expected_y * z**3 % P, index
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('elf', type=Path)
     parser.add_argument('nm', type=Path)
     args = parser.parse_args()
     m68k = M68k(args.elf, args.nm)
+    check_signed_comb(m68k)
     rng = random.Random(68000)
     scalars = {1, 2, N - 2, N - 1, *(1 << bit for bit in range(256))}
-    # Hit all six-tooth combinations and every native word boundary.
-    scalars.update(sum(1 << (43 * tooth) for tooth in range(6) if digit & (1 << tooth))
-                   for digit in range(1, 64))
+    # Select every row with both signs in the final window, then
+    # exercise the same selections with the even scalar n-K.
+    for digit in range(128):
+        odd = 1 + sum(1 << (1 + 37 * i) for i in range(7) if digit >> i & 1)
+        scalars.update((odd, N - odd))
     scalars.update(rng.randrange(1, N) for _ in range(40))
     for index, scalar in enumerate(sorted(scalars)):
         blind = (1, P - 1, rng.randrange(1, P))[index % 3]
@@ -127,6 +186,7 @@ def main():
     traces = []
     for scalar, blind in ((1, 1), (1 << 255, P - 1), (N - 1, 2),
                           (rng.randrange(1, N), rng.randrange(1, P))):
+        check_blinded_windows(m68k, scalar, blind)
         coordinates, trace = m68k.run(scalar, blind, trace=True)
         assert coordinates == multiply(scalar, G)
         traces.append(trace)

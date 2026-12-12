@@ -284,7 +284,7 @@ def check_selection(machine):
     table, out = 0x101002, 0x103002
     rng = random.Random(68063)
     count = 0
-    for rows, stride in ((63, 64), (15, 96)):
+    for rows, stride in ((64, 64), (15, 96)):
         data = rng.randbytes(rows * stride)
         machine.cpu.mem_write(table, data)
         traces = set()

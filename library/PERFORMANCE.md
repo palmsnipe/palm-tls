@@ -1,5 +1,27 @@
 # PalmTLS performance review
 
+## 68K P-256 generator multiplication
+
+On the Palm m515 emulator at stock speed, a signed seven-tooth comb
+cut median P-256 public-key generation from **730 to 580 ms** (20.5%)
+against `75d63a2`. Agreement stayed at 1,970 ms. The linked key
+generation routine used 20.0% fewer instructions and 112 fewer stack
+bytes. The Full and Modern 68K packages grew by 812 bytes each and
+TLS 1.3 Only grew by 406 bytes.
+
+| Full open | Baseline median | Candidate median | Time saved |
+| --- | ---: | ---: | ---: |
+| TLS 1.2, P-256, cold | 6,725 ms | 6,520 ms | 205 ms |
+| TLS 1.2, P-256, repeat | 4,125 ms | 3,945 ms | 180 ms |
+| TLS 1.3, X25519, cold | 6,055 ms | 6,000 ms | 55 ms |
+| TLS 1.3, X25519, repeat | 3,140 ms | 3,085 ms | 55 ms |
+
+Both protocols use the generator table for ECDSA verification. The
+TLS 1.3 fixture uses X25519 for key exchange. The comparison reuses
+archived open timings after matching the baseline library resources.
+
+[Stock m515 samples, trace checks and reproduction](bench/baselines/2026-12-11-dragonball-p256-comb)
+
 ## ARM temporary buffer clearing
 
 The shared ARMv4T loop clears 32 bytes with three store-multiple
@@ -580,7 +602,7 @@ fell from 1,480 to 1,300–1,310 ms. See the
 
 ## DragonBall fixed-base P-256 key generation
 
-The 68K TLS 1.2 and 1.3 engines use a six-tooth comb for P-256 key
+The original 68K TLS 1.2 and 1.3 engines used a six-tooth comb for P-256 key
 generation. On the same Palm m515 emulator at 16× CPU overclock, the
 warm TLS 1.3 handshake fell from 1,910 to 1,470–1,480 ms and key generation
 from 630 to 180–190 ms. See the

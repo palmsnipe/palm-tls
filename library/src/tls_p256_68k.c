@@ -755,8 +755,16 @@ static void PointMixedSumPublic(Point256 *sum, const Point256 *point,
     PointMixedSumWith(sum, point, affine, FeMultiplyPublic, FeSquarePublic, true);
 }
 
+/* Share the private formula between the generator and peer schedules.
+ * X, Y and Z are each consumed before the corresponding output store. */
+static void PointMixedSumPrivate(Point256 *sum, const Point256 *point,
+    const Affine256 *affine)
+{
+    PointMixedSumWith(sum, point, affine, FeMultiply, FeSquare, false);
+}
+
 /* The processed scalar bits and the new digit occupy disjoint positions
- * in either schedule. Their sum is below the group order, so real finite
+ * in the peer window. Their sum is below the group order, so real finite
  * additions can neither double nor cancel. Starting from infinity uses
  * the same formula and selects the blinded table point instead. */
 static void PointAddDigit(Point256 *point, const Affine256 *affine, u16 apply,
@@ -767,7 +775,7 @@ static void PointAddDigit(Point256 *point, const Affine256 *affine, u16 apply,
     u16 start = (u16)(0U - (apply & FeIsZero(&point->z)));
     u16 keep = (u16)(apply - 1U);
     u16 add = (u16)~(keep | start);
-    PointMixedSumWith(&sum, point, affine, FeMultiply, FeSquare, false);
+    PointMixedSumPrivate(&sum, point, affine);
     FeMultiply(&x, &affine->x, &scale->z2);
     FeMultiply(&y, &affine->y, &scale->z3);
     SelectMixed(&point->x, &sum.x, &x, keep, add, start);
@@ -839,15 +847,34 @@ static void ClearSecret(void *memory, unsigned size)
         bytes[i] = 0;
 }
 
-static u16 GeneratorCombDigit(const mp_int *scalar, unsigned window)
+/* Select v or modulus-v without branching. A finite P-256 point has
+ * nonzero Y, so p-Y is already canonical. */
+static void ConditionalNegate(Fe256 *value, const Fe256 *modulus, u16 mask,
+    Fe256 *difference)
+{
+    PalmSubtractWords16(difference->v, modulus->v, value->v);
+    for (unsigned i = 0; i < FIELD_LIMBS; ++i)
+        value->v[i] ^= (value->v[i] ^ difference->v[i]) & mask;
+}
+
+_Static_assert(P256_COMB_WIDTH == 7 && P256_COMB_WINDOWS == 37 &&
+    P256_COMB_DIGITS == 64, "signed comb layout and exceptional-point bounds");
+
+/* Give 2^258 a positive sign. Every lower 2^i gets a positive sign
+ * iff bit i+1 of odd K is set. The sum is 1 + 2*floor(K/2) = K.
+ * Only positive top teeth are stored. Complementing all seven signs
+ * selects the opposite point, with the same X and negated Y. */
+static u16 GeneratorCombRow(const Fe256 *odd, unsigned window, u16 *negative)
 {
     u16 digit = 0;
     for (unsigned tooth = 0; tooth < P256_COMB_WIDTH; ++tooth) {
-        unsigned bit = window + tooth * P256_COMB_WINDOWS;
-        if (bit < 256)
-            digit |= ((scalar->dp[bit / 16] >> (bit % 16)) & 1U) << tooth;
+        unsigned bit = 1 + window + tooth * P256_COMB_WINDOWS;
+        u16 positive = bit < 256 ? (odd->v[bit / 16] >> (bit % 16)) & 1U :
+                                   (bit == 259);
+        digit |= positive << tooth;
     }
-    return digit;
+    *negative = (digit >> (P256_COMB_WIDTH - 1)) - 1U;
+    return (digit ^ *negative) & (P256_COMB_DIGITS - 1);
 }
 
 /* wolfSSL supplies a scalar in [1,n-1] and a random nonzero field element.
@@ -862,24 +889,45 @@ void PalmTlsP256MakePublic(const mp_int *scalar, const mp_int *randomizer,
         Fe256 squared, cubed, inverse;
     } work;
 
-    memset(&work.point, 0, sizeof(work.point));
+    /* Reuse the map's scratch until the last addition. For even k, use
+     * the odd scalar n-k and negate the result. */
+    Fe256 *odd = &work.inverse;
+    LoadInteger(odd, scalar);
+    u16 negate = (odd->v[0] & 1U) - 1U;
+    ConditionalNegate(odd, &kOrder, negate, &work.squared);
     PrepareScale(&work.scale, randomizer);
 
     for (int window = P256_COMB_WINDOWS - 1; window >= 0; --window) {
-        u16 digit = GeneratorCombDigit(scalar, (unsigned)window);
-        PointDouble(&work.point);
+        u16 negative;
+        u16 row = GeneratorCombRow(odd, (unsigned)window, &negative);
         SelectAffine(&work.selected, kGeneratorComb, P256_COMB_DIGITS,
-            sizeof(Affine256), digit);
-        PointAddDigit(&work.point, &work.selected, IsZero(digit) ^ 1U, &work.scale);
+            sizeof(Affine256), row + 1U);
+        ConditionalNegate(&work.selected.y, &kPrime, negative, &work.squared);
+        if (window == P256_COMB_WINDOWS - 1) {
+            FeMultiply(&work.point.x, &work.selected.x, &work.scale.z2);
+            FeMultiply(&work.point.y, &work.selected.y, &work.scale.z3);
+            work.point.z = work.scale.z;
+        }
+        else {
+            /* Both A+D and A-D retain the leading +2^258 before
+             * scaling by 2^-window. For windows >= 4 each is below
+             * 2^255. At 1..3 the fixed top signs sum to 2^254 after
+             * scaling, with smaller terms below 2^254 in magnitude.
+             * At zero A+D = K. Flipping D toggles bits 1+37*i of K,
+             * so A-D = n would imply K > n (bit 223 of n is clear). */
+            PointDouble(&work.point);
+            PointMixedSumPrivate(&work.point, &work.point, &work.selected);
+        }
     }
+    ConditionalNegate(&work.point.y, &kPrime, negate, &work.squared);
 
     FeInverse(&work.inverse, &work.point.z);
     FeSquare(&work.squared, &work.inverse);
+    /* Convert Z^-2 once so both coordinate products leave Montgomery form. */
+    FeMultiply(&work.squared, &work.squared, &kOne);
     FeMultiply(&work.cubed, &work.squared, &work.inverse);
     FeMultiply(&work.point.x, &work.point.x, &work.squared);
     FeMultiply(&work.point.y, &work.point.y, &work.cubed);
-    FeMultiply(&work.point.x, &work.point.x, &kOne);
-    FeMultiply(&work.point.y, &work.point.y, &kOne);
     StoreCoordinate(pub->x, &work.point.x);
     StoreCoordinate(pub->y, &work.point.y);
     StoreCoordinate(pub->z, &kOne);
@@ -1266,7 +1314,15 @@ static __attribute__((noinline)) int VerifyWithTable(const mp_int *u1,
     mp_int *scratch, int *verified)
 {
     signed char digits[VERIFY_PARTS][PART_BITS + 1];
+    Fe256 odd;
     PalmTlsSignatureProfileEnter(palmTlsSignatureRecode);
+    /* The verification scalars are public. For an even u1, reverse
+     * the sign of each generator digit before combining it with u2*Q. */
+    u16 negate = (u1->dp[0] & 1U) - 1U;
+    if (negate)
+        PalmSubtractWords16(odd.v, kOrder.v, u1->dp);
+    else
+        LoadInteger(&odd, u1);
     for (unsigned i = 0; i < VERIFY_PARTS; ++i)
         RecodePublicPart(u2->dp + i * PART_LIMBS, digits[i]);
     PalmTlsSignatureProfileLeave();
@@ -1277,13 +1333,12 @@ static __attribute__((noinline)) int VerifyWithTable(const mp_int *u1,
             PointDoublePublic(&point);
             PalmTlsSignatureProfileLeave();
         }
-        if ((unsigned)bit < P256_COMB_WINDOWS) {
-            u16 digit = GeneratorCombDigit(u1, (unsigned)bit);
-            if (digit) {
-                PalmTlsSignatureProfileEnter(palmTlsSignatureAdd);
-                AddPublicDigit(&point, kGeneratorComb[digit - 1], 1);
-                PalmTlsSignatureProfileLeave();
-            }
+        if ((unsigned)bit < P256_COMB_WINDOWS && u1->used) {
+            u16 negative;
+            u16 row = GeneratorCombRow(&odd, (unsigned)bit, &negative);
+            PalmTlsSignatureProfileEnter(palmTlsSignatureAdd);
+            AddPublicDigit(&point, kGeneratorComb[row], (negative ^ negate) ? -1 : 1);
+            PalmTlsSignatureProfileLeave();
         }
         for (unsigned i = 0; i < VERIFY_PARTS; ++i) {
             int digit = digits[i][bit];

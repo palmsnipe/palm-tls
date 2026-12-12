@@ -177,7 +177,8 @@ def test_vectors(verifier):
                (0, G, 1), (1, G, 0), (0, G, 0),
                (N - 1, multiply(5, G), N - 1)]
     # Exercise each generator comb tooth and carry across each 64-bit peer part.
-    for bit in (0, 42, 43, 63, 64, 85, 86, 127, 128, 129, 172, 191, 192, 215, 255):
+    for bit in (0, 1, 36, 37, 38, 63, 64, 74, 75, 111, 112, 127, 128,
+                148, 149, 185, 186, 191, 192, 222, 223, 224, 255):
         vectors.append((1 << bit, G, 1 << bit))
     # Each odd nibble selects a positive or negative multiple. Exercise
     # windows spanning a limb boundary and a carry out of each part.
