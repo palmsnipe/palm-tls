@@ -87,6 +87,9 @@
 #ifdef PALM_WOLFSSL_ENABLE_ARMLET_MATH
 #define PALM_WOLFSSL_ARMLET_MATH
 #endif
+#if defined(PALM_WOLFSSL_ARMLET_MATH) && defined(PALM_WOLFSSL_WIDE_CERTS) &&      defined(WOLFSSL_NO_TLS12) && !defined(PALM_WOLFSSL_BROWSER) &&      !defined(WOLF_CRYPTO_CB) && !defined(WOLFSSL_ASYNC_CRYPT) &&      !defined(WOLFSSL_ASYNC_REINVOKE) && !defined(HAVE_FIPS) &&      !defined(HAVE_SELFTEST) && !defined(WOLFSSL_DEBUG_TLS) &&      !defined(__ASSEMBLER__)
+#define PALM_WOLFSSL_ARM_TRANSCRIPT
+#endif
 #if defined(PALM_WOLFSSL_BROWSER) && !defined(PALM_WOLFSSL_WIDE_CERTS)
 #define PALM_WOLFSSL_WIDE_CERTS
 #endif

@@ -1,0 +1,123 @@
+diff --git a/src/tls13.c b/src/tls13.c
+--- a/src/tls13.c
++++ b/src/tls13.c
+@@ -463,4 +463,20 @@
+ #ifndef NO_SHA256
+         case sha256_mac:
++#ifdef PALM_WOLFSSL_ARM_TRANSCRIPT
++            /* Derive-Secret with an empty transcript uses Hash(""). */
++            if (msgLen == 0 && ssl->devId == INVALID_DEVID) {
++                static const byte emptyHash[WC_SHA256_DIGEST_SIZE] = {
++                    0xe3, 0xb0, 0xc4, 0x42, 0x98, 0xfc, 0x1c, 0x14,
++                    0x9a, 0xfb, 0xf4, 0xc8, 0x99, 0x6f, 0xb9, 0x24,
++                    0x27, 0xae, 0x41, 0xe4, 0x64, 0x9b, 0x93, 0x4c,
++                    0xa4, 0x95, 0x99, 0x1b, 0x78, 0x52, 0xb8, 0x55
++                };
++                XMEMCPY(hash, emptyHash, sizeof(emptyHash));
++                hashSz = WC_SHA256_DIGEST_SIZE;
++                digestAlg = WC_SHA256;
++                ret = 0;
++                break;
++            }
++#endif
+             ret = wc_InitSha256_ex(&digest.sha256, ssl->heap, ssl->devId);
+             if (ret == 0) {
+@@ -476,4 +492,22 @@
+ #ifdef WOLFSSL_SHA384
+         case sha384_mac:
++#ifdef PALM_WOLFSSL_ARM_TRANSCRIPT
++            /* Derive-Secret with an empty transcript uses Hash(""). */
++            if (msgLen == 0 && ssl->devId == INVALID_DEVID) {
++                static const byte emptyHash[WC_SHA384_DIGEST_SIZE] = {
++                    0x38, 0xb0, 0x60, 0xa7, 0x51, 0xac, 0x96, 0x38,
++                    0x4c, 0xd9, 0x32, 0x7e, 0xb1, 0xb1, 0xe3, 0x6a,
++                    0x21, 0xfd, 0xb7, 0x11, 0x14, 0xbe, 0x07, 0x43,
++                    0x4c, 0x0c, 0xc7, 0xbf, 0x63, 0xf6, 0xe1, 0xda,
++                    0x27, 0x4e, 0xde, 0xbf, 0xe7, 0x6f, 0x65, 0xfb,
++                    0xd5, 0x1a, 0xd2, 0xf1, 0x48, 0x98, 0xb9, 0x5b
++                };
++                XMEMCPY(hash, emptyHash, sizeof(emptyHash));
++                hashSz = WC_SHA384_DIGEST_SIZE;
++                digestAlg = WC_SHA384;
++                ret = 0;
++                break;
++            }
++#endif
+             ret = wc_InitSha384_ex(&digest.sha384, ssl->heap, ssl->devId);
+             if (ret == 0) {
+@@ -1707,4 +1741,17 @@
+     Tls13FreeHsHmac(ssl);
+ #else
++#ifdef PALM_WOLFSSL_ARM_TRANSCRIPT
++    /* Finished and PSK binders are plain HMACs over the current snapshot.
++     * The bridge replaces hash only on success, preserving the fallback. */
++    if (ssl->devId == INVALID_DEVID && ssl->specs.hash_size == hashSz &&
++        ((hashType == WC_SHA256 && PalmTlsArmletHkdfSha256(key, hashSz,
++            hash, hashSz, hash, hashSz, 0) == 0) ||
++         (hashType == WC_SHA384 && PalmTlsArmletHkdfSha384(key, hashSz,
++            hash, hashSz, hash, hashSz, 0) == 0))) {
++        if (pHashSz)
++            *pHashSz = (word32)hashSz;
++        return 0;
++    }
++#endif
+     WC_ALLOC_VAR_EX(verifyHmac, Hmac, 1, NULL, DYNAMIC_TYPE_HMAC,
+         return MEMORY_E);
+diff --git a/wolfcrypt/src/kdf.c b/wolfcrypt/src/kdf.c
+--- a/wolfcrypt/src/kdf.c
++++ b/wolfcrypt/src/kdf.c
+@@ -468,4 +468,11 @@
+         /* okmLen (2) + protocol|label len (1) + info len(1) + protocollen +
+          * labellen + infolen */
++#ifdef PALM_WOLFSSL_ARM_TRANSCRIPT
++        /* Bound each part before summing the lengths. */
++        if (protocolLen > MAX_TLS13_HKDF_LABEL_SZ ||
++            labelLen > MAX_TLS13_HKDF_LABEL_SZ ||
++            infoLen > MAX_TLS13_HKDF_LABEL_SZ)
++            return BUFFER_E;
++#endif
+         idx = 4 + protocolLen + labelLen + infoLen;
+         if (idx > MAX_TLS13_HKDF_LABEL_SZ) {
+@@ -473,4 +480,12 @@
+         }
+
++#ifdef PALM_WOLFSSL_ARM_TRANSCRIPT
++        if (devId == INVALID_DEVID && (digest == WC_SHA256 || digest == WC_SHA384)
++                && PalmTlsArmletExpandLabel(digest == WC_SHA256 ?
++                    WC_SHA256_DIGEST_SIZE : WC_SHA384_DIGEST_SIZE, okm, okmLen,
++                    prk, prkLen, protocol, protocolLen, label, labelLen,
++                    info, infoLen) == 0)
++            return 0;
++#endif
+         WC_ALLOC_VAR_EX(data, byte, idx, NULL, DYNAMIC_TYPE_TMP_BUFFER,
+             return MEMORY_E);
+diff --git a/wolfcrypt/src/sha256.c b/wolfcrypt/src/sha256.c
+--- a/wolfcrypt/src/sha256.c
++++ b/wolfcrypt/src/sha256.c
+@@ -3527,4 +3527,11 @@
+     }
+
++#ifdef PALM_WOLFSSL_ARM_TRANSCRIPT
++    if (sha256->hiLen == 0 && sha256->loLen <= 0x1fffffffUL &&
++        PalmTlsArmletHashSnapshot(sha256->digest, sha256->buffer,
++            sha256->buffLen, (word32)sha256->loLen, WC_SHA256_DIGEST_SIZE,
++            hash) == 0)
++        return 0;
++#endif
+     WC_CALLOC_VAR_EX(tmpSha256, wc_Sha256, 1, NULL, DYNAMIC_TYPE_TMP_BUFFER,
+         return MEMORY_E);
+diff --git a/wolfcrypt/src/sha512.c b/wolfcrypt/src/sha512.c
+--- a/wolfcrypt/src/sha512.c
++++ b/wolfcrypt/src/sha512.c
+@@ -3716,4 +3716,11 @@
+     }
+
++#ifdef PALM_WOLFSSL_ARM_TRANSCRIPT
++    if (sha384->hiLen == 0 && sha384->loLen <= 0x1fffffffUL &&
++        PalmTlsArmletHashSnapshot(sha384->digest, sha384->buffer,
++            sha384->buffLen, (word32)sha384->loLen, WC_SHA384_DIGEST_SIZE,
++            hash) == 0)
++        return 0;
++#endif
+     WC_CALLOC_VAR_EX(tmpSha384, wc_Sha384, 1, NULL, DYNAMIC_TYPE_TMP_BUFFER,
+         return MEMORY_E);

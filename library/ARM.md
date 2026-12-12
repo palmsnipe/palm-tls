@@ -248,6 +248,23 @@ and failed native calls use wolfSSL's HKDF implementation.
 [SHA-256 measurements](bench/baselines/2026-12-08-arm-sha256) ·
 [SHA-384 measurements](bench/baselines/2026-12-10-arm-hkdf-sha384)
 
+For TLS 1.3 Finished messages and ticket binders, the dedicated ARM
+engine takes a snapshot of the SHA-256 or SHA-384 transcript without
+allocating a second hash context. It copies the chaining state and
+partial block into the shared request and pads one or two final blocks.
+One native call finishes the snapshot and another computes the HMAC.
+The original transcript remains available for subsequent messages.
+The shortcut requires a consistent byte count below 512 MiB so the
+bit length fits in the last four bytes of the padding.
+
+The engine also uses the standard empty-message digest for Derive-Secret
+with an empty transcript. For single-block HKDF expansions it builds
+the TLS label and context directly in the HMAC request. The bridge
+clears the used request bytes on both success and failure. Unsupported
+lengths, disabled commands and failed calls return to wolfSSL's existing
+paths. The native image and request layout are unchanged.
+[Transcript checks and handshake timings](bench/baselines/2026-12-11-arm-transcript)
+
 The dedicated ARM TLS 1.3 engine uses two native calls when importing
 a typical public CA certificate. Command 22 skips aligned words until
 it encounters a hyphen or NUL. It returns the exact byte offset so

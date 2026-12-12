@@ -714,6 +714,41 @@ int PalmTlsArmletSha512Transform(word64 *digestP, const byte *blockP,
 #endif
 
 #if defined(PALM_WOLFSSL_WIDE_CERTS) && !defined(PALM_WOLFSSL_BROWSER)
+/* Finish a copy of the live transcript directly in the native request.
+ * The WolfCrypt state and partial block are already big-endian on Palm.
+ * Leave larger byte counts to the full-width wolfSSL length handling. */
+int PalmTlsArmletHashSnapshot(const void *stateP, const void *tailP,
+    UInt32 buffered, UInt32 total, UInt16 digestSize, UInt8 *outputP)
+{
+    PalmTlsArmletMultiplyRequest *requestP = gRequestP;
+    Boolean sha384 = digestSize == 48;
+    UInt16 block = sha384 ? 128 : 64;
+    UInt16 stateSize = sha384 ? 64 : 32;
+    if (!requestP || !stateP || !tailP || !outputP ||
+        (sha384 ? !gSha512Enabled : (!gArmletEnabled || digestSize != 32)) ||
+        total > 0x1fffffffUL || buffered != (total & (block - 1U)))
+        return -1;
+
+    UInt8 count = buffered < (sha384 ? 112U : 56U) ? 1 : 2;
+    UInt16 padded = count * block;
+    requestP->version = PALM_TLS_ARMLET_VERSION;
+    requestP->command = sha384 ? PALM_TLS_ARMLET_COMMAND_SHA512_TRANSFORM :
+                                PALM_TLS_ARMLET_COMMAND_SHA256_TRANSFORM;
+    requestP->rightUsed = count;
+    MemMove(requestP->left, stateP, stateSize);
+    if (buffered) MemMove(requestP->right, tailP, buffered);
+    MemSet(requestP->right + buffered, padded - buffered, 0);
+    requestP->right[buffered] = 0x80;
+    PutRequest32(requestP->right + padded - 4, total * 8);
+    UInt32 status = PceNativeCall(gArmletEntryP, requestP);
+    if (status == PALM_TLS_ARMLET_SUCCESS)
+        MemMove(outputP, requestP->output, digestSize);
+    MemSet(requestP->left, stateSize, 0);
+    MemSet(requestP->right, padded, 0);
+    MemSet(requestP->output, stateSize, 0);
+    return status == PALM_TLS_ARMLET_SUCCESS ? 0 : -1;
+}
+
 static int HkdfHmac(UInt8 command, UInt16 digestSize,
     const byte *keyP, word32 keyLength,
     const byte *messageP, word32 length, byte *outputP, word32 outputLength,
@@ -728,7 +763,8 @@ static int HkdfHmac(UInt8 command, UInt16 digestSize,
     requestP->command = command;
     requestP->leftUsed = (UInt8)keyLength;
     if (keyLength) MemMove(requestP->left, keyP, keyLength);
-    if (length) MemMove(requestP->right, messageP, length);
+    if (length && messageP != requestP->right)
+        MemMove(requestP->right, messageP, length);
     if (expand) requestP->right[length++] = 1;
     requestP->rightUsed = (UInt8)length;
     UInt32 status = PceNativeCall(gArmletEntryP, requestP);
@@ -760,6 +796,43 @@ int PalmTlsArmletHkdfSha384(const byte *keyP, word32 keyLength,
         return -1;
     return HkdfHmac(PALM_TLS_ARMLET_COMMAND_HMAC_SHA384, 48, keyP, keyLength,
                     messageP, length, outputP, outputLength, expand);
+}
+
+/* Encode the TLS 1.3 HkdfLabel directly where HkdfHmac will append the
+ * first block counter. Check every bound before writing any request bytes.
+ * On failure wolfSSL can rebuild the label from the original inputs. */
+int PalmTlsArmletExpandLabel(UInt16 digestSize, byte *outputP, word32 outputLength,
+    const byte *keyP, word32 keyLength, const byte *protocolP, word32 protocolLength,
+    const byte *labelP, word32 labelLength, const byte *infoP, word32 infoLength)
+{
+    Boolean sha384 = digestSize == 48;
+    word32 limit = sha384 ? PALM_TLS_ARMLET_HMAC_SHA384_MESSAGE_MAX :
+                            PALM_TLS_ARMLET_HMAC_MESSAGE_MAX;
+    /* Four bytes of lengths and one byte for the counter. */
+    limit -= 5;
+    if (!gRequestP || !outputP || !outputLength || outputLength > digestSize ||
+        (sha384 ? !gHmacSha384Enabled : (!gHmacSha256Enabled || digestSize != 32)) ||
+        keyLength > (sha384 ? PALM_TLS_ARMLET_HMAC_SHA384_KEY_MAX :
+                              PALM_TLS_ARMLET_HMAC_KEY_MAX) ||
+        (!keyP && keyLength) || (!protocolP && protocolLength) ||
+        (!labelP && labelLength) || (!infoP && infoLength) ||
+        protocolLength > limit || labelLength > limit - protocolLength ||
+        infoLength > limit - protocolLength - labelLength)
+        return -1;
+
+    byte *data = gRequestP->right;
+    data[0] = 0;
+    data[1] = (byte)outputLength;
+    data[2] = (byte)(protocolLength + labelLength);
+    if (protocolLength) MemMove(data + 3, protocolP, protocolLength);
+    if (labelLength) MemMove(data + 3 + protocolLength, labelP, labelLength);
+    UInt16 pos = (UInt16)(3 + protocolLength + labelLength);
+    data[pos++] = (byte)infoLength;
+    if (infoLength) MemMove(data + pos, infoP, infoLength);
+    return HkdfHmac(sha384 ? PALM_TLS_ARMLET_COMMAND_HMAC_SHA384 :
+                             PALM_TLS_ARMLET_COMMAND_HMAC_SHA256,
+        digestSize, keyP, keyLength, data, pos + infoLength,
+        outputP, outputLength, 1);
 }
 #endif
 

@@ -1,5 +1,17 @@
 # PalmTLS performance review
 
+## ARM TLS 1.3 transcript hashes and key derivation
+
+Compared with `21e335b`, mean resumed opens with AES-256-GCM and
+SHA-384 fell from 57.17 to 49.00 ms on the PXA255 emulator (14.29%)
+and from 56.67 to 48.67 ms on the PXA270 (14.12%). Mean warm full
+opens improved by 7.76% and 6.32%, and cold full opens by 3.35%
+and 3.63%. For a 301-byte transcript, Finished now takes two native
+calls, down from five. Peak temporary heap for this calculation fell
+from 542 bytes to zero. Full ARM grew 1,352 bytes. The native image,
+Browser resources and standalone 68K resources stayed byte-identical.
+[Connection timings, linked operations and fallback checks](bench/baselines/2026-12-11-arm-transcript)
+
 ## ARM X.509 certificate decoding
 
 Compared with `d893a61`, mean cold TLS 1.3 opens with eight trust

@@ -1,0 +1,22 @@
+{
+  "baseline_commit": "21e335b3d33d575b81fb2e976e49eab3fb3e5233",
+  "unicorn": "2.1.4",
+  "inputs_sha256": {
+    "baseline/PalmTLSArm.prc": "04886b66b0613597d018da24bf0767e29a0928e41baddc034a82a403e3ce06e1",
+    "baseline/armc0001.bin": "8ba8a548e0454f498b0dd14cef7325180617a3a9550e17e2443c150ae3d1f066",
+    "baseline/library-tls13.elf": "869a0c9668c6174cb6760d76393868f5865824f1f365d733613f5c13db955464",
+    "candidate/PalmTLSArm.prc": "80b2f0a5dd69f6ee36fbd53cf9e1475fe9359c1bbfb7526e2d63ccc87222dfb6",
+    "candidate/armc0001.bin": "8ba8a548e0454f498b0dd14cef7325180617a3a9550e17e2443c150ae3d1f066",
+    "candidate/library-tls13.elf": "1354e185a24ad6d76913380f1204107d97e5b55aef21533f7298d330f442160a"
+  },
+  "files_sha256": {
+    "count-handshake.py": "2a0c8853c47e6c4a58e040e475cd43940fe59b4968473e3c15aa75925c4b4909",
+    "transcript-instructions.csv": "62f1693b08171025812b74a5e744cde51e9174a768d364adeb2fbf23fd1e13c8"
+  },
+  "measured": 112,
+  "controls": {
+    "native_disabled": 48,
+    "native_failure": 48,
+    "optional_size_omitted": 8
+  }
+}
