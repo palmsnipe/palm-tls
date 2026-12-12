@@ -1,0 +1,40 @@
+--- a/reproduce-rsa.py
++++ b/reproduce-rsa.py
+@@ -77,24 +77,31 @@
+     root = args.output.resolve()
+     root.mkdir(mode=0o700, parents=True)
+     server = root / 'rsa-server.py'
+-    patch = Path(__file__).with_name('rsa-fixture.patch')
++    patch = bench / 'baselines/2026-12-10-arm-rsa/rsa-fixture.patch'
+     subprocess.run(['patch', '-s', '-o', server, bench / 'handshake-server.py', patch], check=True)
+     cipher = 'TLS_AES_256_GCM_SHA384'
+     conf = root / 'openssl.cnf'
+     conf.write_text('openssl_conf = openssl_init\n[openssl_init]\nssl_conf = tls_policy\n'
+                     '[tls_policy]\nsystem_default = benchmark\n[benchmark]\nCiphersuites = ' + cipher + '\n')
+-    for mode, repeats, scheme in [('mixed', 3, '0403'), ('rsa', 1, '0804')]:
++    repeats, scheme = 3, '0403'
++    jobs = []
++    for mode in ('p256', 'mixed'):
+         work = root / mode
+         work.mkdir()
+         fixture = work / 'fixture'
+-        env = dict(os.environ, PALM_BENCH_RSA_LEAF=str(int(mode == 'rsa')), OPENSSL_CONF=str(conf))
++        env = dict(os.environ, PALM_BENCH_RSA_LEAF='0', OPENSSL_CONF=str(conf))
+         cmd = [sys.executable, server, '--group', 'p256', '--directory', fixture,
+-               '--port', '19443', '--anchors', '8']
+-        with running_server(cmd, env, work, fixture):
++               '--port', '22443', '--anchors', '8']
++        generate = cmd.copy()
++        if mode == 'p256':
++            generate[1] = bench / 'handshake-server.py'
++        with running_server(generate, env, work, fixture):
+             subprocess.run(['openssl', 'verify', '-purpose', 'sslserver', '-verify_hostname', 'localhost',
+                             '-CAfile', fixture / 'root0.pem', fixture / 'server.pem'], check=True)
+             app = benchmark_app(bench, work, fixture, args.baseline)
+-        for build, library in [('baseline', args.baseline), ('candidate', args.candidate)]:
++        jobs.append((mode, work, fixture, env, cmd, app))
++    for build, library in [('baseline', args.baseline), ('candidate', args.candidate)]:
++        for mode, work, fixture, env, cmd, app in jobs:
+             bound = work / (build + '-bench.prc')
+             subprocess.run([sys.executable, bench / 'bind-release-image.py', app, library, bound], check=True)
+             samples = {}

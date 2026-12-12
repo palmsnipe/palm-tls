@@ -1,0 +1,97 @@
+{
+  "platform": "Palm OS 4.1 m515 in CloudpilotEmu, 1x DragonBall speed, private saved session copies, local NetLib redirection.",
+  "method": "Two sessions per build. Each session runs five TLS 1.3 cold/warm pairs followed by the two rejection checks and three TLS 1.2 cold/warm pairs. Each cold open follows a purge. Warm opens reuse the resident engine. Full handshakes with CA and hostname verification, fresh key exchange and application-data validation. No resumption. Median is computed over individual samples.",
+  "clock": "100 Hz guest ticks. Engine load plus handshake, excluding TCP setup and post-handshake application I/O.",
+  "server": "TLS 1.3 uses X25519. The TLS 1.2 listener restricts the group to P-256. The server trace extracts the TLS 1.3 key share only.",
+  "comparison": "All four sessions used fresh copies of the same m515 image. Medians pool individual 100 Hz observations from two runs per build.",
+  "validation": "Verified the saved Palm databases against all server results, including two TLS 1.3 rejections per session. TLS 1.2 API ticks cross-check open time. TLS 1.3 ECDHE and signature subphases partition their respective totals. Post-handshake record work is outside the open interval.",
+  "normalization": "The normalized PRC hash zeroes only database creation and modification timestamps at byte offsets 36 through 43.",
+  "reproduction": "Use the stock m515 runner from 2026-12-09-dragonball-private-p256 twice with both Full 68K libraries and the same fixture, as described for release 0.1.15.",
+  "input": {
+    "emulator_sha256": "6894c538666df16dfce41b26704a6eb274fad1d621163a961fb8f17d68a7027e",
+    "session_sha256": "5f208009b2a26a044961a876b7461155916446ada671670d8eac0d996c175bb6",
+    "prc_sha256": "093b70ac6a2a0b7de127915488fa150540078e4b4a92f2a68211dd17e3e4156a",
+    "dragonball_overclock": 1
+  },
+  "fixture": {
+    "trust_anchor_count": 8,
+    "trust_bytes": 4560,
+    "trust_sha256": "956bd2d265a0c780fbe255835dbf6c437b6bed2e6aeb5c6dee799c58fa0673aa",
+    "leaf_sha256": "aea233816457e554350bbd55c4e553891e0a0a553b3fd52ac8458c40b4fe8d8b",
+    "port": 23443,
+    "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+    "tls13_group": "x25519"
+  },
+  "server_source_sha256": "bd5d1b1f4fc2c0af45ea74a49c3410c49c544270d73b22f048a100a6ab6d30de",
+  "timing_extension_sha256": "b0881d646adc4c313c03ae9d6c6a6773e7ec9b7ef4364efd1fe2d0f26f7364b4",
+  "builds": {
+    "baseline": {
+      "library_sha256": "1ed98e47425a85f7aa4e4cfceb109b3f758530612acb50556a753bcd9682b069",
+      "library_bytes": 647157,
+      "prc_sha256_with_creation_modification_times_zeroed": "29f22f2ef2e774ed099a63d9aa94e367fc350476e8556ede3c80110b9b59ada3",
+      "version": "0.1.15",
+      "repository": "palmsnipe/palm-tls",
+      "commit": "af42f602127927b5d89e80205c46eeb19caecd00",
+      "run_id": 48713856740,
+      "run_attempt": 1,
+      "wolfssl_commit": "3c5eead44904df64e6a5a1f4ebdce377d35a849a",
+      "toolchain_image": "ghcr.io/palmsnipe/palm-toolchain-sdk@sha256:2c441bfa432785cf90e34fb5f4efe241c07a9e3666ee475119d856f96db3299f",
+      "source": "Published Full 68K release PRC, used byte for byte.",
+      "release_manifest_sha256": "aa5ab114077b527b7655bd4f06a1af2e5089974dd2f1e03ece8ee86512e83771",
+      "checksums_sha256": "0b6ef4e7bee691586233e59a4a41aab6694e8eb136a4c123602d1f1349260308"
+    },
+    "candidate": {
+      "library_sha256": "8eeb3c1748a5d8812809550aa927638d5af390fba0a997dadbbfa7badf62762d",
+      "library_bytes": 649963,
+      "prc_sha256_with_creation_modification_times_zeroed": "1ea1fe422ad29b4f4de7d1b784a9c9c59e65f19bfd8c6423ae03e9598dbe5377",
+      "version": "0.1.16",
+      "repository": "palmsnipe/palm-tls",
+      "commit": "b44b45a526a8b6f8da91e4748bfe13b39ba8f9b5",
+      "run_id": 48931517465,
+      "run_attempt": 1,
+      "wolfssl_commit": "3c5eead44904df64e6a5a1f4ebdce377d35a849a",
+      "toolchain_image": "ghcr.io/palmsnipe/palm-toolchain-sdk@sha256:2c441bfa432785cf90e34fb5f4efe241c07a9e3666ee475119d856f96db3299f",
+      "source": "Full 68K PRC from the GitHub Actions preview, used byte for byte.",
+      "candidate_manifest_sha256": "aeef77e2f5b87f1922b738182ca82df06490dbebc9a5e565c5c83b483f6a9f62"
+    }
+  },
+  "runs": [
+    {
+      "build": "baseline",
+      "run": 1,
+      "library_sha256": "1ed98e47425a85f7aa4e4cfceb109b3f758530612acb50556a753bcd9682b069",
+      "results_sha256": "00260e82d9f3e10536428fa5eb06e07ff613074b43c118477a8eea817f2d6f06",
+      "palm_backup_sha256": "735cac0995be88dcfd2da578779773879927e43fe3e610337c760dc37a093d70",
+      "server_log_sha256": "72fbec517df939d5428ce8ee3e041a70056be5ba58e91a05f5d5672025e8da8e"
+    },
+    {
+      "build": "baseline",
+      "run": 2,
+      "library_sha256": "1ed98e47425a85f7aa4e4cfceb109b3f758530612acb50556a753bcd9682b069",
+      "results_sha256": "7e6fa6794feb1362968f062e58ea8cbeb3d31b5252443a1d499366475a9a307c",
+      "palm_backup_sha256": "852da6120acb5d246adfe28cbbd5d1be12973cb39f95d4cf5ad8d94f6e086e6e",
+      "server_log_sha256": "72fbec517df939d5428ce8ee3e041a70056be5ba58e91a05f5d5672025e8da8e"
+    },
+    {
+      "build": "candidate",
+      "run": 1,
+      "library_sha256": "8eeb3c1748a5d8812809550aa927638d5af390fba0a997dadbbfa7badf62762d",
+      "results_sha256": "dd3d8c3c572ef3d99b0b3a3df806a3117a6434cdae551df4d0c1bde495630a27",
+      "palm_backup_sha256": "a919df5854ee880a5b1da6f3c61cdafdde0c9d22e3fb5b78d92192e2c158c4fa",
+      "server_log_sha256": "72fbec517df939d5428ce8ee3e041a70056be5ba58e91a05f5d5672025e8da8e"
+    },
+    {
+      "build": "candidate",
+      "run": 2,
+      "library_sha256": "8eeb3c1748a5d8812809550aa927638d5af390fba0a997dadbbfa7badf62762d",
+      "results_sha256": "e1faf9f701dea6d50d032e1ab638b077971e2d185ae0272f61f789a03d389782",
+      "palm_backup_sha256": "b358f9980cb864d31b65747cafe0db8c1111c47d2edd9382ce67cbc6f45be604",
+      "server_log_sha256": "72fbec517df939d5428ce8ee3e041a70056be5ba58e91a05f5d5672025e8da8e"
+    }
+  ],
+  "files_sha256": {
+    "samples.csv": "e19e0ddd0a5b70176b30a18c4b45bb78882a7d10e0eefacd7a00455467e77ede",
+    "connections.csv": "2ba20ab6aad325d41c70fc5f21d46c83177f2a4a7d3f6b7c4cf6dad3f9187c89",
+    "medians.csv": "d8045d026d43d1babf4f15c9d06d6252dcdbd5df39e9f62df481fd4476457479"
+  }
+}

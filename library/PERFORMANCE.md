@@ -1,5 +1,17 @@
 # PalmTLS performance review
 
+## PalmTLS 0.1.16 compared with 0.1.15
+
+Median repeat full opens on the stock m515 emulator fell from 5,065
+to 3,740 ms for TLS 1.2 with P-256 and from 3,195 to 3,095 ms for TLS 1.3
+with X25519. With an RSA-2048 issuer, repeat TLS 1.3 opens on ARM
+fell from 120 to 70 ms on the Tungsten E2 and from 120 to 60 ms on
+the Palm TX. Both ARM emulators ran at 100 MIPS. Resumed opens fell
+from 70 to 40 ms on both. All comparisons used AES-GCM and the
+previously published Full libraries as the baseline.
+
+[Release timings, samples and reproduction](https://github.com/palmsnipe/palm-tls/tree/v0.1.16/library/bench/baselines/2026-12-11-release-0.1.16)
+
 ## 68K P-256 shared-secret computation
 
 Against `10395f1`, signed five-bit windows cut median P-256 agreement
