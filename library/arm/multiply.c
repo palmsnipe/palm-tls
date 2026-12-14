@@ -4508,6 +4508,21 @@ static u32 Base64Digit(u8 c)
     return (u32)value[c] - 1U;
 }
 
+/* Every invalid digit maps to UINT_MAX. Even after the largest
+ * shift its high byte survives the OR. Valid quartets fit in 24 bits. */
+static __inline__ u32 Base64Quartet(const u8 *p)
+{
+    return (Base64Digit(p[0]) << 18) | (Base64Digit(p[1]) << 12) |
+           (Base64Digit(p[2]) << 6) | Base64Digit(p[3]);
+}
+
+static __inline__ void Base64Write(u8 *out, u32 value)
+{
+    out[0] = (u8)(value >> 16);
+    out[1] = (u8)(value >> 8);
+    out[2] = (u8)value;
+}
+
 /* Stop before padding or an irregular line break. wolfSSL resumes at that
  * exact quartet and retains its normal padding, whitespace and error rules. */
 #ifndef PALM_ARMLET_HOST_TEST
@@ -4522,12 +4537,26 @@ u32 PalmTlsBase64Prefix(const u8 *input, u32 length, u8 *out, u32 capacity,
         if (input[start] == '\n') start++;
         else if (input[start] == '\r' && input[start + 1] == '\n') start += 2;
         if (length - start < 4) break;
-        u32 a = Base64Digit(input[start]), b = Base64Digit(input[start + 1]);
-        u32 c = Base64Digit(input[start + 2]), d = Base64Digit(input[start + 3]);
-        if ((a | b | c | d) > 63) break;
-        out[size++] = (u8)((a << 2) | (b >> 4));
-        out[size++] = (u8)((b << 4) | (c >> 2));
-        out[size++] = (u8)((c << 6) | d);
+        u32 v0 = Base64Quartet(input + start);
+        /* Four quartets fit evenly into a 64-character PEM line. If
+         * any later quartet is irregular, commit just the first one. */
+        if (length - start >= 16 && capacity - size >= 12) {
+            u32 v1 = Base64Quartet(input + start + 4);
+            u32 v2 = Base64Quartet(input + start + 8);
+            u32 v3 = Base64Quartet(input + start + 12);
+            if (((v0 | v1 | v2 | v3) >> 24) == 0) {
+                Base64Write(out + size, v0);
+                Base64Write(out + size + 3, v1);
+                Base64Write(out + size + 6, v2);
+                Base64Write(out + size + 9, v3);
+                size += 12;
+                used = start + 16;
+                continue;
+            }
+        }
+        if (v0 >> 24) break;
+        Base64Write(out + size, v0);
+        size += 3;
         used = start + 4;
     }
     *written = size;

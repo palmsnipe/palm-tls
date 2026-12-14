@@ -1,6 +1,17 @@
 # PalmTLS performance review
 
-## ARM optimizations after 0.1.16
+## ARM optimizations after bb498d3
+
+Each row compares the ARM instructions for one workload with its preceding
+build. Unicorn gave identical counts on PXA255 and PXA270.
+
+| Workload | Before | After | Reduction |
+| --- | ---: | ---: | ---: |
+| PEM decoding, 32 trust anchors including footer scans | 250,241 | 188,434 | 24.7% |
+
+[Second ARM series and reproduction](bench/baselines/2026-12-14-arm-2/)
+
+## First ARM optimizations after 0.1.16
 
 Each row compares a native call with the preceding build. PXA255 and
 PXA270 gave identical Unicorn instruction counts. Lower is better.

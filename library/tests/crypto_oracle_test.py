@@ -484,6 +484,26 @@ def public_pem(backend):
             assert data == result and memory == wanted
             count += 1
 
+        # Break each position in a four-quartet batch. Partial groups
+        # must commit exactly the valid prefix, even around line breaks.
+        for stop in range(17):
+            for limit in (11, 12, 13):
+                line = b'Az0/' * 4
+                body = b'\r\n' + line[:stop] + b'!' + line[stop:]
+                decoded = min(stop // 4, limit // 3)
+                dst = src + len(body) + 8
+                memory = bytearray(b'\xa5' * src + body + b'\xa5' * (limit + 16))
+                expected = memory.copy()
+                expected[dst:dst + 3 * decoded] = base64.b64decode(line[:4 * decoded])
+                data = request(16)
+                fields = base + src, len(body), base + dst, limit
+                data[LEFT:LEFT+16] = b''.join(x.to_bytes(4, 'big') for x in fields)
+                consumed = invoke_with_memory(backend, data, skew, memory)
+                assert consumed == (2 + 4 * decoded if decoded else 0)
+                assert int.from_bytes(data[OUTPUT:OUTPUT+4], 'big') == 3 * decoded
+                assert memory == expected
+                count += 1
+
     if isinstance(backend, Arm):
         # An overread here would cross into unmapped memory.
         end = backend.DATA + 0x40000
