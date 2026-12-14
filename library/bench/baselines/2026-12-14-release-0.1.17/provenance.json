@@ -1,0 +1,162 @@
+{
+  "builds": {
+    "baseline": {
+      "arm_image_bytes": 54436,
+      "arm_image_sha256": "65105e6712536c3b927d80f71b6c0f040ad037531ed3d82569963642a50af6a6",
+      "commit": "ef21a7bc5f7b1785524f597468917b8f3058f5cc",
+      "prc_sha256": "257bd28bba867595fc7a2e01510bf0d4007a197b71cd67fdab17951eef8940e8",
+      "prc_without_timestamps_sha256": "191fe3baf5d2fb3ceab7bbd4356e6d141c0861e8ebdb5cf513bd6394188399b0",
+      "run_attempt": 1,
+      "run_id": 48932175959,
+      "version": "0.1.16"
+    },
+    "candidate": {
+      "arm_image_bytes": 59340,
+      "arm_image_sha256": "ecb84100ecb00de51e6f696d7f26cac3252cdf600500544fea6d2dc1c73adde9",
+      "commit": "73d30343285897153ddce2f90a6aefd9ff49d92a",
+      "prc_sha256": "8ecc4de839cc42d6344954f2e6eefae0221f8641cacd5af2d435039b955a03fc",
+      "prc_without_timestamps_sha256": "78496c2d72582a88550107b72f6d4405939f5c97f6e4bf730c420489faf53fc3",
+      "run_attempt": 1,
+      "run_id": 49365490916,
+      "version": "0.1.17"
+    }
+  },
+  "cipher": "TLS_AES_256_GCM_SHA384",
+  "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+  "fixtures": {
+    "mixed": {
+      "bench_sha256": {
+        "baseline": "38966270d525321bf361ce8a535af943d7e8162479b800e3b04e3298073e4451",
+        "candidate": "066dfd8f53babd9834c4cd3caf86c7d2f94902964d464f03ac6f59c9492dca20"
+      },
+      "launches": {
+        "e2-baseline-1": {
+          "results_sha256": "993b0da19ac52526eb17349173f6f33e7392814b581b34b58077574eddfeb217",
+          "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "e2-baseline-2": {
+          "results_sha256": "722d1b765614c3e333d911e55f25534e3139170441a2699ceb7871a560fd131d",
+          "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "e2-baseline-3": {
+          "results_sha256": "b002e104948773a091789ec58ee229a72bd01d9c2501dca96df1abc6034294d5",
+          "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "e2-candidate-1": {
+          "results_sha256": "67f59e6728b76460f2067c8f376d1e5fc1244edbdc6cad68689a496d14ec9676",
+          "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "e2-candidate-2": {
+          "results_sha256": "0a36fa08eb110e72c3ec2e38890fa22de2573ac2fe3965744424305a058bbca4",
+          "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "e2-candidate-3": {
+          "results_sha256": "71d0c5ef9320dc1898dab713591de6a4b06f3d5d71a008c7b76489f1c37ca42c",
+          "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "tx-baseline-1": {
+          "results_sha256": "0cb346aebb5f7da43065eff2bd416288a9fe93124bf1e307f000faa2e7ab3d90",
+          "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "tx-baseline-2": {
+          "results_sha256": "97997e61e58e149cb5069533e1b1fd017987c254733e63e6af7b22ae0377f697",
+          "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "tx-baseline-3": {
+          "results_sha256": "8153047dac7ffacd880d4a5a6836044def3aeb33cf3948290d46b2bf4b95511c",
+          "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "tx-candidate-1": {
+          "results_sha256": "3f851148033313093bdd585176e85e3c522cdd84dd54ddf17d28e87ad7527d8c",
+          "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "tx-candidate-2": {
+          "results_sha256": "912c456ac6f102361a7fadb056bdc5af0092a27c01831767591f62bab1d623c7",
+          "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "tx-candidate-3": {
+          "results_sha256": "912c456ac6f102361a7fadb056bdc5af0092a27c01831767591f62bab1d623c7",
+          "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        }
+      },
+      "leaf_sha256": "985b090a40f62314bfee3b441884b179df704c4b7ddbf25e5d31f05b912947d9",
+      "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+      "port": 22443,
+      "tls13_group": "p256",
+      "trust_anchor_count": 8,
+      "trust_bytes": 5097,
+      "trust_sha256": "3e5af6bf535d79a8abd09a801236ad4b03ad73a4583d75da8de67985a564e02f"
+    },
+    "p256": {
+      "bench_sha256": {
+        "baseline": "1c4cf7b8bd4d13562f1a0c295adad5aad49ba2f2abedd31e1414eb6d11dd396a",
+        "candidate": "c49567a8e50a89d836e552b1a78b331e08dff194ffda53857bba7256af993e8d"
+      },
+      "launches": {
+        "e2-baseline-1": {
+          "results_sha256": "80d19ecec0069a283fb5de409459b9c04183073f75236b4eedc910f37ab41f6d",
+          "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "e2-baseline-2": {
+          "results_sha256": "33dd10c0e41042591a3c37c18430b6eda9bea6631dc24098960e4fab031c1c05",
+          "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "e2-baseline-3": {
+          "results_sha256": "7b9f9eb69ab356452d0e01e16c441906938394b9c9f4e9a24b9bf86afda916e5",
+          "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "e2-candidate-1": {
+          "results_sha256": "df480c6bfb7d340fb55de1164e5e0be0e1e2c786bc2cdb952690815e5336c230",
+          "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "e2-candidate-2": {
+          "results_sha256": "90af121fd2a8bda94c859234dd1f4337cc4efebaa6d1547c1065129439e59440",
+          "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "e2-candidate-3": {
+          "results_sha256": "119f73a6988cd88934f5440f1409675a377571c1f6589eda00a788413d282740",
+          "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "tx-baseline-1": {
+          "results_sha256": "0216a1bf18312424ab082381d58da1ac24fc89c4e1e7bb9ff412b94ce4068e5f",
+          "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "tx-baseline-2": {
+          "results_sha256": "6f8c83f3f44e11dc8aa01993f24fa83d7f00143b71805cf5fc7401c851e97920",
+          "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "tx-baseline-3": {
+          "results_sha256": "f84d98f0dd2d6d7b3ee5f44f7b6dfe47705169bd8da5f58dbee85ac3e7fdf826",
+          "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "tx-candidate-1": {
+          "results_sha256": "6d6728ade1dc39df81da782c4b9be68958bd7accb5c4eed8b46fd9290b40a4fe",
+          "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "tx-candidate-2": {
+          "results_sha256": "7f9320398a0639355335d0cf830dfa8c7eb26b62b23ecdbb8ec6b03d4cddc2dd",
+          "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "tx-candidate-3": {
+          "results_sha256": "b3408defa41407c2944dc18eb32ab771f1d69b5b8cba44de3d44bab3ec821dab",
+          "server_log_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        }
+      },
+      "leaf_sha256": "b9e1fba6c6006b7dbe4b6b158e1f5ce086006d90b68335e64c25033b1c526b4c",
+      "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+      "port": 22443,
+      "tls13_group": "p256",
+      "trust_anchor_count": 8,
+      "trust_bytes": 4560,
+      "trust_sha256": "ab14df72df53b2e25f8e9f84dc0905a6b5ee6038e3d7115a932af77d8454b73b"
+    }
+  },
+  "guest_clock_hz": 100,
+  "mips": 100,
+  "sessions_sha256": {
+    "e2": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+    "tx": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374"
+  },
+  "toolchain_image": "ghcr.io/palmsnipe/palm-toolchain-sdk@sha256:2c441bfa432785cf90e34fb5f4efe241c07a9e3666ee475119d856f96db3299f",
+  "wolfssl_commit": "3c5eead44904df64e6a5a1f4ebdce377d35a849a"
+}

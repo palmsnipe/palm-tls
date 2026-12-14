@@ -1,5 +1,18 @@
 # PalmTLS performance review
 
+## ARM release comparison from 0.1.16 to 0.1.17
+
+With eight trust anchors and AES-256-GCM, mean cold TLS 1.3 open
+time fell from 139.3 to 125.0 ms on the PXA255 emulator (10.29%)
+and from 145.3 to 132.7 ms on the PXA270 (8.72%). All 12 matched
+launch pairs improved across the two boards and two issuer types.
+
+Warm full opens took 4 ms less on the PXA255 and 1 ms less on the
+PXA270. Resumed means fell by 2 ms on the PXA255 and rose by 1.7 ms
+on the PXA270. Each mean covers 30 opens on a 10 ms guest clock.
+The Full ARM library grew by 6,800 bytes.
+[Release samples and test conditions](bench/baselines/2026-12-14-release-0.1.17/)
+
 ## ARM trust-anchor validity checks after 9f94774
 
 The dedicated ARM TLS 1.3 engine now checks anchor dates during its
