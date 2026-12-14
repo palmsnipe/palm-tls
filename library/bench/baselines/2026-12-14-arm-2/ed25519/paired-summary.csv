@@ -1,0 +1,7 @@
+board,operation,baseline_ms,candidate_ms,change_percent,faster,tied,slower
+e2,ed25519_mul,0.058594,0.026855,-54.17,10,0,0
+e2,ed25519_square,0.037842,0.021973,-41.94,10,0,0
+e2,ed25519_square_double,0.037842,0.023193,-38.71,10,0,0
+tx,ed25519_mul,0.058594,0.028076,-52.08,10,0,0
+tx,ed25519_square,0.036621,0.021973,-40.00,10,0,0
+tx,ed25519_square_double,0.038452,0.023193,-39.68,10,0,0

@@ -11,6 +11,12 @@ build. Unicorn gave identical counts on PXA255 and PXA270.
 | SHA-256, eight aligned blocks | 15,777 | 15,009 | 4.9% |
 | AES-128-GCM open, cached key, 37 bytes | 6,302 | 6,044 | 4.1% |
 | P-256, 128 field squares | 29,834 | 29,194 | 2.1% |
+| Ed25519 field multiplication | 5,524 | 2,417 | 56.2% |
+
+Median Ed25519 field multiplication time fell from 58.59 to 26.86 µs on
+the Tungsten E2 emulator and from 58.59 to 28.08 µs on the Palm TX.
+P-256 timing was inconclusive. The five changes added 128 bytes to each
+ARM profile and left 68K resources unchanged.
 
 [Second ARM series and reproduction](bench/baselines/2026-12-14-arm-2/)
 

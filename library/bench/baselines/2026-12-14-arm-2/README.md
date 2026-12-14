@@ -150,3 +150,46 @@ timing=$base/2026-12-11-arm-p256-public-inverse/paired.py
 python3 "$timing" "$work" "$a/PalmTLSArm.prc" "$b/PalmTLSArm.prc"
 python3 "$timing" "$work" "$a/PalmTLSArm.prc" "$b/PalmTLSArm.prc" --mode check
 ```
+
+## 5. Ed25519 field multiplication and squaring
+
+Accumulate products by the sum of their limb indices. Only the nine high
+columns need the factor of 19, applied once to each 64-bit sum. Squares
+compute off-diagonal terms once, double their sum and add any diagonal
+term separately. The ARM path adds the multiplier bias once per input
+limb and cancels it with a two-word subtraction after each SMLAL. This
+keeps the multiplier operand full-width on early-terminating cores.
+
+The [instruction and stack probe](ed25519.csv) also checks that all
+returned limbs exactly match the previous build. The independent
+integer oracle tests 697 cases, including all 100 pairs of isolated
+limbs, signed inputs, a loose limb and output bounds. Instruction and
+data-address traces matched for the tested inputs at each operation.
+The reserved stack stayed at 424 bytes and the image shrank by 56 bytes.
+
+| Field operation | Instructions | Median E2 µs | Median TX µs |
+| --- | ---: | ---: | ---: |
+| Multiply | 5,524 → 2,417 | 58.59 → 26.86 | 58.59 → 28.08 |
+| Square | 3,364 → 1,821 | 37.84 → 21.97 | 36.62 → 21.97 |
+| Twice the square | 3,475 → 1,932 | 37.84 → 23.19 | 38.45 → 23.19 |
+
+Each [timed batch](ed25519/paired-samples.csv) ran 8,192 calls with the
+same emulator configuration and alternation as the records study. The
+guest checked all ten result limbs and both input arrays. All ten pairs
+for each operation improved on both boards. The first E2 launch saw
+one other emulator. See [medians](ed25519/paired-summary.csv) and
+[verification hashes](ed25519/paired-checks.json).
+
+```sh
+python3 "$study/ed25519.py" "$before" "$after"
+python3 "$study/ed25519.py" "$a/PalmTLSArm.prc" "$b/PalmTLSArm.prc" --work "$work"
+python3 "$study/ed25519.py" "$a/PalmTLSArm.prc" "$b/PalmTLSArm.prc" --work "$work" --check
+```
+
+## Combined verification
+
+Comparing rounds 0 and 5 directly reproduced the instruction counts
+for all five workloads. Each ARM package grew by 128 bytes overall,
+with the native image going from 55,332 to 55,460 bytes. The timing
+studies cover individual operations. They do not measure complete TLS
+handshakes or physical devices.

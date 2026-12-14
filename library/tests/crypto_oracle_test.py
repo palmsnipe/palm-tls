@@ -930,6 +930,14 @@ def field_traces(backend):
     def memory(machine, access, address, size, value, context):
         events[1] += 1
         trace.update(bytes([access, size]) + address.to_bytes(4, 'little'))
+    def digest(data):
+        nonlocal trace
+        trace = hashlib.sha256()
+        events[:] = [0, 0]
+        assert backend.invoke(data) == SUCCESS
+        assert all(events), 'trace hooks did not record execution'
+        return trace.digest()
+
     machine = backend.machine
     hooks = [machine.hook_add(uc.UC_HOOK_CODE, instruction),
              machine.hook_add(uc.UC_HOOK_MEM_READ | uc.UC_HOOK_MEM_WRITE, memory)]
@@ -942,15 +950,24 @@ def field_traces(backend):
                        (int('aaaaaaaa' * 8, 16), int('55555555' * 8, 16))]
             vectors += [(trace_rng.randrange(P), trace_rng.randrange(P)) for _ in range(16)]
             for a, b in vectors:
-                trace = hashlib.sha256()
-                events[:] = [0, 0]
-                data = field_request(operation, a, b, 2)
-                assert backend.invoke(data) == SUCCESS
-                assert all(events), 'trace hooks did not record execution'
-                digest = trace.digest()
+                current = digest(field_request(operation, a, b, 2))
                 if reference is None:
-                    reference = digest
-                assert digest == reference, ('field control/address trace varies', operation)
+                    reference = current
+                assert current == reference, ('field control/address trace varies', operation)
+
+            # Exercise all three Ed25519 operations with zero, positive,
+            # negative and alternating-sign ref10 inputs at fixed addresses.
+            reference = None
+            for x, y in ((0, 0), (1, -1), (-1, 1), (1 << 24, -(1 << 23))):
+                data = request(10)
+                data[1] = operation
+                pair = struct.pack('>ii', x, y)
+                data[LEFT:LEFT+40] = pair * 5
+                data[RIGHT:RIGHT+40] = struct.pack('>ii', y, x) * 5
+                current = digest(data)
+                if reference is None:
+                    reference = current
+                assert current == reference, ('Ed25519 control/address trace varies', operation)
     finally:
         for hook in hooks:
             machine.hook_del(hook)
@@ -1469,6 +1486,13 @@ def ed25519_field(backend, rng):
     pairs = [([0] * 10, bounds), (bounds, bounds),
              ([-x for x in bounds], bounds),
              ([0] * 9 + [1], [0] * 9 + [1])]
+    # Isolate every column and odd/odd weight, including the upper
+    # products folded by 19. Signed inputs also exercise bias removal.
+    for i in range(10):
+        for j in range(10):
+            left, right = [0] * 10, [0] * 10
+            left[i], right[j] = -bounds[i], bounds[j]
+            pairs.append((left, right))
     pairs.extend((sample(), sample()) for _ in range(128))
     for index, (left, right) in enumerate(pairs):
         a, b = number(left), number(right)
