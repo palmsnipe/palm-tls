@@ -1494,6 +1494,9 @@ def generic_multiply(backend, rng):
     sizes = [(0, 0), (0, 255), (255, 0), (1, 2), (2, 1), (1, 255), (255, 8),
              (8, 255), (128, 128), (131, 131), (131, 132), (132, 131)]
     sizes += [(n, n) for n in range(1, 18)]
+    # Each word packs two digits. Cover all four entries into the
+    # 16-word row loop, with each possible zero-to-three-word tail.
+    sizes += [(2 * n, 2 * n) for n in range(20, 36)]
     # A zero operand clears exactly the declared output width. Sweep
     # short widths on either side of the grouped 32-byte stores. The
     # four request offsets also exercise odd tails after alignment.
@@ -1586,8 +1589,13 @@ def public_arithmetic(backend, rng):
     for digits in (0, 23, 25, 127, 129, 255, 257):
         check(12, 1, (1 << (digits * 16)) - 1, None)
         count += 1
-    for bits in (384, 2048):
+    for bits in (384, 2048, 4096):
         radix = 1 << bits
+        # Exercise a long deferred carry chain near the input bound.
+        for n in (radix - 1, radix - 3, radix // 2 + 1):
+            value = n * radix - 1
+            check(12, value, n, value * pow(radix, -1, n) % n, 3, True)
+            count += 1
         for i in range(12):
             n = rng.getrandbits(bits - 1) | (radix >> 1) | 1
             value = rng.randrange(n * radix) if i > 1 else (0, n * radix - 1)[i]

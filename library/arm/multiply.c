@@ -130,6 +130,15 @@ static void ReadDigitWords(u32 *words, const volatile u8 *source,
     "adc r12, lr, #0\n\t" \
     "umlal " #dst ", r12, " #src ", r3\n\t"
 
+#define ADD_PRODUCT_FOUR \
+    "ldmia r0, {r4-r7}\n\t" \
+    "ldmia r1!, {r8-r11}\n\t" \
+    ADD_PRODUCT_WORD(r4, r8) \
+    ADD_PRODUCT_WORD(r5, r9) \
+    ADD_PRODUCT_WORD(r6, r10) \
+    ADD_PRODUCT_WORD(r7, r11) \
+    "stmia r0!, {r4-r7}\n\t"
+
 __attribute__((naked, noinline))
 static u32 AddProduct(u32 *row, const u32 *source, u32 count, u32 multiplier)
 {
@@ -139,34 +148,52 @@ static u32 AddProduct(u32 *row, const u32 *source, u32 count, u32 multiplier)
         "push {r4-r11, lr}\n\t"
         "mov lr, #0\n\t"
         "mov r12, #0\n\t"
+        /* There is no carry into the first word. Use the zero high
+         * half directly and handle rows below four words in the tail. */
         "subs r2, r2, #4\n\t"
-        "blo 2f\n\t"
-        "1:\n\t"
+        "blo 5f\n\t"
         "ldmia r0, {r4-r7}\n\t"
         "ldmia r1!, {r8-r11}\n\t"
-        ADD_PRODUCT_WORD(r4, r8)
+        "umlal r4, r12, r8, r3\n\t"
         ADD_PRODUCT_WORD(r5, r9)
         ADD_PRODUCT_WORD(r6, r10)
         ADD_PRODUCT_WORD(r7, r11)
         "stmia r0!, {r4-r7}\n\t"
-        "subs r2, r2, #4\n\t"
-        "bhs 1b\n\t"
-        "2:\n\t"
-        "adds r2, r2, #4\n\t"
+        /* Enter the 16-word loop partway through for 4, 8 or 12
+         * leading words after the first group.
+         * Subtracting 16 preserves the final two remainder bits. */
+        "ands r4, r2, #12\n\t"
         "beq 4f\n\t"
+        "cmp r4, #8\n\t"
+        "blo 3f\n\t"
+        "bhi 1f\n\t"
+        "b 2f\n\t"
+        "0:\n\t"
+        ADD_PRODUCT_FOUR
+        "1:\n\t"
+        ADD_PRODUCT_FOUR
+        "2:\n\t"
+        ADD_PRODUCT_FOUR
         "3:\n\t"
+        ADD_PRODUCT_FOUR
+        "4: subs r2, r2, #16\n\t"
+        "bhs 0b\n\t"
+        "5: ands r2, r2, #3\n\t"
+        "beq 7f\n\t"
+        "6:\n\t"
         "ldr r4, [r0]\n\t"
         "ldr r8, [r1], #4\n\t"
         ADD_PRODUCT_WORD(r4, r8)
         "str r4, [r0], #4\n\t"
         "subs r2, r2, #1\n\t"
-        "bne 3b\n\t"
-        "4:\n\t"
+        "bne 6b\n\t"
+        "7:\n\t"
         "mov r0, r12\n\t"
         "pop {r4-r11, lr}\n\t"
         "bx lr\n\t"
     );
 }
+#undef ADD_PRODUCT_FOUR
 #undef ADD_PRODUCT_WORD
 #else
 static u32 AddProduct(u32 *row, const u32 *source, u32 count, u32 multiplier)
@@ -346,24 +373,23 @@ static u32 RsaInverse(u32 low)
     return 0U - inverse;
 }
 
-/* Public inputs only. Given c < m*R and one zero carry word, leave
- * c/R mod m in the high half. At most one subtraction is needed. */
+/* Public inputs only. Given c < m*R, leave c/R mod m in the high
+ * half. The next row stops just before the next high word, so defer
+ * its overflow bit until that word is updated. Each sum is at most
+ * (B-1) + (B-1) + 1 = 2*B-1, and the final quotient is below 2*m. */
 static u32 RsaReduceWords(u32 *c, const u32 *m, u32 words, u32 inverse)
 {
+    u32 *result = c + words;
+    u32 high = 0;
     for (u32 i = 0; i < words; i++) {
         u32 multiple = c[i] * inverse;
         u32 carry = AddProduct(c + i, m, words, multiple);
-        for (u32 j = i + words; carry && j <= 2 * words; j++) {
-            u64 sum = (u64)c[j] + carry;
-            c[j] = (u32)sum;
-            carry = (u32)(sum >> 32);
-        }
-        if (carry) return 0;
+        u64 sum = (u64)result[i] + carry + high;
+        result[i] = (u32)sum;
+        high = (u32)(sum >> 32);
     }
-
-    u32 *result = c + words;
-    if (result[words] || RsaAtLeast(result, m, words))
-        return result[words] == RsaSubtract(result, m, words);
+    if (high || RsaAtLeast(result, m, words))
+        return high == RsaSubtract(result, m, words);
     return 1;
 }
 
@@ -374,9 +400,9 @@ RSA_SCOPE u32 PalmTlsArmletRsaReduce(const volatile u8 *value, u32 valueUsed,
         (modulusUsed != 24 && modulusUsed != 128 && modulusUsed != 256))
         return PALM_TLS_ARMLET_ERROR;
     u32 words = modulusUsed / 2;
-    u32 m[words], c[2 * words + 1];
+    u32 m[words], c[2 * words];
     ReadDigitWords(m, modulus, modulusUsed, words);
-    ReadDigitWords(c, value, valueUsed, 2 * words + 1);
+    ReadDigitWords(c, value, valueUsed, 2 * words);
     if ((m[0] & 1U) == 0 || m[words - 1] < 0x80000000U ||
         RsaAtLeast(c + words, m, words) ||
         !RsaReduceWords(c, m, words, RsaInverse(m[0])))
@@ -418,7 +444,6 @@ static u32 RsaMontgomeryMultiply(u32 *v, const u32 *b, const u32 *m,
         for (u32 i = 0; i < words; i++)
             product[i + words] = AddProduct(product + i, b, words, v[i]);
     }
-    product[2 * words] = 0;
     if (!RsaReduceWords(product, m, words, inverse)) return 0;
     for (u32 i = 0; i < words; i++) v[i] = product[i + words];
     return 1;
@@ -484,7 +509,7 @@ static __attribute__((noinline)) u32 RsaPublic65537(const volatile u8 *left,
 {
     if (reserved || (words != 64 && words != 96 && words != 128))
         return PALM_TLS_ARMLET_ERROR;
-    u32 m[words], base[words], v[words], product[2 * words + 1];
+    u32 m[words], base[words], v[words], product[2 * words];
     ReadDigitWords(m, right, 2 * words, words);
     ReadDigitWords(base, left, 2 * words, words);
     if (!(m[0] & 1U) || m[words - 1] < 0x80000000U ||

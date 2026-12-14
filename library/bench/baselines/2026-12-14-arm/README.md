@@ -1,6 +1,6 @@
 # ARM measurements after PalmTLS 0.1.16
 
-Round 0 is a local build of `ef21a7b`. Each comparison uses the previous
+Round 0 is a local build of `ef21a7b` (v0.1.16). Each comparison uses the previous
 round as its baseline. [Image hashes and package sizes](images.csv) identify
 the builds. Each step changed only `armc:1` in the four ARM profiles.
 The three 68K profiles retained identical resources.
@@ -13,7 +13,10 @@ to the previous and current directories, respectively. All rounds run
 PXA255 and PXA270. To repeat the latter, run `make -C library test-arm`.
 The counts below measure instructions per native call, including dispatch.
 Both PXA models gave the same counts. These are neither CPU cycles nor
-physical device timings.
+physical device timings. This run used Apple Clang 21.0.0 targeting
+ARMv4T, Unicorn 2.1.4 and Node 26.15.0. Use a fresh private directory
+for `work` on each paired run and the same saved sessions for each
+build. The E2 and TX sessions and their backups stay outside Git.
 
 ```sh
 base=library/bench/baselines
@@ -144,4 +147,82 @@ python3 "$base/2026-12-11-arm-p256-window/check-windows.py" "$after" "$b/armlet.
 python3 "$base/2026-12-11-arm-p256-keygen/trace-keygen.py" "$after"
 python3 "$base/2026-12-11-arm-p256-public-inverse/paired.py" "$work" "$a/PalmTLSArm.prc" "$b/PalmTLSArm.prc"
 # Recheck the guest data with --mode check.
+```
+
+## 5. RSA public exponentiation and multiplication
+
+The multiply-add loop processes an initial four-word group with zero
+incoming carry, then enters a 16-word loop at the required four-word
+boundary. The first group avoids extra dispatch work for tiny products.
+Montgomery reduction carries one overflow bit to the next high word
+instead of scanning forward for each carry. The final subtraction
+still checks the high bit against the borrow.
+
+[All 144 measured public exponentiations](rsa.csv) took fewer
+instructions. For the representative aligned input with exponent 65537
+the [stack high-water mark](rsa-stack.csv) fell by eight bytes at each
+width. The ARM image grew by 224 bytes in this round.
+
+| Modulus | Instructions before → after | Reduction | Median E2 ms | Median TX ms |
+| --- | ---: | ---: | ---: | ---: |
+| 2048 | 567,840 → 524,684 | 7.6% | 7.19 → 6.72 | 6.48 → 6.41 |
+| 3072 | 1,200,212 → 1,104,654 | 8.0% | 14.53 → 13.75 | 14.22 → 12.97 |
+| 4096 | 2,071,204 → 1,902,136 | 8.2% | 25.94 → 23.75 | 24.69 → 22.81 |
+
+The [timings](rsa/paired-summary.csv) use ten pairs per width per board,
+with 64, 32 and 16 calls per batch respectively. [Samples](rsa/paired-samples.csv)
+include all runs. The [launch checks](rsa/paired-checks.json) detected
+four other emulator processes at the second E2 launch. The round 3
+cumulative study also saw other emulators at both E2 launches. Host
+load can affect these timings.
+
+[Short maximal products](products.csv) took the same instruction count
+through 15 limbs and fewer from 16 through 32. The additional correctness
+probe checks 512 products across widths 1–128 and 147 reductions near
+the input bounds per image and CPU. See also the [general arithmetic
+counts](integer.csv) and [stack measurements](integer-stack.csv).
+The main oracle now tests all row entries and tails and includes 4096-bit
+standalone reductions.
+
+```sh
+python3 "$study/check-products.py" "$before" "$after"
+rsa=$base/2026-12-10-arm-rsa65537/count-rsa65537.py
+for image in "$before" "$after"; do
+    python3 "$rsa" "$image"
+    python3 "$rsa" "$image" --stack
+done
+# Join the two runs on CPU, command, modulus, case, offset and result length.
+other=$base/2026-12-10-arm-rsa/count-rsa.py
+python3 "$other" "$before" "$after"
+python3 "$other" "$before" "$after" --stack
+python3 "$base/2026-12-11-arm-rsa-conversion/paired.py" "$work" "$a/PalmTLSArm.prc" "$b/PalmTLSArm.prc"
+# Recheck the guest data with --mode check.
+```
+
+## All five rounds compared with v0.1.16
+
+Repeating the instruction measurements with round 0 and round 5
+reproduced the individual round results for ChaCha20-Poly1305, both
+SHA-512 family digests, AES-GCM, P-256 and RSA-65537. The same comparison
+for the seven packages found an increase of 800 bytes in each ARM profile,
+from a 54,532-byte native image to 55,332 bytes. No 68K resource changed.
+
+We repeated the round 3 paired experiment with the final build. The
+[medians](final/paired-summary.csv) were lower in all six comparisons.
+
+| Operation | E2 µs before → after | TX µs before → after |
+| --- | ---: | ---: |
+| ChaCha20-Poly1305 seal, 37 bytes | 38.45 → 36.62 | 43.95 → 40.89 |
+| AES-128-GCM seal, uncached, 37 bytes | 115.97 → 114.75 | 125.73 → 124.51 |
+| HMAC-SHA384 | 356.45 → 322.27 | 410.16 → 361.33 |
+
+[All samples](final/paired-samples.csv) are included. Three of the four
+[launch checks](final/paired-checks.json) recorded concurrent emulator
+processes. Treat the elapsed times as estimates, particularly the small
+AES-GCM differences. These batches measure individual operations and
+do not establish a change in full TLS handshake time.
+
+```sh
+python3 "$study/paired-tls.py" "$work" "$v016/PalmTLSArm.prc" "$b/PalmTLSArm.prc"
+python3 "$study/paired-tls.py" "$work" "$v016/PalmTLSArm.prc" "$b/PalmTLSArm.prc" --check
 ```

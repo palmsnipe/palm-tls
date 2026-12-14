@@ -11,6 +11,13 @@ PXA270 gave identical Unicorn instruction counts. Lower is better.
 | SHA-384 or SHA-512, four blocks | 32,223 | 29,983 | 7.0% |
 | AES-128-GCM key preparation | 3,210 | 2,964 | 7.7% |
 | P-256 ECDSA verification, valid signature | 991,286 | 974,339 | 1.7% |
+| RSA-2048 public exponentiation, 65537 | 567,840 | 524,684 | 7.6% |
+
+A direct comparison of the first and last builds reproduced the counts
+above. The ARM image grew by 800 bytes to 55,332 bytes. All 68K resources
+were unchanged. On the E2 and TX emulators, 63-byte ChaCha20-Poly1305
+opens took 9.1% less time in the first round. The P-256 timing variation
+was too large to establish a speedup from the elapsed times alone.
 
 [Measurements, package sizes and reproduction](bench/baselines/2026-12-14-arm/)
 
