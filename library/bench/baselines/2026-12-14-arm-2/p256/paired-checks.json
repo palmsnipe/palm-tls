@@ -1,0 +1,77 @@
+{
+  "mips": 100,
+  "library_sha256": {
+    "baseline": "85eb27937425ecd569c18ec6e1a32bde3a9e72ff109c3bd9b551589a51c2ceef",
+    "candidate": "69a24c54d60e6ffdb8839c6c7c1eeab456e00e7ebef7c9e1af0737c9fa8071b6"
+  },
+  "armc_sha256": {
+    "baseline": "6f8dd5311e369da52bc653377d10053b263eb38500ec05c9f8e0121fd999f224",
+    "candidate": "c99c0a353250d964486f1fba66c61c90c585a7645341dcb7b3bb67c109b17c3c"
+  },
+  "vectors_sha256": "50901ef6e6f0994ca93710e5872a15fa6eeb0d65ece92520e6712d957e540575",
+  "apps": [
+    {
+      "run": 1,
+      "armc1": "baseline",
+      "armc2": "candidate",
+      "app_sha256": "dfedd0f2ce3c2caacf111f99469991cd71fc77f192cf812e4b4d92adf7139e43",
+      "code_sha256": "1f39d0e9e8a20d1ec48f0c02105197dee0120047eb10cc3d3d980cb1f3f84d4e",
+      "armc_offsets": [
+        188,
+        55752
+      ]
+    },
+    {
+      "run": 2,
+      "armc1": "candidate",
+      "armc2": "baseline",
+      "app_sha256": "2bfc4335694fbae401206395f719b4389ce519ea6649dba42b8068241943750a",
+      "code_sha256": "1f39d0e9e8a20d1ec48f0c02105197dee0120047eb10cc3d3d980cb1f3f84d4e",
+      "armc_offsets": [
+        188,
+        55704
+      ]
+    }
+  ],
+  "runs": [
+    {
+      "board": "e2",
+      "run": 1,
+      "aligned_in_guest": true,
+      "other_emulators_at_launch": 5,
+      "database_zip_sha256": "fdb742ed687f599067600218d9d3f4d5eb3186cdef2f9c93dfe9eff3a4744daf",
+      "results_sha256": "0a7051eee45f45497c909b435e7de828902165dcd7c669c76bcfc934e98fc204"
+    },
+    {
+      "board": "tx",
+      "run": 1,
+      "aligned_in_guest": true,
+      "other_emulators_at_launch": 4,
+      "database_zip_sha256": "aebe20dab914427a90ffbd53cf72514f71d2c8e5f1d099d109798203286592a6",
+      "results_sha256": "cf00415ec3d8827197d6c4cd7c9749cc186c920b8d7a20241b06e123b91dd559"
+    },
+    {
+      "board": "tx",
+      "run": 2,
+      "aligned_in_guest": true,
+      "other_emulators_at_launch": 1,
+      "database_zip_sha256": "f57779a576c96f5387e43540ec2941b573fd8ce43800151faaa46e992658a0d0",
+      "results_sha256": "7d3424b8e99d9567d8fd26d713156457a8daeff267da702bcdf182e1ce4accff"
+    },
+    {
+      "board": "e2",
+      "run": 2,
+      "aligned_in_guest": true,
+      "other_emulators_at_launch": 2,
+      "database_zip_sha256": "c71810cf8a49ce5ce7c9070181f1dc252100dc398452dfcd9919bac0703c95f5",
+      "results_sha256": "a7277aaaf5ccafb356c0e9794092731488c6f434c68b0a503faed71b7d8b1d19"
+    }
+  ],
+  "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+  "sessions_sha256": {
+    "e2": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+    "tx": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374"
+  },
+  "paired_samples_csv_sha256": "3a4186f22c9eb8c9d9dc3b93e3aadb91e4daeb8e3c7a0d7a47706d8b9299446c",
+  "paired_summary_csv_sha256": "8070de2c472de12d2513d2ede77c0d48b62a8f39f431a89c90ff08d5566fd17c"
+}

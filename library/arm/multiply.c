@@ -2473,11 +2473,22 @@ static __inline__ __attribute__((always_inline)) u32 SubtractLimb(
 }
 
 #if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
-/* Two limbs per load, preserving the carry between pairs. */
-#define FE_ARM_LIMB_PAIR(first, next, low, high) \
-    "ldmia r2!, {r3, r12}\n\t" \
-    #first " " #low ", " #low ", r3\n\t" \
-    #next " " #high ", " #high ", r12\n\t"
+/* r4-r11 hold the left operand. Reuse its old pointer register
+ * as the first of three load destinations. ptr and tmp are r1 and
+ * r2 in either order, so tmp precedes r3 and r12 in the register
+ * list. The loads preserve carry between groups. */
+#define FE_ARM_LIMBS(ptr, tmp, first, next) \
+    "ldmia " #ptr "!, {" #tmp ", r3, r12}\n\t" \
+    #first " r4, r4, " #tmp "\n\t" \
+    #next " r5, r5, r3\n\t" \
+    #next " r6, r6, r12\n\t" \
+    "ldmia " #ptr "!, {" #tmp ", r3, r12}\n\t" \
+    #next " r7, r7, " #tmp "\n\t" \
+    #next " r8, r8, r3\n\t" \
+    #next " r9, r9, r12\n\t" \
+    "ldmia " #ptr ", {r3, r12}\n\t" \
+    #next " r10, r10, r3\n\t" \
+    #next " r11, r11, r12\n\t"
 
 /* Add p under the word mask in r2 and the bit mask in r3. */
 #define FE_ARM_ADD_MASKED_P(last) \
@@ -2499,10 +2510,7 @@ static void FeSubtract(Fe256 *resultP, const Fe256 *leftP,
     __asm__ volatile(
         "push {r4-r11}\n\t"
         "ldmia r1, {r4-r11}\n\t"
-        FE_ARM_LIMB_PAIR(subs, sbcs, r4, r5)
-        FE_ARM_LIMB_PAIR(sbcs, sbcs, r6, r7)
-        FE_ARM_LIMB_PAIR(sbcs, sbcs, r8, r9)
-        FE_ARM_LIMB_PAIR(sbcs, sbcs, r10, r11)
+        FE_ARM_LIMBS(r2, r1, subs, sbcs)
         "sbc r2, r3, r3\n\t"
         "and r3, r2, #1\n\t"
         FE_ARM_ADD_MASKED_P(adc)
@@ -2625,10 +2633,7 @@ static void FeAdd(Fe256 *resultP, const Fe256 *leftP, const Fe256 *rightP)
     __asm__ volatile(
         "push {r4-r11}\n\t"
         "ldmia r1, {r4-r11}\n\t"
-        FE_ARM_LIMB_PAIR(adds, adcs, r4, r5)
-        FE_ARM_LIMB_PAIR(adcs, adcs, r6, r7)
-        FE_ARM_LIMB_PAIR(adcs, adcs, r8, r9)
-        FE_ARM_LIMB_PAIR(adcs, adcs, r10, r11)
+        FE_ARM_LIMBS(r2, r1, adds, adcs)
         "mov r12, #0\n\t"
         "adc r12, r12, #0\n\t"
         FE_ARM_REDUCE
@@ -2637,7 +2642,6 @@ static void FeAdd(Fe256 *resultP, const Fe256 *leftP, const Fe256 *rightP)
         "bx lr\n\t"
     );
 }
-#undef FE_ARM_LIMB_PAIR
 
 __attribute__((naked, noinline))
 static void FeDouble(Fe256 *resultP, const Fe256 *valueP)
@@ -2867,14 +2871,13 @@ static void FeSquare(Fe256 *resultP, const Fe256 *valueP)
     __asm__ volatile(
         "push {r0, r4-r11, lr}\n\t"
         "sub sp, sp, #64\n\t"
-        "str r1, [sp]\n\t"
         "ldmia r1, {r4-r11}\n\t"
-        /* Row 0 leaves limbs 3..8 in r12, lr, r0..r3. */
-        "umull r3, r0, r4, r5\n\t"
-        "str r3, [sp, #4]\n\t"
-        "umull r3, r12, r4, r6\n\t"
-        "adds r0, r0, r3\n\t"
-        "str r0, [sp, #8]\n\t"
+        /* Commit the input pointer and limbs 1..2 together.
+         * Row 0 leaves limbs 3..8 in r12, lr, r0..r3. */
+        "umull r2, r3, r4, r5\n\t"
+        "umull r0, r12, r4, r6\n\t"
+        "adds r3, r3, r0\n\t"
+        "stmia sp, {r1-r3}\n\t"
         "umull r3, lr, r4, r7\n\t"
         "adcs r12, r12, r3\n\t"
         "umull r3, r0, r4, r8\n\t"
@@ -2903,23 +2906,25 @@ static void FeSquare(Fe256 *resultP, const Fe256 *valueP)
         FE_SQUARE_NEXT(r6, r9, r2, r5)
         FE_SQUARE_NEXT(r6, r10, r3, r5)
         FE_SQUARE_NEXT(r6, r11, r4, r5)
-        "str r0, [sp, #20]\n\t"
-        "str r1, [sp, #24]\n\t"
 
         FE_SQUARE_FIRST(r7, r8, r2, r6)
         FE_SQUARE_NEXT(r7, r9, r3, r6)
         FE_SQUARE_NEXT(r7, r10, r4, r6)
         FE_SQUARE_NEXT(r7, r11, r5, r6)
-        "str r2, [sp, #28]\n\t"
+        /* Save limbs 5..7. Leave lr pointing at the high half. */
+        "add lr, sp, #20\n\t"
+        "stmia lr!, {r0-r2}\n\t"
 
         FE_SQUARE_FIRST(r8, r9, r4, r7)
         FE_SQUARE_NEXT(r8, r10, r5, r7)
         FE_SQUARE_NEXT(r8, r11, r6, r7)
         FE_SQUARE_FIRST(r9, r10, r6, r8)
         FE_SQUARE_NEXT(r9, r11, r7, r8)
-        FE_SQUARE_FIRST(r10, r11, r8, r9)
+        /* r12 is already zero for the last multiply-accumulate. */
+        "umlal r8, r12, r10, r11\n\t"
 
-        /* Double limbs 8..14 with the top bit of limb 7. */
+        /* Double limbs 8..14. Shifting out bit 31 of limb 7 also
+         * supplies zero in r2 for the last carry. */
         "movs r2, r2, lsr #32\n\t"
         "adcs r3, r3, r3\n\t"
         "adcs r4, r4, r4\n\t"
@@ -2927,10 +2932,9 @@ static void FeSquare(Fe256 *resultP, const Fe256 *valueP)
         "adcs r6, r6, r6\n\t"
         "adcs r7, r7, r7\n\t"
         "adcs r8, r8, r8\n\t"
-        "adcs r9, r9, r9\n\t"
-        "adc r10, r12, #0\n\t"
-        "add r0, sp, #32\n\t"
-        "stmia r0, {r3-r10}\n\t"
+        "adcs r9, r12, r12\n\t"
+        "adc r10, r2, #0\n\t"
+        "stmia lr, {r3-r10}\n\t"
 
         /* Double limbs 1..7. Limb 0 still holds the input pointer. */
         "ldmia sp, {r4-r11}\n\t"
@@ -2996,22 +3000,7 @@ static void FeThreeHalves(Fe256 *resultP, const Fe256 *valueP)
         "rsb r2, r3, #0\n\t"
         FE_ARM_ADD_MASKED_P(adcs)
         P256_ARM_SHIFT_RIGHT("rrx")
-        "ldr r3, [r1, #0]\n\t"
-        "adds r4, r4, r3\n\t"
-        "ldr r3, [r1, #4]\n\t"
-        "adcs r5, r5, r3\n\t"
-        "ldr r3, [r1, #8]\n\t"
-        "adcs r6, r6, r3\n\t"
-        "ldr r3, [r1, #12]\n\t"
-        "adcs r7, r7, r3\n\t"
-        "ldr r3, [r1, #16]\n\t"
-        "adcs r8, r8, r3\n\t"
-        "ldr r3, [r1, #20]\n\t"
-        "adcs r9, r9, r3\n\t"
-        "ldr r3, [r1, #24]\n\t"
-        "adcs r10, r10, r3\n\t"
-        "ldr r3, [r1, #28]\n\t"
-        "adcs r11, r11, r3\n\t"
+        FE_ARM_LIMBS(r1, r2, adds, adcs)
         "mov r12, #0\n\t"
         "adc r12, r12, #0\n\t"
         FE_ARM_REDUCE
@@ -3222,6 +3211,7 @@ static void FeSubtractTwice(Fe256 *resultP, const Fe256 *leftP,
         "bx lr\n\t"
     );
 }
+#undef FE_ARM_LIMBS
 #undef FE_ARM_RESTORE_P
 #undef FE_ARM_ADD_MASKED_P
 #undef FE_ARM_SUBTRACT_SHIFTED

@@ -117,3 +117,36 @@ timing=$base/2026-12-11-arm-clear/paired.py
 python3 "$timing" "$work" "$round1/PalmTLSArm.prc" "$b/PalmTLSArm.prc"
 python3 "$timing" "$work" "$round1/PalmTLSArm.prc" "$b/PalmTLSArm.prc" --mode check
 ```
+
+## 4. P-256 field operations
+
+Group stores in the squaring carry chain and reuse a zero register for
+the final multiply-accumulate. Addition, subtraction and the three-halves
+step in point doubling now load the second operand in groups of three,
+three and two words. No additional operand reads are required.
+
+[Counts](p256-count.csv) fell by five instructions per square. A batch
+of 128 fell from 29,834 to 29,194. General affine multiplication fell
+from 989,191 to 979,080 and valid ECDSA verification from 974,339 to
+966,071. The image shrank by 48 bytes. [Stack depths](p256-stack.csv)
+were unchanged. Field and private-scalar traces passed on both PXA
+models. [Key generation](p256/keygen.csv) and [window checks](p256/windows.csv)
+also passed on TI925T.
+
+The [paired general multiplication timings](p256/paired-summary.csv)
+fell 0.6% on E2 and tied on TX. The unchanged order control varied more
+than this and [all four launches](p256/paired-checks.json) saw other
+emulators running. The [samples](p256/paired-samples.csv) do not establish
+a wall-clock speedup.
+
+```sh
+probe=$base/2026-12-08-arm-p256/count-p256.py
+python3 "$probe" "$before" "$after"
+python3 "$probe" "$before" "$after" --stack
+python3 "$probe" "$before" "$after" --traces
+python3 "$base/2026-12-11-arm-p256-window/check-windows.py" "$after" "$b/armlet.o"
+python3 "$base/2026-12-11-arm-p256-keygen/trace-keygen.py" "$after"
+timing=$base/2026-12-11-arm-p256-public-inverse/paired.py
+python3 "$timing" "$work" "$a/PalmTLSArm.prc" "$b/PalmTLSArm.prc"
+python3 "$timing" "$work" "$a/PalmTLSArm.prc" "$b/PalmTLSArm.prc" --mode check
+```
