@@ -8,6 +8,7 @@ PXA270 gave identical Unicorn instruction counts. Lower is better.
 | ARM operation | Before | After | Reduction |
 | --- | ---: | ---: | ---: |
 | ChaCha20-Poly1305 open, 63 bytes | 3,125 | 2,733 | 12.5% |
+| SHA-384 or SHA-512, four blocks | 32,223 | 29,983 | 7.0% |
 
 [Measurements, package sizes and reproduction](bench/baselines/2026-12-14-arm/)
 

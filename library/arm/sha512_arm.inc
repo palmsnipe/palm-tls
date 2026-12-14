@@ -17,6 +17,38 @@
     "adds r0, r0, r2\n\t" \
     "adc r1, r1, r3\n\t"
 
+/* For each 64-bit rotation, the XOR of its two halves equals the
+ * 32-bit rotation of (lo ^ hi), even when the halves swap. Build only
+ * the low half directly, then recover the high half with three EORs.
+ * x0:y0, x1:y1 and x2:y2 are the source pairs for the three rotations. */
+#define SHA512_BIG_SIGMA(x0,y0,n0, x1,y1,n1, x2,y2,n2, tmp) \
+    "mov r2, " #x0 ", lsr #" #n0 "\n\t" \
+    "eor " #tmp ", " #x0 ", " #y0 "\n\t" \
+    "eor r2, r2, " #y0 ", lsl #(32-" #n0 ")\n\t" \
+    "eor r2, r2, " #x1 ", lsr #" #n1 "\n\t" \
+    "eor r2, r2, " #y1 ", lsl #(32-" #n1 ")\n\t" \
+    "eor r2, r2, " #x2 ", lsr #" #n2 "\n\t" \
+    "eor r2, r2, " #y2 ", lsl #(32-" #n2 ")\n\t" \
+    "eor r3, r2, " #tmp ", ror #" #n0 "\n\t" \
+    "eor r3, r3, " #tmp ", ror #" #n1 "\n\t" \
+    "eor r3, r3, " #tmp ", ror #" #n2 "\n\t"
+
+/* Use the same identity for sigma1. Form the high half first.
+ * SHR6 contributes hi >> 6 there. Its low half also needs hi << 26.
+ * The old y is dead after building the high half, so it can hold
+ * the XOR without taking an additional register. */
+#define SHA512_SMALL_SIGMA1(y, yh) \
+    "mov r3, " #yh ", lsr #19\n\t" \
+    "eor r3, r3, " #y ", lsl #13\n\t" \
+    "eor r3, r3, " #y ", lsr #29\n\t" \
+    "eor r3, r3, " #yh ", lsl #3\n\t" \
+    "eor " #y ", " #y ", " #yh "\n\t" \
+    "eor r3, r3, " #yh ", lsr #6\n\t" \
+    "eor r2, r3, " #y ", ror #19\n\t" \
+    "eor r2, r2, " #y ", ror #29\n\t" \
+    "eor r2, r2, " #y ", lsr #6\n\t" \
+    "eor r2, r2, " #yh ", lsl #26\n\t"
+
 /* W[t-16] is in r4:r5. Read W[t-15] and W[t-7] ahead of the write
  * cursor. Alternate r6:r7 and r8:r9 for W[t-2], replacing it with W[t]. */
 #define SHA512_NEXT(y, yh) \
@@ -28,9 +60,7 @@
     SHA512_XOR_ROR(r4, r5, 8) \
     SHA512_XOR_SHR(r4, r5, 7) \
     SHA512_ACCUMULATE \
-    SHA512_ROR(y, yh, 19) \
-    SHA512_XOR_ROR(yh, y, 29) \
-    SHA512_XOR_SHR(y, yh, 6) \
+    SHA512_SMALL_SIGMA1(y, yh) \
     "adds " #y ", r0, r2\n\t" \
     "adc " #yh ", r1, r3\n\t" \
     "stmia r12!, {" #y "," #yh "}\n\t"
@@ -60,18 +90,12 @@
     "orr r2, r2, " #f "\n\t" \
     "orr r3, r3, " #fh "\n\t" \
     SHA512_ACCUMULATE \
-    SHA512_ROR(e, eh, 14) \
-    SHA512_XOR_ROR(e, eh, 18) \
-    SHA512_XOR_ROR(eh, e, 9) \
+    SHA512_BIG_SIGMA(e,eh,14, e,eh,18, eh,e,9, f) \
     SHA512_ACCUMULATE \
     SHA512_GET(f, fh, d) \
     SHA512_PUT(b, bh, d) \
     "adds " #f ", " #f ", r0\n\t" \
     "adc " #fh ", " #fh ", r1\n\t" \
-    SHA512_ROR(a, ah, 28) \
-    SHA512_XOR_ROR(ah, a, 2) \
-    SHA512_XOR_ROR(ah, a, 7) \
-    SHA512_ACCUMULATE \
     SHA512_GET(r2, r3, c) \
     /* Maj = a ^ ((a ^ b) & (a ^ c)). */ \
     "eor " #b ", " #b ", " #a "\n\t" \
@@ -82,8 +106,11 @@
     "and " #bh ", " #bh ", r3\n\t" \
     "eor " #b ", " #b ", " #a "\n\t" \
     "eor " #bh ", " #bh ", " #ah "\n\t" \
-    "adds " #b ", " #b ", r0\n\t" \
-    "adc " #bh ", " #bh ", r1\n\t"
+    "adds r0, r0, " #b "\n\t" \
+    "adc r1, r1, " #bh "\n\t" \
+    SHA512_BIG_SIGMA(a,ah,28, ah,a,2, ah,a,7, b) \
+    "adds " #b ", r0, r2\n\t" \
+    "adc " #bh ", r1, r3\n\t"
 
 #define SHA512_FEED(x, xh, y, yh) \
     "ldmia r12, {r0-r3}\n\t" \
@@ -108,32 +135,37 @@ static void Sha512BlocksArm(u64 state[8], const volatile u8 *blockP,
         "add r3, r1, #128\n\t"
         "tst r1, #3\n\t"
         "bne 3f\n\t"
-        /* Load low halves first and reverse bytes without ARMv6 REV. */
+        /* Load four big-endian words at once. Reverse each half
+         * and swap the low/high destinations before storing. */
         "2:\n\t"
-        "ldr r4, [r1, #4]\n\t"
-        "ldr r5, [r1, #0]\n\t"
-        "ldr r6, [r1, #12]\n\t"
-        "ldr r7, [r1, #8]\n\t"
-        "add r1, r1, #16\n\t"
-        ".irp reg, r4,r5,r6,r7\n\t"
-        "eor r0, \\reg, \\reg, ror #16\n\t"
+        "ldmia r1!, {r4-r11}\n\t"
+        ".macro sha512_reverse hi, lo\n\t"
+        "eor r0, \\hi, \\hi, ror #16\n\t"
+        "eor r12, \\lo, \\lo, ror #16\n\t"
         "bic r0, r0, #0x00ff0000\n\t"
-        "mov \\reg, \\reg, ror #8\n\t"
-        "eor \\reg, \\reg, r0, lsr #8\n\t"
-        ".endr\n\t"
-        "stmia r2!, {r4-r7}\n\t"
+        "bic r12, r12, #0x00ff0000\n\t"
+        "mov lr, \\hi, ror #8\n\t"
+        "mov \\hi, \\lo, ror #8\n\t"
+        "eor \\lo, lr, r0, lsr #8\n\t"
+        "eor \\hi, \\hi, r12, lsr #8\n\t"
+        ".endm\n\t"
+        "sha512_reverse r4, r5\n\t"
+        "sha512_reverse r6, r7\n\t"
+        "sha512_reverse r8, r9\n\t"
+        "sha512_reverse r10, r11\n\t"
+        ".purgem sha512_reverse\n\t"
+        "stmia r2!, {r4-r11}\n\t"
         "cmp r1, r3\n\t"
         "bne 2b\n\t"
         "b 4f\n\t"
         "3:\n\t"
         ".irp reg, r9,r8\n\t"
-        "ldrb r4, [r1, #0]\n\t"
         "ldrb r5, [r1, #1]\n\t"
         "ldrb r6, [r1, #2]\n\t"
         "ldrb r7, [r1, #3]\n\t"
-        "add r1, r1, #4\n\t"
-        "orr r5, r5, r4, lsl #8\n\t"
+        "ldrb r4, [r1], #4\n\t"
         "orr r7, r7, r6, lsl #8\n\t"
+        "orr r5, r5, r4, lsl #8\n\t"
         "orr \\reg, r7, r5, lsl #16\n\t"
         ".endr\n\t"
         "stmia r2!, {r8,r9}\n\t"
@@ -163,8 +195,8 @@ static void Sha512BlocksArm(u64 state[8], const volatile u8 *blockP,
         "sub r1, lr, #640\n\t"
         "cmp r1, r0\n\t"
         "beq 8f\n\t"
-        /* Expand 16 words in place. Both readers start at odd indices, */
-        /* so only the first word in each pair can wrap a read cursor. */
+        /* Both readers start at indices congruent to 1 modulo 4.
+         * Only the third word of a group can wrap a read cursor. */
         "stmia sp, {r4-r11}\n\t"
         "add r12, sp, #64\n\t"
         "ldmia r12, {r4,r5}\n\t"
@@ -173,6 +205,8 @@ static void Sha512BlocksArm(u64 state[8], const volatile u8 *blockP,
         "add r10, r12, #72\n\t"
         "add r11, r12, #8\n\t"
         "7:\n\t"
+        SHA512_NEXT(r6, r7)
+        SHA512_NEXT(r8, r9)
         SHA512_NEXT(r6, r7)
         "add r2, sp, #192\n\t"
         "cmp r10, r2\n\t"
@@ -218,6 +252,8 @@ static void Sha512BlocksArm(u64 state[8], const volatile u8 *blockP,
 #undef SHA512_PUT
 #undef SHA512_GET
 #undef SHA512_NEXT
+#undef SHA512_SMALL_SIGMA1
+#undef SHA512_BIG_SIGMA
 #undef SHA512_ACCUMULATE
 #undef SHA512_XOR_ROR
 #undef SHA512_XOR_SHR

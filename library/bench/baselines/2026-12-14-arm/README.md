@@ -53,3 +53,25 @@ times batches of 8,192 calls including state restoration. Median time per
 63-byte open fell from 40.28 to 36.62 µs on both boards (9.1%). The guest
 checked output and state erasure. See [medians](paired-summary.csv),
 [raw samples](paired-samples.csv) and [verification hashes](paired-checks.json).
+
+## 2. SHA-384 and SHA-512 compression
+
+For a rotated 64-bit word, XORing its 32-bit halves is equivalent to
+rotating their XOR by the rotation count modulo 32. The compressor uses
+that identity to recover the other half of a sum of rotations. The message
+schedule now expands four words per loop. Aligned input loads fetch four
+words together, while misaligned input still uses byte loads.
+
+[Four aligned blocks](sha512-count.csv) fell from 32,223 to 29,983
+instructions for either digest (7.0%). HMAC-SHA384 with a 48-byte key
+and message fell from 32,972 to 30,732 (6.8%). [Stack](sha512-stack.csv)
+stayed at 344 and 752 bytes respectively. The image grew by 240 bytes.
+The extra transform probe checked 496 lengths and 1,024 raw transforms
+per CPU, including saved registers, guard bytes and workspace erasure.
+
+```sh
+sha=$base/2026-12-10-arm-sha512
+python3 "$sha/count-sha512.py" "$before" "$after"
+python3 "$sha/count-sha512.py" "$before" "$after" --stack
+python3 "$sha/check-sha512.py" "$after" "$b/armlet.o" library/build/host/armlet_oracle.so
+```
