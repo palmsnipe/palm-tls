@@ -1214,11 +1214,35 @@ typedef AliasU32 GhashEntry[4];
 /* Fill one four-bit table and advance power by four reflected shifts. */
 static void GhashMakeTable(GhashEntry table[16], u32 power[4])
 {
+#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
+    /* The four registers hold a big-endian sequence of native words.
+     * RRX propagates the carry from word to word, then the last bit
+     * selects the reduction polynomial. Save powers 8, 4, 2, 1 and
+     * leave the next power available for the low-nibble table. */
+    __asm__ volatile(
+        "ldmia %[power], {r4-r7}\n\t"
+        "mov r2, #128\n\t"
+        "1:\n\t"
+        "add r3, %[table], r2\n\t"
+        "stmia r3, {r4-r7}\n\t"
+        "lsrs r4, r4, #1\n\t"
+        "rrxs r5, r5\n\t"
+        "rrxs r6, r6\n\t"
+        "rrxs r7, r7\n\t"
+        "eorcs r4, r4, #0xe1000000\n\t"
+        "lsr r2, r2, #1\n\t"
+        "cmp r2, #16\n\t"
+        "bhs 1b\n\t"
+        "stmia %[power], {r4-r7}\n\t"
+        : : [table] "r"(table), [power] "r"(power)
+        : "r2", "r3", "r4", "r5", "r6", "r7", "cc", "memory");
+#else
     for (u32 bit = 8; bit != 0; bit >>= 1) {
         for (u32 word = 0; word < 4; word++)
             table[bit][word] = power[word];
         GhashShiftRight32(power);
     }
+#endif
     for (u32 word = 0; word < 4; word++) {
         table[0][word] = 0;
         table[3][word] = table[2][word] ^ table[1][word];
@@ -1390,8 +1414,8 @@ static void GcmHashBytes(u32 *xP, const GhashEntry high[16], const GhashEntry lo
         length -= 16;
     }
     if (length != 0) {
-        u8 tail[16];
-        for (u32 i = 0; i < 16; i++) tail[i] = i < length ? dataP[i] : 0;
+        u8 tail[16] __attribute__((aligned(4))) = {0};
+        for (u32 i = 0; i < length; i++) tail[i] = dataP[i];
         GhashBlock(xP, high, low, tail);
     }
 }

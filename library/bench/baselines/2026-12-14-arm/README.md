@@ -75,3 +75,41 @@ python3 "$sha/count-sha512.py" "$before" "$after"
 python3 "$sha/count-sha512.py" "$before" "$after" --stack
 python3 "$sha/check-sha512.py" "$after" "$b/armlet.o" library/build/host/armlet_oracle.so
 ```
+
+## 3. AES-GCM table setup and partial GHASH blocks
+
+The ARM path carries bits across four words with RRX when building each
+nibble table. For a short final block the shared code now zeroes an aligned
+buffer once and copies just the live bytes. Host C still provides the
+reference table generator.
+
+[Key setup and record counts](gcm.csv) use both key sizes, four request
+offsets and aligned in-place data. Preparing AES-128 dropped from 3,210
+to 2,964 instructions (7.7%) and AES-256 from 3,868 to 3,622 (6.4%).
+Sealing 37 bytes with AES-128 and five bytes of AAD went from 8,820 to
+8,408 on first cache use, 6,421 to 6,255 on reuse, and 8,880 to 8,468
+without a cache. Only the tail change contributes on a cache hit.
+Stack use stayed at 196 bytes for setup and 296 for records. The ARM
+image shrank by 48 bytes.
+
+```sh
+python3 "$study/count-gcm.py" "$before" "$after"
+# For the cumulative comparison use the local 0.1.16 build and round 3.
+python3 "$study/paired-tls.py" "$work" "$v016/PalmTLSArm.prc" "$b/PalmTLSArm.prc"
+# Repeat with --check to verify both PRCs, outputs and exported results.
+```
+
+The [paired run](records/paired-summary.csv) compares round 0 with round
+3 using the same boards, clock and alternating order as round 1. Both
+record seals use five bytes of AAD here. HMAC uses a 32-byte key and
+message. Times are medians in µs per call including the guest wrapper.
+
+| Operation | E2 before → after | TX before → after |
+| --- | ---: | ---: |
+| ChaCha20-Poly1305 seal, 37 bytes | 36.62 → 34.18 | 38.45 → 36.62 |
+| AES-128-GCM seal, uncached, 37 bytes | 96.44 → 92.77 | 114.75 → 107.42 |
+| HMAC-SHA384 | 332.03 → 312.50 | 351.56 → 317.38 |
+
+[Samples](records/paired-samples.csv) include ties and two slower AES
+pairs on the TX. [Verification hashes](records/paired-checks.json)
+identify the paired resources and the exported guest data.

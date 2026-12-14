@@ -9,6 +9,7 @@ PXA270 gave identical Unicorn instruction counts. Lower is better.
 | --- | ---: | ---: | ---: |
 | ChaCha20-Poly1305 open, 63 bytes | 3,125 | 2,733 | 12.5% |
 | SHA-384 or SHA-512, four blocks | 32,223 | 29,983 | 7.0% |
+| AES-128-GCM key preparation | 3,210 | 2,964 | 7.7% |
 
 [Measurements, package sizes and reproduction](bench/baselines/2026-12-14-arm/)
 
