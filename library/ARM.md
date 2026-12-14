@@ -337,6 +337,23 @@ wolfSSL's original parser. wolfSSL still validates and stores field
 values, checks trailing data, processes extensions and verifies peers.
 [Full handshakes and parser comparisons](bench/baselines/2026-12-14-arm-trust/)
 
+Command 26 decodes the explicit X.509 extensions list in one native
+call. It checks the enclosing sequences, reads each object identifier
+(OID), the optional critical byte and the OCTET STRING boundaries,
+and requires exact consumption of every wrapper. It returns eight bytes
+per extension with offsets into the original DER buffer. The bridge
+copies the table into wolfSSL's existing four-item ASN.1 workspace
+before decoding any values. This keeps the remaining entries intact
+if a key identifier triggers another native hash request.
+
+The dedicated ARM TLS 1.3 engine applies wolfSSL's OID checks, duplicate
+rules and value decoders in certificate order. An unrecognized critical
+extension is reported after processing the remaining entries. Lists
+exceeding twelve entries, unsupported encodings and failed scans use
+the original template loop. The fallback decision happens before any
+extension updates the certificate.
+[Extension decoding and full handshakes](bench/baselines/2026-12-14-arm-extensions/)
+
 The remaining template loops handle one-byte ASN.1 lengths inline,
 with the enclosing sequence as the limit. The full certificate
 template already checks the key algorithm,

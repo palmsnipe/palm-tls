@@ -4601,6 +4601,73 @@ static u32 RelocateGroup(const volatile u8 *requestP)
     return PALM_TLS_ARMLET_SUCCESS;
 }
 
+/* Read one bounded DER header. Return the end of the item and set the
+ * content offset, or return zero for wolfSSL to handle the original input.
+ * Only definite, minimal lengths representable by Palm's signed int fit. */
+static u32 DerHeader(const u8 *input, u32 pos, u32 limit, u32 tag, u32 *content)
+{
+    if (pos >= limit || limit - pos < 2 || input[pos] != tag) return 0;
+    u32 len = input[pos + 1];
+    pos += 2;
+    if (len == 0x81 && pos < limit) {
+        len = input[pos++];
+        if (len < 128) return 0;
+    } else if (len == 0x82 && limit - pos >= 2) {
+        len = ((u32)input[pos] << 8) | input[pos + 1];
+        pos += 2;
+        if (len < 256 || len > 32767) return 0;
+    } else if (len >= 128) return 0;
+    if (len > limit - pos) return 0;
+    *content = pos;
+    return pos + len;
+}
+
+/* Decode the whole [3] EXPLICIT Extensions list before any extension
+ * values are processed. Keep OID bytes intact for wolfSSL's exact lookup. */
+static u32 CertExtensions(const volatile u8 *args, volatile u8 *out)
+{
+    u32 base = ReadBigEndian32(args);
+    u32 size = ReadBigEndian32(args + 4);
+    if (!size || size > 32767 || !AddressRangeValid(base, size))
+        return PALM_TLS_ARMLET_ERROR;
+    const u8 *input = ARMLET_POINTER(base);
+    u32 pos, count = 0;
+    if (DerHeader(input, 0, size, 0xa3, &pos) != size ||
+        DerHeader(input, pos, size, 0x30, &pos) != size || pos == size)
+        return PALM_TLS_ARMLET_ERROR;
+    while (pos < size) {
+        if (count == PALM_TLS_ARMLET_MAX_EXTENSIONS)
+            return PALM_TLS_ARMLET_ERROR;
+        u32 end = DerHeader(input, pos, size, 0x30, &pos);
+        if (!end) return PALM_TLS_ARMLET_ERROR;
+        u32 oid, next = DerHeader(input, pos, end, 0x06, &oid);
+        if (!next || next - oid < 3 || next - oid > 255 || (input[next - 1] & 0x80))
+            return PALM_TLS_ARMLET_ERROR;
+
+        /* critical BOOLEAN DEFAULT FALSE. Keep the raw byte as wolfSSL's
+         * GetASN_Int8Bit does, including noncanonical true values. */
+        pos = next;
+        u8 critical = 0;
+        if (pos < end && input[pos] == 0x01) {
+            if (end - pos < 3 || input[pos + 1] != 1) return PALM_TLS_ARMLET_ERROR;
+            critical = input[pos + 2];
+            pos += 3;
+        }
+        if (DerHeader(input, pos, end, 0x04, &pos) != end)
+            return PALM_TLS_ARMLET_ERROR;
+        volatile u8 *entry = out + 4 + count * PALM_TLS_ARMLET_EXTENSION_BYTES;
+        WriteDigit(entry, 0, oid);
+        entry[2] = (u8)(next - oid);
+        entry[3] = critical;
+        WriteDigit(entry, 2, pos);
+        WriteDigit(entry, 3, end - pos);
+        count++;
+        pos = end;
+    }
+    WriteBigEndian32(out, count);
+    return PALM_TLS_ARMLET_SUCCESS;
+}
+
 /* Walk wolfSSL's fixed outer X.509 template in one call. Each Palm ASNItem
  * is depth, tag, flags (constructed/header-only) and optional/choice number.
  * No external state is changed: unsupported shapes return to GetASN_Items
@@ -4643,31 +4710,20 @@ static u32 CertItems(const volatile u8 *args, volatile u8 *out)
             } while (1);
             continue;
         }
-        if ((input[pos] & 0x20U) != ((flags & 0x80U) >> 2) ||
-            limit - pos < 2) return PALM_TLS_ARMLET_ERROR;
         u32 offset = pos;
-        u32 len = input[pos + 1];
-        pos += 2;
-        /* Definite, minimal lengths representable by Palm's signed int. */
-        if (len == 0x81 && pos < limit) {
-            len = input[pos++];
-            if (len < 128) return PALM_TLS_ARMLET_ERROR;
-        } else if (len == 0x82 && limit - pos >= 2) {
-            len = ((u32)input[pos] << 8) | input[pos + 1];
-            pos += 2;
-            if (len < 256 || len > 32767) return PALM_TLS_ARMLET_ERROR;
-        } else if (len >= 128) return PALM_TLS_ARMLET_ERROR;
-        if (len > limit - pos) return PALM_TLS_ARMLET_ERROR;
+        u32 tag = item[1] | ((flags & 0x80U) >> 2);
+        u32 next = DerHeader(input, pos, limit, tag, &pos);
+        if (!next) return PALM_TLS_ARMLET_ERROR;
         WriteBigEndian32(out, offset);
         WriteBigEndian32(out + 4, pos);
-        WriteBigEndian32(out + 8, len);
+        WriteBigEndian32(out + 8, next - pos);
         out += 12;
         if (flags & 0x40U) {
             if (depth == 4) return PALM_TLS_ARMLET_ERROR;
-            end[++depth] = pos + len;
+            end[++depth] = next;
             continue;
         }
-        pos += len;
+        pos = next;
         if (optional > 1) {
             /* The template uses numbered choices 2 and 3. Unlike absent
              * items, alternatives skipped after a match stay zeroed. */
@@ -4761,6 +4817,10 @@ u32 PalmTlsArmletEntry(const void *emulStateP, void *userDataP,
     if (requestP[3] == PALM_TLS_ARMLET_COMMAND_CERT_ITEMS) {
         if (requestP[1] || requestP[2]) return PALM_TLS_ARMLET_ERROR;
         return CertItems(leftP, outputP);
+    }
+    if (requestP[3] == PALM_TLS_ARMLET_COMMAND_EXTENSIONS) {
+        if (requestP[1] || requestP[2]) return PALM_TLS_ARMLET_ERROR;
+        return CertExtensions(leftP, outputP);
     }
 #ifndef PALM_ARMLET_HOST_TEST
     if (requestP[3] == PALM_TLS_ARMLET_COMMAND_RSA_MULTIPLY ||

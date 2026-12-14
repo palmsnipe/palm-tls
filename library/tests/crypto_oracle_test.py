@@ -439,6 +439,14 @@ def relocation_groups(backend):
     return cases
 
 
+def der_header(tag, size):
+    if size < 128:
+        return bytes([tag, size])
+    if size < 256:
+        return bytes([tag, 0x81, size])
+    return struct.pack('>BBH', tag, 0x82, size)
+
+
 def x509_layout(backend):
     # x509CertASN from the linked 68K TLS 1.3 engine (WC_RSA_PSS enabled).
     # Each four-byte item is depth, tag, constructed/header flags, optional.
@@ -460,13 +468,7 @@ def x509_layout(backend):
     def item(row, tag, *children):
         body = b''.join(part if isinstance(part, bytes) else part[0] for part in children)
         n = len(body)
-        if n < 128:
-            length = bytes([n])
-        elif n < 256:
-            length = bytes([0x81, n])
-        else:
-            length = struct.pack('>BH', 0x82, n)
-        header = bytes([tag]) + length
+        header = der_header(tag, n)
         pos = len(header)
         spans = {row: (0, pos, n)}
         for part in children:
@@ -553,6 +555,95 @@ def x509_layout(backend):
     overhead = spans[0][2] - size
     check(*certificate(32767 - overhead))
     check(certificate(32768 - overhead)[0])
+    return count
+
+
+def x509_extensions(backend):
+    base = backend.DATA + 0x2000 if isinstance(backend, Arm) else 0
+    count = 0
+
+    def tlv(tag, body):
+        return der_header(tag, len(body)) + body
+
+    def wrap(entries):
+        return tlv(0xa3, tlv(0x30, entries))
+
+    def encode(extensions):
+        # Derive offsets from the encoded pieces, without parsing the DER.
+        entries = b''
+        rows = []
+        for oid, critical, value in extensions:
+            flag = b'' if critical is None else tlv(1, bytes([critical]))
+            tail = flag + tlv(4, value)
+            entries += tlv(0x30, tlv(6, oid) + tail)
+            rows.append((len(entries) - len(tail) - len(oid), len(oid), critical or 0,
+                         len(entries) - len(value), len(value)))
+        der = wrap(entries)
+        shift = len(der) - len(entries)
+        expected = struct.pack('>I', len(rows))
+        for off, size, critical, pos, n in rows:
+            expected += struct.pack('>HBBHH', shift + off, size, critical, shift + pos, n)
+        return der, expected
+
+    def check(der, expected=None, skew=0, reserved=(0, 0), address=None):
+        nonlocal count
+        src = 8 + skew
+        memory = bytearray(b'\xa5' * src + der + b'\xa5' * 16)
+        data = request(26)
+        data[1:3] = bytes(reserved)
+        struct.pack_into('>II', data, LEFT, base + src if address is None else address, len(der))
+        data[OUTPUT:] = b'\xa5' * (REQUEST_SIZE - OUTPUT)
+        before, original = memory.copy(), data.copy()
+        status = invoke_with_memory(backend, data, skew, memory)
+        assert memory == before and data[:OUTPUT] == original[:OUTPUT]
+        assert data[OUTPUT + 100:] == original[OUTPUT + 100:]
+        if expected is None:
+            assert status == ERROR, (len(der), skew, reserved, address)
+        else:
+            assert status == SUCCESS, (len(der), skew)
+            assert data[OUTPUT:OUTPUT + len(expected)] == expected, (len(der), skew)
+        count += 1
+
+    oid = bytes.fromhex('551d13')
+    entries = [(oid, None, b''), (b'\x55\x1d\x0f', 0xff, b'\x03\x02\x01\x06'),
+               (b'\x55\x1d\x0e', 1, bytes(20)), (b'\x55\x1d\x11', 0, b'abc')]
+    for skew in range(4):
+        for n in range(1, 13):
+            check(*encode((entries * 3)[:n]), skew=skew)
+        for size in (127, 128, 255):
+            check(*encode([(bytes([42]) * size, 0x80, bytes(size))]), skew=skew)
+        check(*encode([(oid, None, bytes(256)), entries[0]]), skew=skew)
+
+    # Test both limits with otherwise complete, well-formed containers.
+    check(encode(entries * 3 + entries[:1])[0])
+    overhead = len(encode([(oid, None, bytes(256))])[0]) - 256
+    check(*encode([(oid, None, bytes(32767 - overhead))]))
+    check(encode([(oid, None, bytes(32768 - overhead))])[0])
+
+    der, _ = encode(entries)
+    for n in range(len(der)):
+        check(der[:n], skew=n % 4)
+    for reserved in ((1, 0), (0, 1)):
+        check(der, reserved=reserved)
+    for address in (0, 0xfffffffe):
+        check(der, address=address)
+
+    key, flag, value = tlv(6, oid), tlv(1, b'\xff'), tlv(4, b'')
+    body = key + flag + value
+    entry = tlv(0x30, body)
+    # Wrong tags, invalid field lengths and extra data at each nesting level.
+    for malformed in (wrap(b''), der + b'!', tlv(0x83, tlv(0x30, entry)),
+                      tlv(0xa3, tlv(0x30, entry) + b'!'), tlv(0xa3, tlv(0x10, entry)),
+                      wrap(tlv(0x10, body)), wrap(entry + b'!')):
+        check(malformed)
+    for bad_oid in (b'', b'ab', bytes(256), b'\x55\x1d\x80'):
+        check(wrap(tlv(0x30, tlv(6, bad_oid) + value)))
+    for bad_flag in (tlv(1, b''), tlv(1, bytes(2)), tlv(2, b'\xff'), flag * 2):
+        check(wrap(tlv(0x30, key + bad_flag + value)))
+    for bad_body in (body + b'!', key, tlv(4, oid) + value, key + tlv(0x24, b''),
+                     key + b'\x04\x01', key + b'\x04\x80\0\0', key + b'\x04\x81\x00',
+                     key + b'\x04\x82\x00\x80' + bytes(128), key + b'\x04\x82\x01'):
+        check(wrap(entry + tlv(0x30, bad_body) + entry))
     return count
 
 
@@ -1854,6 +1945,7 @@ def main():
     relocation_cases = relocation_groups(backend)
     pem_cases = public_pem(backend)
     x509_cases = x509_layout(backend)
+    extension_cases = x509_extensions(backend)
     chacha_records = chacha(backend, rng)
     records = aes(backend, rng)
     whole_records = aes_whole(backend, random.Random(0x47434d))
@@ -1885,7 +1977,8 @@ def main():
           f'{signatures} ECDSA valid/tampered cases, {ed_fields} Ed25519 field cases, '
           f'{products} generic products, {public_cases} public-key arithmetic cases, '
           f'{rsa_cases} RSA-65537 cases, {pem_cases} public PEM cases, '
-          f'{x509_cases} X.509 layouts, {relocation_cases} relocation groups, '
+          f'{x509_cases} X.509 layouts, {extension_cases} extension lists, '
+          f'{relocation_cases} relocation groups, '
           f'{sha256_cases} SHA-256 vectors, '
           f'{sha_cases} SHA-384/512 vectors, '
           f'{hmac_cases} HMAC-SHA256 and {hmac384_cases} HMAC-SHA384 vectors; '

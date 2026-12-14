@@ -1,5 +1,19 @@
 # PalmTLS performance review
 
+## ARM X.509 extension decoding after 029bf59
+
+Batching the X.509 extension list in one ARM call reduced mean cold
+TLS 1.3 open time in all 16 matched launch pairs. With eight roots,
+the Full ARM library went from 131.75 to 127.25 ms on the Tungsten E2
+emulator (3.42%) and 138.25 to 131.50 ms on the Palm TX (4.88%).
+Both P-256 and RSA-2048 issuer configurations improved on each board.
+
+With 32 roots, mean engine load plus handshake fell from 217.5 to
+201.5 ms on E2 (7.36%) and 220.0 to 202.5 ms on TX (7.95%). The
+native image grew by 608 bytes and Full ARM by 1,136 bytes overall.
+
+[Full connection results, extension tests and reproduction](bench/baselines/2026-12-14-arm-extensions/)
+
 ## ARM X.509 template scan after d007405
 
 With eight trust anchors, the Full ARM library's mean cold TLS 1.3

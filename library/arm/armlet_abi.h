@@ -90,6 +90,13 @@
  * triple per item. A zero content index denotes a missing field. */
 #define PALM_TLS_ARMLET_COMMAND_CERT_ITEMS 25
 #define PALM_TLS_ARMLET_CERT_ITEMS 32
+/* Public X.509 [3] extension set. Left holds a big-endian address and
+ * size. On success output contains a 32-bit count and packed entries
+ * (16-bit OID offset, 8-bit OID length, critical byte, 16-bit value
+ * offset and 16-bit value length). Offsets refer to content, not tags. */
+#define PALM_TLS_ARMLET_COMMAND_EXTENSIONS 26
+#define PALM_TLS_ARMLET_MAX_EXTENSIONS 12
+#define PALM_TLS_ARMLET_EXTENSION_BYTES 8
 #define PALM_TLS_ARMLET_GCM_SCHEDULE_BYTES 240
 #define PALM_TLS_ARMLET_GCM_PREPARE_CACHE_OFFSET (PALM_TLS_ARMLET_LEFT_OFFSET + 32)
 #define PALM_TLS_ARMLET_GCM_CACHE_INIT 1

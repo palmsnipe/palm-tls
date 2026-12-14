@@ -28,6 +28,7 @@ word = struct.Struct('>I')
 class Decode(Agreement):
     INPUT, CERT, CLOCK, REQUEST, CM = 0x101000, 0x104000, 0x105000, 0x106800, 0x107000
     arm_class = Arm
+    normalize_heap = True
 
     def __init__(self, build, nm, model):
         elf = build / 'library-tls13.elf'
@@ -148,7 +149,7 @@ class Decode(Agreement):
         assert cert[:2] == cert[-2:] == b'OK'
         owned = tuple((p, bytes(self.cpu.mem_read(p, self.lengths[p])))
                       for p in sorted(self.allocations))
-        if result == 0:
+        if result == 0 and self.normalize_heap:
             # This linked DecodedCert has publicKey and subjectCN at 0 and
             # 132. Temporary allocation counts affect only the heap addresses.
             # Keep each allocation's identity and full contents in the comparison.

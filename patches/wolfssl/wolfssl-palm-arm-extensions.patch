@@ -1,0 +1,55 @@
+diff --git a/wolfcrypt/src/asn.c b/wolfcrypt/src/asn.c
+--- a/wolfcrypt/src/asn.c
++++ b/wolfcrypt/src/asn.c
+@@ -23271,6 +23271,51 @@
+         offset = CERTEXTHDRASN_IDX_EXTSEQ;
+     }
+ #endif
++#if defined(PALM_WOLFSSL_PARSED_CA_CACHE) && !defined(WC_ASN_UNKNOWN_EXT_CB)
++    if (ret == 0 && offset == 0 && sz > 0) {
++        /* Reuse the four ASNGetData slots as a compact extension table.
++         * A key identifier can trigger another native call, so the table
++         * must be independent of the ARMlet request during value decoding. */
++        typedef struct {
++            word16 oidOffset;
++            byte   oidLength;
++            byte   critical;
++            word16 valueOffset;
++            word16 valueLength;
++        } PalmExtension;
++        const PalmExtension* ext = (const PalmExtension*)dataASN;
++        int count = 0;
++        if (sizeof(PalmExtension) == 8) {
++            count = PalmTlsArmletExtensions(input, (word32)sz, dataASN,
++                                             sizeof(*dataASN) * certExtASN_Length);
++        }
++        if (count > 0) {
++            /* Only fall back before the first extension changes cert. Use
++             * wolfSSL's OID lookup, duplicate checks and value decoders.
++             * As in the template loop, defer an unsupported critical OID. */
++            for (; count > 0; count--, ext++) {
++                word32 oidIdx = ext->oidOffset;
++                word32 oid;
++                ret = GetASN_ObjectId(input, oidIdx, ext->oidLength);
++                if (ret == 0)
++                    ret = GetOID(input, &oidIdx, &oid, oidCertExtType,
++                                 ext->oidLength);
++                if (ret != 0)
++                    break;
++                ret = DecodeExtensionType(input + ext->valueOffset,
++                        ext->valueLength, oid, ext->critical, cert, NULL);
++                if (ret == WC_NO_ERR_TRACE(ASN_CRIT_EXT_E)) {
++                    criticalRet = ASN_CRIT_EXT_E;
++                    ret = 0;
++                }
++                if (ret != 0)
++                    break;
++            }
++            FREE_ASNGETDATA(dataASN, cert->heap);
++            return ret != 0 ? ret : criticalRet;
++        }
++    }
++#endif
+     if (ret == 0) {
+         /* Clear dynamic data. */
+         XMEMSET(dataExtsASN, 0, sizeof(dataExtsASN));

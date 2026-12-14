@@ -481,6 +481,31 @@ const UInt32 *PalmTlsArmletCertItems(const UInt8 *input, UInt32 length,
     return (const UInt32 *)requestP->output;
 }
 
+/* Copy the complete table before value decoding can reuse the request
+ * for a subject or authority key identifier hash. Zero selects wolfSSL. */
+int PalmTlsArmletExtensions(const UInt8 *input, UInt32 length, void *entries,
+                            UInt32 capacity)
+{
+    PalmTlsArmletMultiplyRequest *requestP = gRequestP;
+    UInt32 count;
+    _Static_assert(4 + PALM_TLS_ARMLET_MAX_EXTENSIONS *
+        PALM_TLS_ARMLET_EXTENSION_BYTES <= sizeof(requestP->output),
+        "extension table must fit the request");
+    if (!gArmletEnabled || !requestP || !input || !entries) return 0;
+    requestP->version = PALM_TLS_ARMLET_VERSION;
+    requestP->leftUsed = requestP->rightUsed = 0;
+    requestP->command = PALM_TLS_ARMLET_COMMAND_EXTENSIONS;
+    PutRequest32(requestP->left, (UInt32)input);
+    PutRequest32(requestP->left + 4, length);
+    if (PceNativeCall(gArmletEntryP, requestP) != PALM_TLS_ARMLET_SUCCESS)
+        return 0;
+    MemMove(&count, requestP->output, sizeof(count));
+    if (!count || count > PALM_TLS_ARMLET_MAX_EXTENSIONS ||
+        count * PALM_TLS_ARMLET_EXTENSION_BYTES > capacity) return 0;
+    MemMove(entries, requestP->output + 4, count * PALM_TLS_ARMLET_EXTENSION_BYTES);
+    return (int)count;
+}
+
 /* Hash a public certificate name or key identifier in one request.
  * Leave room for the padding byte and the 64-bit big-endian bit count. */
 int PalmTlsArmletCertHash(const UInt8 *input, UInt32 length, UInt8 *digest)
