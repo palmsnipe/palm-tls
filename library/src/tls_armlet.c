@@ -460,6 +460,27 @@ static Boolean RunOrderKnownAnswer(void)
 }
 
 #if defined(PALM_WOLFSSL_WIDE_CERTS) && !defined(PALM_WOLFSSL_BROWSER)
+/* Borrow the existing request until the caller finishes filling ASNGetData.
+ * Only the synchronous template decoder consumes this result. */
+const UInt32 *PalmTlsArmletCertItems(const UInt8 *input, UInt32 length,
+                                    UInt32 start, const UInt8 *items)
+{
+    PalmTlsArmletMultiplyRequest *requestP = gRequestP;
+    _Static_assert(PALM_TLS_ARMLET_CERT_ITEMS * 3 * sizeof(UInt32) <=
+        sizeof(requestP->output), "certificate item table must fit");
+    if (!gArmletEnabled || !requestP || !input || start >= length) return 0;
+    requestP->version = PALM_TLS_ARMLET_VERSION;
+    requestP->leftUsed = requestP->rightUsed = 0;
+    requestP->command = PALM_TLS_ARMLET_COMMAND_CERT_ITEMS;
+    PutRequest32(requestP->left, (UInt32)input);
+    PutRequest32(requestP->left + 4, length);
+    PutRequest32(requestP->left + 8, start);
+    PutRequest32(requestP->left + 12, (UInt32)items);
+    if (PceNativeCall(gArmletEntryP, requestP) != PALM_TLS_ARMLET_SUCCESS)
+        return 0;
+    return (const UInt32 *)requestP->output;
+}
+
 /* Hash a public certificate name or key identifier in one request.
  * Leave room for the padding byte and the 64-bit big-endian bit count. */
 int PalmTlsArmletCertHash(const UInt8 *input, UInt32 length, UInt8 *digest)

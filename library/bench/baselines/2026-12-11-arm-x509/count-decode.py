@@ -27,10 +27,14 @@ word = struct.Struct('>I')
 
 class Decode(Agreement):
     INPUT, CERT, CLOCK, REQUEST, CM = 0x101000, 0x104000, 0x105000, 0x106800, 0x107000
+    arm_class = Arm
 
     def __init__(self, build, nm, model):
-        super().__init__(build / 'library-tls13.elf', nm)
-        self.arm = Arm(build / 'armc0001.bin', model)
+        elf = build / 'library-tls13.elf'
+        if not elf.exists():
+            elf = build / 'arm/library-tls13.elf'
+        super().__init__(elf, nm)
+        self.arm = self.arm_class(build / 'armc0001.bin', model)
         self.cpu.mem_write(self.symbols['gArmletEntryP'], word.pack(self.arm.CODE))
         self.cpu.mem_write(self.symbols['gRequestP'], word.pack(self.REQUEST))
         self.cpu.mem_write(self.symbols['TrustClockP'], word.pack(self.CLOCK))
@@ -38,7 +42,7 @@ class Decode(Agreement):
         self.cpu.mem_write(self.CLOCK, struct.pack('>QQ9H', 1767225600, 1767225600,
                                                   0, 0, 0, 1, 0, 126, 4, 0, 0))
         # Local functions with the same name can occur at several addresses.
-        symbols = subprocess.check_output([str(nm), str(build / 'library-tls13.elf')], text=True)
+        symbols = subprocess.check_output([str(nm), str(elf)], text=True)
         self.names = {}
         for line in symbols.splitlines():
             fields = line.split()
@@ -80,6 +84,16 @@ class Decode(Agreement):
     def native_step(self, *args):
         self.native += 1
 
+    def call_armlet(self, req):
+        cmd = req[3]
+        assert cmd == 2  # SHA-256 transform
+        self.calls[cmd] += 1
+        if self.fail_native:
+            return 0xffffffff
+        status = self.arm.invoke(req)
+        assert status == SUCCESS, (status, cmd)
+        return status
+
     def trap(self, cpu, number, data):
         pc = cpu.reg_read(regs.UC_M68K_REG_PC)
         sp = cpu.reg_read(regs.UC_M68K_REG_A7)
@@ -98,15 +112,8 @@ class Decode(Agreement):
         elif selector == 0xa45a:  # PceNativeCall
             assert (a, b) == (self.arm.CODE, self.REQUEST)
             req = cpu.mem_read(b, REQUEST_SIZE)
-            cmd = req[3]
-            assert cmd == 2  # SHA-256 transform
-            self.calls[cmd] += 1
-            if self.fail_native:
-                status = 0xffffffff
-            else:
-                status = self.arm.invoke(req)
-                assert status == SUCCESS, (status, cmd)
-                cpu.mem_write(b, bytes(req))
+            status = self.call_armlet(req)
+            cpu.mem_write(b, bytes(req))
         else:
             raise AssertionError(hex(selector))
         cpu.reg_write(regs.UC_M68K_REG_D0, status)
@@ -222,13 +229,13 @@ def controls(der):
             yield replace_spki(der, p, spki)
 
 
-def compare(args):
+def compare(args, decoder=Decode):
     bundles = [read_roots(path) for path in args.trust]
     writer = None
     reference = {}
     for model in ('pxa255', 'pxa270'):
-        before = Decode(args.baseline, args.nm, model)
-        after = Decode(args.candidate, args.nm, model)
+        before = decoder(args.baseline, args.nm, model)
+        after = decoder(args.candidate, args.nm, model)
         for index, bundle in enumerate(bundles):
             stats = (Counter(), Counter())
             for der in bundle:

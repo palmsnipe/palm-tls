@@ -309,8 +309,8 @@ lengths, disabled commands and failed calls return to wolfSSL's existing
 paths. The native image and request layout are unchanged.
 [Transcript checks and handshake timings](bench/baselines/2026-12-11-arm-transcript)
 
-The dedicated ARM TLS 1.3 engine uses two native calls when importing
-a typical public CA certificate. Command 22 skips aligned words until
+The dedicated ARM TLS 1.3 engine uses two native calls for the PEM
+stage of a typical public CA import. Command 22 skips aligned words until
 it encounters a hyphen or NUL. It returns the exact byte offset so
 wolfSSL can match the PEM footer within the original input bounds.
 Inputs shorter than 64 bytes and failed calls keep the original search.
@@ -320,9 +320,26 @@ the remaining input. Private key decoding stays on its constant-time
 path. Reusing a parsed trust bundle avoids both calls.
 [CA import timings and decoder checks](bench/baselines/2026-12-11-arm-pem)
 
-During X.509 decoding the ARM TLS 1.3 engine handles one-byte ASN.1
-lengths inside the template loop, with the enclosing sequence as the
-limit. The full certificate template already checks the key algorithm,
+Command 25 walks the 32 entries of wolfSSL's outer X.509 template in
+one ARM call per certificate. This covers trust anchors and peer
+certificates in the dedicated ARM TLS 1.3 engine. It checks the tags,
+constructed bits, nesting, optional fields, numbered choices and
+definite lengths against the enclosing boundaries. It reads the actual
+Palm template and the DER buffer in place. The request has room for
+384 bytes of scratch containing the offset, content index and length
+of each field in Palm byte order. No new heap allocation is needed.
+
+The bridge checks the template layout and only hands back a table
+after a successful scan. The decoder consumes the borrowed table
+before any other ARM call. Disabled acceleration, a layout mismatch
+or a failed scan leaves the cursor and destination untouched for
+wolfSSL's original parser. wolfSSL still validates and stores field
+values, checks trailing data, processes extensions and verifies peers.
+[Full handshakes and parser comparisons](bench/baselines/2026-12-14-arm-trust/)
+
+The remaining template loops handle one-byte ASN.1 lengths inline,
+with the enclosing sequence as the limit. The full certificate
+template already checks the key algorithm,
 named curve and public key BIT STRING. When the decoded EC key spans
 exactly the expected SubjectPublicKeyInfo, the engine copies that
 encoding into owned storage without parsing it again. Other keys keep

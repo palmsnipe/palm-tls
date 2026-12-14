@@ -84,6 +84,12 @@
  * A native cache starts at the next aligned address after those bytes.
  * Output holds 60 big-endian schedule words (zero padded), then H. */
 #define PALM_TLS_ARMLET_COMMAND_AES_GCM_PREPARE 24
+/* Outer X.509 template. The left operand has four big-endian words:
+ * DER address, buffer size, start index and Palm ASNItem table address.
+ * Output is scratch until success, then one (offset, content index, length)
+ * triple per item. A zero content index denotes a missing field. */
+#define PALM_TLS_ARMLET_COMMAND_CERT_ITEMS 25
+#define PALM_TLS_ARMLET_CERT_ITEMS 32
 #define PALM_TLS_ARMLET_GCM_SCHEDULE_BYTES 240
 #define PALM_TLS_ARMLET_GCM_PREPARE_CACHE_OFFSET (PALM_TLS_ARMLET_LEFT_OFFSET + 32)
 #define PALM_TLS_ARMLET_GCM_CACHE_INIT 1

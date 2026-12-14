@@ -1,0 +1,107 @@
+{
+  "mips": 100,
+  "frequency": 100,
+  "cipher": "TLS_AES_128_GCM_SHA256",
+  "fixture": {
+    "trust_anchor_count": 32,
+    "trust_bytes": 18304,
+    "trust_sha256": "61893ac902038951976f9b0e79e56a567eb03f9c409b155ec2fb52bad05aafca",
+    "leaf_sha256": "d908406b13af04a57853b4007261b0ee9230077ca65cd66e1ebe72a1a73d93d4",
+    "port": 28341,
+    "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+    "tls13_group": "p256"
+  },
+  "regressions": [
+    "cancel_opening",
+    "cooperative_slot_isolation",
+    "hostname_mode_and_bad_ca",
+    "owned_exact_trust",
+    "purge",
+    "tls12_full_and_resumed"
+  ],
+  "prc_sha256": {
+    "baseline": "f816575bbb5bc4c6350c16ae45562124c6e003211ee63d7919634bdbc7ac0a63",
+    "candidate": "04da4c90d13d4b9ceb6ea008d78ec4d0362249c349657b4bc013f32e3a804fa4"
+  },
+  "arm_image_sha256": {
+    "baseline": "772d7dcc63198a43a909c6db94c520889534118ee0ce95265838e3f34fe7b179",
+    "candidate": "badd12f972de0b5e6f6b0fe3a5beec9972edb4aeba77c1312a1ab12fa27a61b2"
+  },
+  "code_sha256": "877f411e0d0e184c5d6d2b8f3128bc37362a81beabd7510e3d14ab5aec079a8a",
+  "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+  "sessions_sha256": {
+    "e2": "60d220b75df935d8b5c11829f190982fffe815cad668c048e7c05545461a8181",
+    "tx": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374"
+  },
+  "libraries": {
+    "baseline": "79578f33953a7f0b3928194c55813fca4dd5a34f8e32b83a1c076a0618ed0946",
+    "candidate": "cf0bed4571977f4cfbc44cbb3be3f61c110327909f5ab4048eea797884026e86"
+  },
+  "runs": [
+    {
+      "board": "e2",
+      "build": "baseline",
+      "run": 1,
+      "database_zip_sha256": "fcee04a200d57356207a365da74df58313c23ba47a8964710aac0636cc00ca3f",
+      "server_log_sha256": "6084c79c92c4a5fcab33fef90efe386d0d02121b28cf939b4df0c670059a1384",
+      "results_sha256": "4a281676cdeb277ba13b5943197a90071c019dc7519cde46265459ee04465f78"
+    },
+    {
+      "board": "tx",
+      "build": "baseline",
+      "run": 1,
+      "database_zip_sha256": "5e3f9da28136ae0d45ed370d88de3915684d4d459c8941b3fd2e684e14c87534",
+      "server_log_sha256": "6084c79c92c4a5fcab33fef90efe386d0d02121b28cf939b4df0c670059a1384",
+      "results_sha256": "28b7fd571ba434479ad46bc7cbe4c3e288377f806032a82ced0718f3d7389718"
+    },
+    {
+      "board": "tx",
+      "build": "baseline",
+      "run": 2,
+      "database_zip_sha256": "ac2fc1cfe57715c1ae68352fe50f730392fff1b9efa74ba60cc1023397bd36f2",
+      "server_log_sha256": "6084c79c92c4a5fcab33fef90efe386d0d02121b28cf939b4df0c670059a1384",
+      "results_sha256": "045c6c0181044ce5b94de0f51a73b6575561fd448fcc0b982f269e314c7c7bd2"
+    },
+    {
+      "board": "e2",
+      "build": "baseline",
+      "run": 2,
+      "database_zip_sha256": "8cd376acebd644174f5864507608e0111b99bd3caba19cfdad6b6372fdec49ed",
+      "server_log_sha256": "6084c79c92c4a5fcab33fef90efe386d0d02121b28cf939b4df0c670059a1384",
+      "results_sha256": "7469dba52bd02fde2f6f8c84896b538a876dcf6542333ad6258903a734fe8bf4"
+    },
+    {
+      "board": "tx",
+      "build": "candidate",
+      "run": 1,
+      "database_zip_sha256": "90e896f66721cfd4b6097199c3e1dfcf2d22bd21da70df360b5a0f9ce5dcda29",
+      "server_log_sha256": "6084c79c92c4a5fcab33fef90efe386d0d02121b28cf939b4df0c670059a1384",
+      "results_sha256": "29c7dffeea4ee120e19d6bf3eccd75c07f44bef072e117b4afa363f34273fe5e"
+    },
+    {
+      "board": "e2",
+      "build": "candidate",
+      "run": 1,
+      "database_zip_sha256": "0aa0f03cb17dea5eddd0182016d0d22984c462e9323e76d61c172b6e5f144fa6",
+      "server_log_sha256": "6084c79c92c4a5fcab33fef90efe386d0d02121b28cf939b4df0c670059a1384",
+      "results_sha256": "d9b3687a0620c5ae305914b128ddc8bc1359f7deb5b1573d19c2a8ed3f2c3b1c"
+    },
+    {
+      "board": "e2",
+      "build": "candidate",
+      "run": 2,
+      "database_zip_sha256": "e8b1734084a78319b4e04578d66d2e20867d2bfa3a14c44f981e3d0d435ad108",
+      "server_log_sha256": "6084c79c92c4a5fcab33fef90efe386d0d02121b28cf939b4df0c670059a1384",
+      "results_sha256": "1ccb425c1d28153ef98e2758cf500ae3001d0b103d2468456853456350d052ff"
+    },
+    {
+      "board": "tx",
+      "build": "candidate",
+      "run": 2,
+      "database_zip_sha256": "a3e960b6466c2d0b463f44a5aa3202abd97be883e1a383ce5b50020a7fb2e2d8",
+      "server_log_sha256": "6084c79c92c4a5fcab33fef90efe386d0d02121b28cf939b4df0c670059a1384",
+      "results_sha256": "577af8c814f4ee99c3ddd5d87eafc00c142cd26570ad4d7b2a7d68ad98114c8d"
+    }
+  ],
+  "trust_profile_csv_sha256": "93d348a6b9bbf09e304e4a4d307245dbf32a18498b502c4c4da7b55633c1f48b"
+}

@@ -1657,7 +1657,7 @@ static void GcmRecordCtr(GcmRecordWork *work, const AliasU32 *keys, u32 rounds,
     }
 }
 
-static u32 GcmAddressValid(u32 address, u32 length)
+static u32 AddressRangeValid(u32 address, u32 length)
 {
     return length == 0 || (address != 0 && length - 1 <= 0xffffffffU - address);
 }
@@ -1738,8 +1738,8 @@ static u32 AesGcmRecord(volatile u8 *request)
     if ((keyLength != 16 && keyLength != 32) || tagLength == 0 || tagLength > 16 ||
         decrypt > 1 || length > PALM_TLS_ARMLET_GCM_RECORD_MAX_LENGTH ||
         aadLength > PALM_TLS_ARMLET_GCM_RECORD_MAX_LENGTH ||
-        !GcmAddressValid(srcAddr, length) || !GcmAddressValid(dstAddr, length) ||
-        !GcmAddressValid(aadAddr, aadLength)) {
+        !AddressRangeValid(srcAddr, length) || !AddressRangeValid(dstAddr, length) ||
+        !AddressRangeValid(aadAddr, aadLength)) {
         ClearSecret(key, 32);
         return PALM_TLS_ARMLET_ERROR;
     }
@@ -1758,7 +1758,7 @@ static u32 AesGcmRecord(volatile u8 *request)
         u32 address = Load32(fields + PALM_TLS_ARMLET_GCM_CACHE_ADDRESS);
         prepare = fields[PALM_TLS_ARMLET_GCM_CACHE_INIT];
         if (prepare > 1 || (address & 3U) ||
-            !GcmAddressValid(address, sizeof(GcmKeyCache)) ||
+            !AddressRangeValid(address, sizeof(GcmKeyCache)) ||
             GcmCacheOverlaps(address, srcAddr, length) ||
             GcmCacheOverlaps(address, dstAddr, length) ||
             GcmCacheOverlaps(address, aadAddr, aadLength)) {
@@ -4601,6 +4601,94 @@ static u32 RelocateGroup(const volatile u8 *requestP)
     return PALM_TLS_ARMLET_SUCCESS;
 }
 
+/* Walk wolfSSL's fixed outer X.509 template in one call. Each Palm ASNItem
+ * is depth, tag, flags (constructed/header-only) and optional/choice number.
+ * No external state is changed: unsupported shapes return to GetASN_Items
+ * with its destination and cursor still untouched. */
+static u32 CertItems(const volatile u8 *args, volatile u8 *out)
+{
+    u32 base = ReadBigEndian32(args);
+    u32 size = ReadBigEndian32(args + 4);
+    u32 pos = ReadBigEndian32(args + 8);
+    u32 table = ReadBigEndian32(args + 12);
+    if (pos >= size || !AddressRangeValid(base, size) ||
+        !AddressRangeValid(table, 4 * PALM_TLS_ARMLET_CERT_ITEMS))
+        return PALM_TLS_ARMLET_ERROR;
+
+    const u8 *input = ARMLET_POINTER(base);
+    const u8 *items = ARMLET_POINTER(table);
+    u32 end[5], depth = 0, choices = 0;
+    end[0] = size;
+    for (u32 i = 0; i < PALM_TLS_ARMLET_CERT_ITEMS; i++) {
+        const u8 *item = items + 4 * i;
+        u32 level = item[0], flags = item[2], optional = item[3];
+        while (depth > level) {
+            if (pos != end[depth]) return PALM_TLS_ARMLET_ERROR;
+            depth--;
+        }
+        if (depth != level || optional > 3) return PALM_TLS_ARMLET_ERROR;
+        u32 limit = end[depth];
+        if (pos == limit || (input[pos] & ~0x20U) != item[1]) {
+            if (!optional) return PALM_TLS_ARMLET_ERROR;
+            /* Missing optional containers and their children all point to
+             * the next item. The key decoder uses this to find the SPKI end. */
+            do {
+                WriteBigEndian32(out, pos);
+                WriteBigEndian32(out + 4, 0);
+                WriteBigEndian32(out + 8, 0);
+                out += 12;
+                if (i + 1 == PALM_TLS_ARMLET_CERT_ITEMS ||
+                    items[4 * (i + 1)] <= level) break;
+                i++;
+            } while (1);
+            continue;
+        }
+        if ((input[pos] & 0x20U) != ((flags & 0x80U) >> 2) ||
+            limit - pos < 2) return PALM_TLS_ARMLET_ERROR;
+        u32 offset = pos;
+        u32 len = input[pos + 1];
+        pos += 2;
+        /* Definite, minimal lengths representable by Palm's signed int. */
+        if (len == 0x81 && pos < limit) {
+            len = input[pos++];
+            if (len < 128) return PALM_TLS_ARMLET_ERROR;
+        } else if (len == 0x82 && limit - pos >= 2) {
+            len = ((u32)input[pos] << 8) | input[pos + 1];
+            pos += 2;
+            if (len < 256 || len > 32767) return PALM_TLS_ARMLET_ERROR;
+        } else if (len >= 128) return PALM_TLS_ARMLET_ERROR;
+        if (len > limit - pos) return PALM_TLS_ARMLET_ERROR;
+        WriteBigEndian32(out, offset);
+        WriteBigEndian32(out + 4, pos);
+        WriteBigEndian32(out + 8, len);
+        out += 12;
+        if (flags & 0x40U) {
+            if (depth == 4) return PALM_TLS_ARMLET_ERROR;
+            end[++depth] = pos + len;
+            continue;
+        }
+        pos += len;
+        if (optional > 1) {
+            /* The template uses numbered choices 2 and 3. Unlike absent
+             * items, alternatives skipped after a match stay zeroed. */
+            choices |= 1U << optional;
+            while (i + 1 < PALM_TLS_ARMLET_CERT_ITEMS &&
+                   items[4 * (i + 1) + 3] == optional) {
+                WriteBigEndian32(out, 0);
+                WriteBigEndian32(out + 4, 0);
+                WriteBigEndian32(out + 8, 0);
+                out += 12;
+                i++;
+            }
+        }
+    }
+    while (depth) {
+        if (pos != end[depth--]) return PALM_TLS_ARMLET_ERROR;
+    }
+    return choices == ((1U << 2) | (1U << 3)) ?
+        PALM_TLS_ARMLET_SUCCESS : PALM_TLS_ARMLET_ERROR;
+}
+
 ARMLET_ENTRY_ATTRIBUTES
 u32 PalmTlsArmletEntry(const void *emulStateP, void *userDataP,
                        void *call68KFuncP)
@@ -4670,6 +4758,10 @@ u32 PalmTlsArmletEntry(const void *emulStateP, void *userDataP,
     if (requestP[3] == PALM_TLS_ARMLET_COMMAND_PEM_PREFIX)
         return PemPrefix(ARMLET_POINTER(ReadBigEndian32(leftP)),
                          ReadBigEndian32(leftP + 4));
+    if (requestP[3] == PALM_TLS_ARMLET_COMMAND_CERT_ITEMS) {
+        if (requestP[1] || requestP[2]) return PALM_TLS_ARMLET_ERROR;
+        return CertItems(leftP, outputP);
+    }
 #ifndef PALM_ARMLET_HOST_TEST
     if (requestP[3] == PALM_TLS_ARMLET_COMMAND_RSA_MULTIPLY ||
         requestP[3] == PALM_TLS_ARMLET_COMMAND_RSA_REDUCE) {

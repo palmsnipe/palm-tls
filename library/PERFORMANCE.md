@@ -1,5 +1,20 @@
 # PalmTLS performance review
 
+## ARM X.509 template scan after d007405
+
+With eight trust anchors, the Full ARM library's mean cold TLS 1.3
+open fell from 138.25 to 132.50 ms on the Tungsten E2 emulator (4.16%)
+and from 145.00 to 142.00 ms on the Palm TX emulator (2.07%). The
+comparison includes both P-256 and RSA-2048 issuers. The TX RSA subset
+averaged 1 ms slower. Warm and resumed differences were small.
+
+In a separate 32-root profile, moving the outer X.509 template walk
+to ARM reduced trust setup by 17.0 ms on E2 and 17.5 ms on TX. Mean
+engine load plus handshake fell from 234.5 to 215.5 ms on E2 and
+235.5 to 221.0 ms on TX. Full ARM grew 1,868 bytes.
+
+[Paired opens, issuer breakdown and linked parser checks](bench/baselines/2026-12-14-arm-trust/)
+
 ## ARM optimizations after bb498d3
 
 Each row compares the ARM instructions for one workload with its preceding

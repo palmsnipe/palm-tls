@@ -1,0 +1,92 @@
+diff --git a/wolfcrypt/src/asn.c b/wolfcrypt/src/asn.c
+--- a/wolfcrypt/src/asn.c
++++ b/wolfcrypt/src/asn.c
+@@ -23510,6 +23510,75 @@
+ /* Number of items in ASN template for an X509 certificate. */
+ #define x509CertASN_Length (sizeof(x509CertASN) / sizeof(ASNItem))
+
++#ifdef PALM_WOLFSSL_PARSED_CA_CACHE
++/* Only the fixed outer certificate template uses the native structural walk.
++ * No dynamic tag choices or MP integers occur in this template. The ARMlet
++ * reads the compiler's actual four-byte entries, including the two bitfields.
++ * Leave all field validation and storage to the wolfSSL helpers. */
++static int PalmGetCertItems(ASNGetData* data, const byte* input,
++                            word32* inOutIdx, word32 length)
++{
++    const word32* fields = NULL;
++    const byte* layout = (const byte*)x509CertASN;
++    int i;
++
++    if (sizeof(ASNItem) == 4 && x509CertASN_Length == 32 &&
++        layout[2] == 0xc0 && layout[X509CERTASN_IDX_TBS_SUBJECT_SEQ*4+2] == 0x80)
++        fields = PalmTlsArmletCertItems(input, length, *inOutIdx, layout);
++    if (fields == NULL)
++        return GetASN_Items(x509CertASN, data, x509CertASN_Length, 1,
++                            input, inOutIdx, length);
++
++    /* The table is borrowed from the synchronous ARM request. The helpers
++     * below only validate bytes, look up OIDs and fill ASNGetData. */
++    for (i = 0; i < (int)x509CertASN_Length; i++, fields += 3) {
++        const ASNItem* item = &x509CertASN[i];
++        word32 idx = fields[1];
++        int len = (int)fields[2];
++        int zeroPadded = 0;
++        int err;
++
++        data[i].offset = fields[0];
++        data[i].length = fields[2];
++        if (idx == 0)
++            continue;
++        data[i].tag = input[fields[0]];
++        if (item->headerOnly) {
++            data[i].data.ref.data = input + idx;
++            data[i].data.ref.length = fields[2];
++            continue;
++        }
++        if (item->tag == ASN_INTEGER) {
++            err = GetASN_Integer(input, idx, len, 0);
++            if (err != 0)
++                return err;
++            if (len > 1 && input[idx] == 0) {
++                zeroPadded = 1;
++                idx++;
++                len--;
++            }
++        }
++        else if (item->tag == ASN_BIT_STRING) {
++            err = GetASN_BitString(input, idx, len);
++            if (err != 0)
++                return err;
++            idx++;
++            len--;
++        }
++        else if (item->tag == ASN_OBJECT_ID) {
++            err = GetASN_ObjectId(input, idx, len);
++            if (err != 0)
++                return err;
++        }
++        err = GetASN_StoreData(item, &data[i], input, idx, len, zeroPadded);
++        if (err != 0)
++            return err;
++    }
++    *inOutIdx = (word32)(data[0].data.ref.data - input) + data[0].length;
++    return 0;
++}
++#endif
++
+ /* Check the data data.
+  *
+  * @param [in] dataASN   ASN template dynamic data item.
+@@ -23691,8 +23760,12 @@
+                 oidCurveType);
+         GetASN_OID(&dataASN[X509CERTASN_IDX_SIGALGO_OID], oidSigType);
+         /* Parse the X509 certificate. */
++#ifdef PALM_WOLFSSL_PARSED_CA_CACHE
++        ret = PalmGetCertItems(dataASN, cert->source, &cert->srcIdx, cert->maxIdx);
++#else
+         ret = GetASN_Items(x509CertASN, dataASN, x509CertASN_Length, 1,
+                            cert->source, &cert->srcIdx, cert->maxIdx);
++#endif
+ #ifdef WOLFSSL_CLANG_TIDY
+         /* work around clang-tidy false positive re cert->source. */
+         if ((ret == 0) && (cert->source == NULL)) {

@@ -47,6 +47,8 @@ extern void PalmTlsEcdheProfileLeave(void);
 extern void PalmTlsTrustProfileEnter(unsigned short phase);
 extern void PalmTlsTrustProfileLeave(void);
 #ifdef PALM_WOLFSSL_PARSED_CA_CACHE
+extern const unsigned long *PalmTlsArmletCertItems(const unsigned char *,
+    unsigned long, unsigned long, const unsigned char *);
 extern int PalmTlsArmletCertHash(const unsigned char *, unsigned long,
     unsigned char *);
 extern unsigned long PalmTlsArmletPemPrefix(const unsigned char *, unsigned long);

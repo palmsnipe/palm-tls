@@ -439,6 +439,123 @@ def relocation_groups(backend):
     return cases
 
 
+def x509_layout(backend):
+    # x509CertASN from the linked 68K TLS 1.3 engine (WC_RSA_PSS enabled).
+    # Each four-byte item is depth, tag, constructed/header flags, optional.
+    template = bytes.fromhex('''
+        0010c000 0110c000 0280c001 03020000 02020000 0210c000 03060000 03050002
+        03108002 02108000 0210c000 03170002 03180002 03170003 03180003 02108000
+        0210c000 0310c000 04060000 04050002 04060002 04108002 03030000 02810001
+        02820001 0283c001 03108000 0110c000 02060000 02050002 02108002 01030000
+    ''')
+    base = backend.DATA + 0x2000 if isinstance(backend, Arm) else 0
+    count = 0
+
+    # Record the expected spans while encoding, independently of the scanner.
+    # Missing optional items retain their cursor. Unvisited choice siblings
+    # have no record and must come back entirely zero, even on reused scratch.
+    def missing(*rows):
+        return b'', {i: (0, 0, 0) for i in rows}
+
+    def item(row, tag, *children):
+        body = b''.join(part if isinstance(part, bytes) else part[0] for part in children)
+        n = len(body)
+        if n < 128:
+            length = bytes([n])
+        elif n < 256:
+            length = bytes([0x81, n])
+        else:
+            length = struct.pack('>BH', 0x82, n)
+        header = bytes([tag]) + length
+        pos = len(header)
+        spans = {row: (0, pos, n)}
+        for part in children:
+            if isinstance(part, bytes):
+                pos += len(part)
+                continue
+            for i, (off, start, size) in part[1].items():
+                spans[i] = pos + off, pos + start if start else 0, size
+            pos += len(part[0])
+        return header + body, spans
+
+    def certificate(name_size, rsa=False):
+        # Opaque field bodies are intentional. Value validation belongs to wolfSSL.
+        def algorithm(i):
+            params = item(i + 2, 5, b'') if rsa else missing(i + 2, i + 3)
+            return item(i, 0x30, item(i + 1, 6, b'\x2a\x03\x04'), params)
+
+        version = missing(2, 3) if rsa else item(2, 0xa0, item(3, 2, b'\x02'))
+        validity = item(10, 0x30, item(11, 0x17, b'200101000000Z'),
+                        missing(13), item(14, 0x18, b'20500101000000Z'))
+        params = (item(19, 5),) if rsa else (missing(19), item(20, 6, b'\x2a\x03\x05'))
+        spki = item(16, 0x30, item(17, 0x30, item(18, 6, b'\x2a\x03\x04'), *params),
+                    item(22, 3, b'\x00\xff'))
+        extras = (item(23, 0x81, b'a'), item(24, 0x82, b'b'), missing(25, 26)) if rsa else (
+            missing(23, 24), item(25, 0xa3, item(26, 0x30, b'ext')))
+        tbs = item(1, 0x30, version, item(4, 2, b'\x01'), algorithm(5), item(9, 0x30),
+                   validity, item(15, 0x30, bytes(name_size)), spki, *extras)
+        return item(0, 0x30, tbs, algorithm(27), item(31, 3, b'\x00\xff'))
+
+    def check(der, spans=None, skew=0, start=0, reserved=(0, 0), override=None):
+        nonlocal count
+        src, table = 160 + skew, 8 + (3 - skew)
+        memory = bytearray(b'\xa5' * (src + start) + der + b'\xa5' * 16)
+        memory[table:table + len(template)] = template
+        data = request(25)
+        data[1:3] = bytes(reserved)
+        struct.pack_into('>4I', data, LEFT, base + src, start + len(der), start, base + table)
+        if override is not None:
+            index, value = override
+            struct.pack_into('>I', data, LEFT + 4 * index, value)
+        data[OUTPUT:] = b'\xa5' * (REQUEST_SIZE - OUTPUT)
+        before, expected = memory.copy(), data.copy()
+        status = invoke_with_memory(backend, data, skew, memory)
+        assert memory == before and data[:OUTPUT] == expected[:OUTPUT]
+        assert data[OUTPUT + 384:] == expected[OUTPUT + 384:]
+        if spans is None:
+            assert status == ERROR, (len(der), skew, reserved)
+        else:
+            assert status == SUCCESS, (len(der), skew, start)
+            expected[OUTPUT:OUTPUT + 384] = bytes(384)
+            for i, (off, pos, size) in spans.items():
+                struct.pack_into('>3I', expected, OUTPUT + 12 * i,
+                                 start + off, start + pos if pos else 0, size)
+            assert data == expected, (len(der), skew, start)
+        count += 1
+
+    for size, rsa, skew in itertools.product((0, 127, 128, 255, 256), (False, True), range(4)):
+        check(*certificate(size, rsa), skew=skew, start=(skew + size) % 4)
+    der, spans = certificate(256)
+    # A caller can parse a slice of a larger buffer. The outer sequence
+    # determines the next index. wolfSSL decides whether to allow a suffix.
+    check(der + b'after', spans, skew=1, start=5)
+    for override in ((0, 0), (0, 0xfffffffe), (2, len(der)), (2, len(der) + 1),
+                     (3, 0), (3, 0xfffffffe)):
+        check(der, override=override)
+    for n in range(len(der)):
+        check(der[:n], skew=n % 4)
+    for reserved in ((1, 0), (0, 1)):
+        check(der, reserved=reserved)
+    # Invalid tag or constructed bit, child too short or too long for its
+    # container, and indefinite, nonminimal or oversized length encodings.
+    for row in (0, 1, 3, 4, 6, 9, 10, 11, 14, 15, 16, 22, 26, 31):
+        offset, content, _ = spans[row]
+        check(der[:offset] + bytes([der[offset] ^ 0x20]) + der[offset + 1:])
+        check(der[:content - 1] + bytes([der[content - 1] ^ 1]) + der[content:])
+    # Make the outer length the only defect. Each body still contains the
+    # full set of correctly sized children.
+    for size in (0, 128, 256):
+        der, spans = certificate(size)
+        _, pos, n = spans[0]
+        body = der[pos:]
+        check(b'\x30\x80' + body + b'\0\0')
+        check(bytes([0x30, 0x80 + pos - 1]) + n.to_bytes(pos - 1, 'big') + body)
+    overhead = spans[0][2] - size
+    check(*certificate(32767 - overhead))
+    check(certificate(32768 - overhead)[0])
+    return count
+
+
 def public_pem(backend):
     base = backend.DATA + 0x2000 if isinstance(backend, Arm) else 0
     count = 0
@@ -1736,6 +1853,7 @@ def main():
         poly_padded(backend)
     relocation_cases = relocation_groups(backend)
     pem_cases = public_pem(backend)
+    x509_cases = x509_layout(backend)
     chacha_records = chacha(backend, rng)
     records = aes(backend, rng)
     whole_records = aes_whole(backend, random.Random(0x47434d))
@@ -1767,7 +1885,7 @@ def main():
           f'{signatures} ECDSA valid/tampered cases, {ed_fields} Ed25519 field cases, '
           f'{products} generic products, {public_cases} public-key arithmetic cases, '
           f'{rsa_cases} RSA-65537 cases, {pem_cases} public PEM cases, '
-          f'{relocation_cases} relocation groups, '
+          f'{x509_cases} X.509 layouts, {relocation_cases} relocation groups, '
           f'{sha256_cases} SHA-256 vectors, '
           f'{sha_cases} SHA-384/512 vectors, '
           f'{hmac_cases} HMAC-SHA256 and {hmac384_cases} HMAC-SHA384 vectors; '

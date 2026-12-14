@@ -88,6 +88,7 @@ patches=(
   wolfssl-palm-arm-x509.patch
   wolfssl-palm-arm-transcript-hash.patch
   wolfssl-palm-arm-gcm-key.patch
+  wolfssl-palm-arm-cert-items.patch
 )
 for patch_name in "${patches[@]}"; do
   apply_git_patch_once "$wolfssl" "$PALM_TLS_ROOT/patches/wolfssl/$patch_name" \
