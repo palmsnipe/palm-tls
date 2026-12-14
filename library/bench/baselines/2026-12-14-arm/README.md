@@ -113,3 +113,35 @@ message. Times are medians in µs per call including the guest wrapper.
 [Samples](records/paired-samples.csv) include ties and two slower AES
 pairs on the TX. [Verification hashes](records/paired-checks.json)
 identify the paired resources and the exported guest data.
+
+## 4. P-256 field multiplication
+
+The first product row loads four limbs together. Subsequent rows reuse
+the register whose low limb has just been stored, fitting three source
+limbs in each load. This removes nine instructions per multiplication
+without changing the multiply operands or carry order. The image shrank
+by 40 bytes. [Stack depths](p256-stack.csv) stayed the same.
+
+[Instruction counts](p256-count.csv) fell from 44,264 to 43,112 for 128
+field multiplies, 1,003,474 to 989,191 for general affine multiplication
+and 991,286 to 974,339 for valid ECDSA verification. The field and
+private-scalar trace checks passed on both PXA models. The [window
+checks](p256/window-checks.csv) and [key generation traces](p256/keygen-traces.csv)
+also passed on TI925T.
+
+The [paired medians](p256/paired-summary.csv) for general affine multiplication
+fell by 0.6% on E2 and 1.8% on TX. Only five of ten pairs on each board
+were faster. The unchanged order operation varied by a similar amount,
+so the timing alone is inconclusive. See [samples](p256/paired-samples.csv)
+and [run checks](p256/paired-checks.json).
+
+```sh
+probe=$base/2026-12-08-arm-p256/count-p256.py
+python3 "$probe" "$before" "$after"
+python3 "$probe" "$before" "$after" --stack
+python3 "$probe" "$before" "$after" --traces
+python3 "$base/2026-12-11-arm-p256-window/check-windows.py" "$after" "$b/armlet.o"
+python3 "$base/2026-12-11-arm-p256-keygen/trace-keygen.py" "$after"
+python3 "$base/2026-12-11-arm-p256-public-inverse/paired.py" "$work" "$a/PalmTLSArm.prc" "$b/PalmTLSArm.prc"
+# Recheck the guest data with --mode check.
+```

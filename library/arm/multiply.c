@@ -2721,7 +2721,9 @@ static void FeReduceWide(Fe256 *resultP, u32 *accumulatorP)
 
 /* Keep eight running product limbs in r4-r11. Each row consumes one
  * multiplier word, commits its low limb to the stack, and reuses that
- * register for the new top limb. lr holds zero between products.
+ * register for the new top limb. Between the store and that final
+ * product, t0 (r4-r11) can hold the middle word of each three-word
+ * load. lr holds zero between products after the first row.
  * (B-1)^2 + 2*(B-1) = B^2-1, so every multiply-add fits in 64 bits. */
 #define FE_PRODUCT_LIMB(word, src, high) \
     "adds " #word ", " #word ", r0\n\t" \
@@ -2737,14 +2739,13 @@ static void FeReduceWide(Fe256 *resultP, u32 *accumulatorP)
     "umlal " #t0 ", r0, r3, r2\n\t" \
     "str " #t0 ", [sp, #" #offset "]\n\t" \
     FE_PRODUCT_LIMB(t1, r12, r0) \
-    "ldmia r1!, {r3, r12}\n\t" \
+    "ldmia r1!, {r3, " #t0 ", r12}\n\t" \
     FE_PRODUCT_LIMB(t2, r3, r0) \
-    FE_PRODUCT_LIMB(t3, r12, r0) \
-    "ldmia r1!, {r3, r12}\n\t" \
-    FE_PRODUCT_LIMB(t4, r3, r0) \
-    FE_PRODUCT_LIMB(t5, r12, r0) \
-    "ldmia r1!, {r3, r12}\n\t" \
-    FE_PRODUCT_LIMB(t6, r3, r0) \
+    FE_PRODUCT_LIMB(t3, t0, r0) \
+    FE_PRODUCT_LIMB(t4, r12, r0) \
+    "ldmia r1!, {r3, " #t0 ", r12}\n\t" \
+    FE_PRODUCT_LIMB(t5, r3, r0) \
+    FE_PRODUCT_LIMB(t6, t0, r0) \
     FE_PRODUCT_LIMB(t7, r12, t0)
 
 __attribute__((naked, noinline))
@@ -2754,30 +2755,29 @@ static void FeMultiply(Fe256 *resultP, const Fe256 *leftP, const Fe256 *rightP)
         "push {r0, r4-r11, lr}\n\t"
         "sub sp, sp, #64\n\t"
         "str r2, [sp, #32]\n\t"
-        "mov lr, #0\n\t"
         "ldr r2, [r2]\n\t"
-        /* The first row has a single carry chain. */
-        "ldmia r1!, {r3, r12}\n\t"
+        /* The first row has a single carry chain. Load four limbs
+         * at a time before the running product fills the registers. */
+        "ldmia r1!, {r3, r9-r11}\n\t"
         "umull r4, r5, r3, r2\n\t"
-        "umull r0, r6, r12, r2\n\t"
+        "umull r0, r6, r9, r2\n\t"
         "str r4, [sp]\n\t"
         "adds r5, r5, r0\n\t"
-        "ldmia r1!, {r3, r12}\n\t"
-        "umull r0, r7, r3, r2\n\t"
+        "umull r0, r7, r10, r2\n\t"
         "adcs r6, r6, r0\n\t"
-        "umull r0, r8, r12, r2\n\t"
+        "umull r0, r8, r11, r2\n\t"
         "adcs r7, r7, r0\n\t"
-        "ldmia r1!, {r3, r12}\n\t"
+        "ldmia r1!, {r3, r4, r12, lr}\n\t"
         "umull r0, r9, r3, r2\n\t"
         "adcs r8, r8, r0\n\t"
-        "umull r0, r10, r12, r2\n\t"
+        "umull r0, r10, r4, r2\n\t"
         "adcs r9, r9, r0\n\t"
-        "ldmia r1!, {r3, r12}\n\t"
-        "umull r0, r11, r3, r2\n\t"
+        "umull r0, r11, r12, r2\n\t"
         "adcs r10, r10, r0\n\t"
-        "umull r0, r4, r12, r2\n\t"
+        "umull r0, r4, lr, r2\n\t"
         "adcs r11, r11, r0\n\t"
         "adc r4, r4, #0\n\t"
+        "mov lr, #0\n\t"
 
         FE_PRODUCT_ROW(4, r5, r6, r7, r8, r9, r10, r11, r4)
         FE_PRODUCT_ROW(8, r6, r7, r8, r9, r10, r11, r4, r5)

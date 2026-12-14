@@ -1,0 +1,5 @@
+board,operation,baseline_ms,candidate_ms,change_percent,faster,tied,slower
+e2,p256_order,0.278320,0.273438,-1.75,5,3,2
+e2,p256_general_affine,12.343750,12.265625,-0.63,5,1,4
+tx,p256_order,0.312500,0.307617,-1.56,3,5,2
+tx,p256_general_affine,12.890625,12.656250,-1.82,5,1,4
