@@ -1,5 +1,16 @@
 # PalmTLS performance review
 
+## ARM optimizations after 0.1.16
+
+Each row compares a native call with the preceding build. PXA255 and
+PXA270 gave identical Unicorn instruction counts. Lower is better.
+
+| ARM operation | Before | After | Reduction |
+| --- | ---: | ---: | ---: |
+| ChaCha20-Poly1305 open, 63 bytes | 3,125 | 2,733 | 12.5% |
+
+[Measurements, package sizes and reproduction](bench/baselines/2026-12-14-arm/)
+
 ## PalmTLS 0.1.16 compared with 0.1.15
 
 Median repeat full opens on the stock m515 emulator fell from 5,065

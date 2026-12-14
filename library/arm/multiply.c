@@ -2001,7 +2001,29 @@ static void ChaChaCrypt(u32 *stateP, const u8 *inputP, u8 *outputP,
     }
     if (length != 0) {
         ChaChaBlock(stateP, stream);
-        for (index = 0; index < length; index++)
+        /* Only consume complete input words. For an in-place or equally
+         * aligned pair, peel up to three bytes and align the keystream
+         * with shifts. Its last word is still inside the 64-byte block. */
+        index = 0;
+        if (length >= 4U && ARMLET_ALIGNED(inputP) && ARMLET_ALIGNED(outputP)) {
+            const AliasU32 *in = (const AliasU32 *)inputP;
+            AliasU32 *out = (AliasU32 *)outputP;
+            for (u32 i = 0; i < length / 4U; i++)
+                out[i] = in[i] ^ stream[i];
+            index = length & ~3U;
+        } else if (length >= 8U && !ARMLET_ALIGNED(inputP) &&
+                   (((__UINTPTR_TYPE__)inputP ^ (__UINTPTR_TYPE__)outputP) & 3U) == 0) {
+            u32 head = 4U - ((__UINTPTR_TYPE__)inputP & 3U);
+            u32 shift = 8U * head;
+            const AliasU32 *in = (const AliasU32 *)(inputP + head);
+            AliasU32 *out = (AliasU32 *)(outputP + head);
+            for (; index < head; index++)
+                outputP[index] = inputP[index] ^ ((const u8 *)stream)[index];
+            for (u32 i = 0; i < (length - head) / 4U; i++)
+                out[i] = in[i] ^ (stream[i] >> shift) ^ (stream[i + 1] << (32U - shift));
+            index += (length - head) & ~3U;
+        }
+        for (; index < length; index++)
             outputP[index] = inputP[index] ^ ((const u8 *)stream)[index];
     }
     ClearSecret(stream, sizeof(stream));
@@ -2286,7 +2308,7 @@ static void ChaChaPolyTag(const u32 *polyKeyP, const u8 *aadP,
 static u32 ChaChaPoly(volatile u8 *fieldsP)
 {
     u32 state[16], polyKey[16];
-    u8 tag[16];
+    u32 tag[4];
     u32 decrypt = fieldsP[PALM_TLS_ARMLET_CHACHA_DECRYPT_OFFSET];
     u32 length = Load32(fieldsP + PALM_TLS_ARMLET_CHACHA_LENGTH_OFFSET);
     u32 aadLength = Load32(fieldsP + PALM_TLS_ARMLET_CHACHA_AAD_LENGTH_OFFSET);
@@ -2303,6 +2325,9 @@ static u32 ChaChaPoly(volatile u8 *fieldsP)
         ClearSecret(fieldsP + PALM_TLS_ARMLET_CHACHA_STATE_OFFSET, 64);
         return PALM_TLS_ARMLET_ERROR;
     }
+#if defined(__clang__)
+#pragma clang loop unroll_count(4)
+#endif
     for (index = 0; index < 16; index++)
         state[index] = Load32(fieldsP + PALM_TLS_ARMLET_CHACHA_STATE_OFFSET +
             index * 4U);
@@ -2310,9 +2335,14 @@ static u32 ChaChaPoly(volatile u8 *fieldsP)
     state[12] = 0;
     ChaChaBlock(state, polyKey);
     if (decrypt) {
-        ChaChaPolyTag(polyKey, aadP, aadLength, inputP, length, tag);
-        for (index = 0; index < 16; index++)
-            difference |= (u32)(tag[index] ^ tagFieldP[index]);
+        ChaChaPolyTag(polyKey, aadP, aadLength, inputP, length, (u8 *)tag);
+        if (ARMLET_ALIGNED(tagFieldP)) {
+            for (index = 0; index < 4; index++)
+                difference |= tag[index] ^ ((const volatile AliasU32 *)tagFieldP)[index];
+        } else {
+            for (index = 0; index < 16; index++)
+                difference |= (u32)(((const u8 *)tag)[index] ^ tagFieldP[index]);
+        }
         if (difference != 0) {
             status = PALM_TLS_ARMLET_AUTH_FAILED;
             goto cleanup;
@@ -2320,8 +2350,13 @@ static u32 ChaChaPoly(volatile u8 *fieldsP)
         ChaChaCrypt(state, inputP, outputP, length);
     } else {
         ChaChaCrypt(state, inputP, outputP, length);
-        ChaChaPolyTag(polyKey, aadP, aadLength, outputP, length, tag);
-        for (index = 0; index < 16; index++) tagFieldP[index] = tag[index];
+        ChaChaPolyTag(polyKey, aadP, aadLength, outputP, length, (u8 *)tag);
+        if (ARMLET_ALIGNED(tagFieldP)) {
+            for (index = 0; index < 4; index++)
+                ((volatile AliasU32 *)tagFieldP)[index] = tag[index];
+        } else {
+            for (index = 0; index < 16; index++) tagFieldP[index] = ((const u8 *)tag)[index];
+        }
     }
 cleanup:
     ClearSecret(state, sizeof(state));

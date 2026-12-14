@@ -1347,6 +1347,11 @@ def chacha(backend, rng):
         for aad in (0,13,32):
             make = lambda n: bytes(rng.getrandbits(8) for _ in range(n)).hex()
             vectors.append(dict(key=make(32),nonce=make(12),aad=make(aad),plaintext=make(size)))
+    # Cover each possible ChaCha20 remainder after a full block. Use
+    # all four in-place alignments below, including shifted stream words.
+    for tail in range(64):
+        vectors.append(dict(key=bytes(range(32)).hex(), nonce=tail.to_bytes(12, 'big').hex(),
+                            aad=bytes(13).hex(), plaintext=bytes(range(64 + tail)).hex()))
     # Exercise every Poly1305 tail length at every word offset, after
     # complete blocks in both the AAD and ciphertext. The two tails
     # need independent zero padding even when they would fit together.
@@ -1390,7 +1395,7 @@ def chacha(backend, rng):
         size = len(v['plaintext']) // 2
         if len(v['aad']) // 2 != 13:
             continue
-        if size in (64, 65, 511, 16384):
+        if 64 <= size < 128 or size in (511, 16384):
             cases.extend((v, src, None) for src in range(4))
         if size == 511:
             cases.extend((v, src, dst) for src in range(4) for dst in range(4))
@@ -1408,7 +1413,7 @@ def chacha(backend, rng):
                 put(off,value)
             tag = bytes.fromhex(v['tag'])
             data[LEFT+88:LEFT+104] = tag if decrypt else bytes(b ^ 0xff for b in tag)
-            if tamper: data[LEFT+88] ^= 1
+            if tamper: data[LEFT+88+(i % 16)] ^= 1
             memory[:] = bytes([0xa5])*len(memory)
             source = bytes.fromhex(v['ciphertext' if decrypt else 'plaintext'])
             memory[inp:inp+size] = source

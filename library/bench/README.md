@@ -1,5 +1,7 @@
 # PalmTLS performance benchmarks
 
+[ARM measurements after 0.1.16](baselines/2026-12-14-arm/)
+
 Run from the repository root. The host and Palm runners use the same workload
 and byte-level ARMlet ABI. The primitive suite below requires no network.
 The separate TLS handshake suite uses a local server.
