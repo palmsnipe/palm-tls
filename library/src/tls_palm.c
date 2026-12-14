@@ -103,6 +103,18 @@ struct tm *WolfPalmGmtime(const time_t *timerP, struct tm *resultP)
     return resultP;
 }
 
+#ifdef PALM_WOLFSSL_PARSED_CA_CACHE
+/* Only explicit trust loads have a fixed clock. Peer certificates must
+ * still sample the current time using wolfSSL's normal checks. */
+const struct tm *WolfPalmTrustDate(void)
+{
+    if (!TrustClockP || TrustClockP->now <= 0) return NULL;
+    if (TrustClockP->converted != TrustClockP->now)
+        return WolfPalmGmtime(&TrustClockP->now, &TrustClockP->date);
+    return &TrustClockP->date;
+}
+#endif
+
 void *WolfPalmMalloc(unsigned long size)
 {
     void *memoryP = MemPtrNew((UInt32)size);

@@ -1,5 +1,7 @@
 #include <PalmOS.h>
 #include <PceNativeCall.h>
+#include <stddef.h>
+#include <time.h>
 #include <wolfssl/wolfcrypt/tfm.h>
 #include <wolfssl/wolfcrypt/error-crypt.h>
 
@@ -460,25 +462,53 @@ static Boolean RunOrderKnownAnswer(void)
 }
 
 #if defined(PALM_WOLFSSL_WIDE_CERTS) && !defined(PALM_WOLFSSL_BROWSER)
+/* The native reader consumes the first nine 16-bit calendar fields. */
+_Static_assert(sizeof(int) == 2 && offsetof(struct tm, tm_sec) == 0 &&
+    offsetof(struct tm, tm_min) == 2 && offsetof(struct tm, tm_hour) == 4 &&
+    offsetof(struct tm, tm_mday) == 6 && offsetof(struct tm, tm_mon) == 8 &&
+    offsetof(struct tm, tm_year) == 10 && offsetof(struct tm, tm_wday) == 12 &&
+    offsetof(struct tm, tm_yday) == 14 && offsetof(struct tm, tm_isdst) == 16,
+    "unexpected Palm UTC calendar layout");
+
 /* Borrow the existing request until the caller finishes filling ASNGetData.
  * Only the synchronous template decoder consumes this result. */
 const UInt32 *PalmTlsArmletCertItems(const UInt8 *input, UInt32 length,
-                                    UInt32 start, const UInt8 *items)
+                                    UInt32 start, const UInt8 *items, int *datesValid)
 {
     PalmTlsArmletMultiplyRequest *requestP = gRequestP;
-    _Static_assert(PALM_TLS_ARMLET_CERT_ITEMS * 3 * sizeof(UInt32) <=
+    _Static_assert(PALM_TLS_ARMLET_TRUST_DATE_OFFSET + sizeof(UInt32) <=
         sizeof(requestP->output), "certificate item table must fit");
     if (!gArmletEnabled || !requestP || !input || start >= length) return 0;
+    const struct tm *clock = datesValid ? WolfPalmTrustDate() : NULL;
     requestP->version = PALM_TLS_ARMLET_VERSION;
     requestP->leftUsed = requestP->rightUsed = 0;
-    requestP->command = PALM_TLS_ARMLET_COMMAND_CERT_ITEMS;
+    requestP->command = clock ? PALM_TLS_ARMLET_COMMAND_TRUST_ITEMS :
+                               PALM_TLS_ARMLET_COMMAND_CERT_ITEMS;
     PutRequest32(requestP->left, (UInt32)input);
     PutRequest32(requestP->left + 4, length);
     PutRequest32(requestP->left + 8, start);
     PutRequest32(requestP->left + 12, (UInt32)items);
+    if (clock)
+        MemMove(requestP->left + 16, clock, PALM_TLS_ARMLET_CLOCK_BYTES);
     if (PceNativeCall(gArmletEntryP, requestP) != PALM_TLS_ARMLET_SUCCESS)
         return 0;
+    if (clock)
+        *datesValid = ((const UInt32 *)requestP->output)[PALM_TLS_ARMLET_CERT_ITEMS * 3] == 1;
     return (const UInt32 *)requestP->output;
+}
+
+int PalmTlsArmletAnchorDates(const void *dates)
+{
+    PalmTlsArmletMultiplyRequest *requestP = gRequestP;
+    if (!gArmletEnabled || !requestP || !dates) return 0;
+    const struct tm *clock = WolfPalmTrustDate();
+    if (!clock) return 0;
+    requestP->version = PALM_TLS_ARMLET_VERSION;
+    requestP->leftUsed = requestP->rightUsed = 0;
+    requestP->command = PALM_TLS_ARMLET_COMMAND_ANCHOR_DATES;
+    PutRequest32(requestP->left, (UInt32)dates);
+    MemMove(requestP->left + 4, clock, PALM_TLS_ARMLET_CLOCK_BYTES);
+    return PceNativeCall(gArmletEntryP, requestP) == PALM_TLS_ARMLET_SUCCESS;
 }
 
 /* Copy the complete table before value decoding can reuse the request

@@ -17,6 +17,11 @@ void WolfPalmTrustClockBegin(PalmTlsTrustClock *clockP);
 void WolfPalmTrustClockEnd(void);
 #endif
 
+#if defined(PALM_WOLFSSL_PARSED_CA_CACHE) || defined(PALM_WOLFSSL_WIDE_CERTS)
+struct tm;
+const struct tm *WolfPalmTrustDate(void);
+#endif
+
 void *WolfPalmMalloc(unsigned long size);
 void WolfPalmFree(void *pointerP);
 void *WolfPalmRealloc(void *pointerP, unsigned long size);

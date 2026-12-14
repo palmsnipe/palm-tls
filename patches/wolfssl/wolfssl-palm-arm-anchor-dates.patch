@@ -1,0 +1,96 @@
+diff --git a/wolfcrypt/src/asn.c b/wolfcrypt/src/asn.c
+--- a/wolfcrypt/src/asn.c
++++ b/wolfcrypt/src/asn.c
+@@ -23610,7 +23610,7 @@
+  * reads the compiler's actual four-byte entries, including the two bitfields.
+  * Leave all field validation and storage to the wolfSSL helpers. */
+ static int PalmGetCertItems(ASNGetData* data, const byte* input,
+-                            word32* inOutIdx, word32 length)
++                            word32* inOutIdx, word32 length, int* datesValid)
+ {
+     const word32* fields = NULL;
+     const byte* layout = (const byte*)x509CertASN;
+@@ -23618,7 +23618,8 @@
+
+     if (sizeof(ASNItem) == 4 && x509CertASN_Length == 32 &&
+         layout[2] == 0xc0 && layout[X509CERTASN_IDX_TBS_SUBJECT_SEQ*4+2] == 0x80)
+-        fields = PalmTlsArmletCertItems(input, length, *inOutIdx, layout);
++        fields = PalmTlsArmletCertItems(input, length, *inOutIdx, layout,
++                                         datesValid);
+     if (fields == NULL)
+         return GetASN_Items(x509CertASN, data, x509CertASN_Length, 1,
+                             input, inOutIdx, length);
+@@ -23769,6 +23770,9 @@
+     word32 pubKeyEnd = 0;
+     int done = 0;
+     int decodeIssuer = 1;
++#ifdef PALM_WOLFSSL_PARSED_CA_CACHE
++    int palmDatesValid = 0;
++#endif
+ #ifdef PALM_REUSE_ECC_SPKI
+     word32 namedCurve = 0;
+ #endif
+@@ -23855,7 +23859,17 @@
+         GetASN_OID(&dataASN[X509CERTASN_IDX_SIGALGO_OID], oidSigType);
+         /* Parse the X509 certificate. */
+ #ifdef PALM_WOLFSSL_PARSED_CA_CACHE
+-        ret = PalmGetCertItems(dataASN, cert->source, &cert->srcIdx, cert->maxIdx);
++        /* Only the synchronous anchor import supplies a fixed clock.
++         * Use the original checks for all but a positive result from the
++         * exact validity entries of this template. */
++        ret = PalmGetCertItems(dataASN, cert->source, &cert->srcIdx, cert->maxIdx,
++        #if defined(USE_WOLF_VALIDDATE) && !defined(WOLFSSL_BEFORE_DATE_CLOCK_SKEW) && \
++            !defined(WOLFSSL_AFTER_DATE_CLOCK_SKEW) && !defined(NO_ASN_TIME_CHECK)
++            X509CERTASN_IDX_TBS_VALIDITY_NOTB_UTC == 11 &&
++            X509CERTASN_IDX_TBS_VALIDITY_NOTA_GT == 14 ? &palmDatesValid : NULL);
++        #else
++            NULL);
++        #endif
+ #else
+         ret = GetASN_Items(x509CertASN, dataASN, x509CertASN_Length, 1,
+                            cert->source, &cert->srcIdx, cert->maxIdx);
+@@ -23911,7 +23925,11 @@
+         i = (dataASN[X509CERTASN_IDX_TBS_VALIDITY_NOTB_UTC].tag != 0)
+                 ? X509CERTASN_IDX_TBS_VALIDITY_NOTB_UTC
+                 : X509CERTASN_IDX_TBS_VALIDITY_NOTB_GT;
+-        if ((CheckDate(&dataASN[i], ASN_BEFORE) < 0) && (verify != NO_VERIFY) &&
++        if (
++        #ifdef PALM_WOLFSSL_PARSED_CA_CACHE
++                !palmDatesValid &&
++        #endif
++                (CheckDate(&dataASN[i], ASN_BEFORE) < 0) && (verify != NO_VERIFY) &&
+                 (verify != VERIFY_SKIP_DATE) && (! AsnSkipDateCheck)) {
+             badDate = ASN_BEFORE_DATE_E;
+         }
+@@ -23923,7 +23941,11 @@
+         i = (dataASN[X509CERTASN_IDX_TBS_VALIDITY_NOTA_UTC].tag != 0)
+                 ? X509CERTASN_IDX_TBS_VALIDITY_NOTA_UTC
+                 : X509CERTASN_IDX_TBS_VALIDITY_NOTA_GT;
+-        if ((CheckDate(&dataASN[i], ASN_AFTER) < 0) && (verify != NO_VERIFY) &&
++        if (
++        #ifdef PALM_WOLFSSL_PARSED_CA_CACHE
++                !palmDatesValid &&
++        #endif
++                (CheckDate(&dataASN[i], ASN_AFTER) < 0) && (verify != NO_VERIFY) &&
+                 (verify != VERIFY_SKIP_DATE) && (! AsnSkipDateCheck)) {
+             badDate = ASN_AFTER_DATE_E;
+         }
+diff --git a/src/ssl_certman.c b/src/ssl_certman.c
+--- a/src/ssl_certman.c
++++ b/src/ssl_certman.c
+@@ -3147,6 +3147,15 @@
+ {
+     const PalmAnchorDates* dates = (const PalmAnchorDates*)context;
+     time_t now = wc_Time(NULL);
++#if defined(USE_WOLF_VALIDDATE) && !defined(WOLFSSL_BEFORE_DATE_CLOCK_SKEW) && \
++    !defined(WOLFSSL_AFTER_DATE_CLOCK_SKEW)
++    /* These nodes are owned by the parsed trust cache. A failed or
++     * unsupported batch always runs the original checks at the same time. */
++    if (sizeof(PalmAnchorDates) == 80 && sizeof(dates->before) == 36 &&
++            sizeof(dates->beforeSize) == 2 && sizeof(dates->next) == 4 &&
++            PalmTlsArmletAnchorDates(dates))
++        return 1;
++#endif
+     for (; dates != NULL; dates = dates->next) {
+         if (!PalmAnchorDateIsValid(dates->before, dates->beforeSize, ASN_BEFORE, now) ||
+             !PalmAnchorDateIsValid(dates->after, dates->afterSize, ASN_AFTER, now))

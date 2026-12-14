@@ -4813,6 +4813,92 @@ static u32 CertItems(const volatile u8 *args, volatile u8 *out)
         PALM_TLS_ARMLET_SUCCESS : PALM_TLS_ARMLET_ERROR;
 }
 
+/* Compare calendar fields in wolfSSL's order without converting a
+ * certificate year to a Palm or Unix epoch. A zero day key is invalid. */
+typedef struct TrustTime {
+    u32 day;
+    u32 time;
+} TrustTime;
+
+static u32 TrustClock(const volatile u8 *tm, TrustTime *now)
+{
+    u32 sec = ReadDigit(tm, 0), min = ReadDigit(tm, 1), hour = ReadDigit(tm, 2);
+    u32 day = ReadDigit(tm, 3), month = ReadDigit(tm, 4), year = ReadDigit(tm, 5);
+    if (sec > 61 || min > 59 || hour > 23 || !day || day > 31 ||
+        month > 11 || year < 70 || year > 199 ||
+        ReadDigit(tm, 6) > 6 || ReadDigit(tm, 7) > 365)
+        return 0;
+    now->day = ((year + 1900) << 16) | ((month + 1) << 8) | day;
+    now->time = (hour << 16) | (min << 8) | sec;
+    return 1;
+}
+
+/* Only handle exact, seconds-precision Zulu encodings. A false result,
+ * including an expired or future anchor, requests the original checks. */
+static u32 TrustDate(const u8 *der, u32 size, const TrustTime *now, u32 before)
+{
+    if (!((size == 15 && der[0] == 0x17) || (size == 17 && der[0] == 0x18)) ||
+        der[1] != size - 2 || der[size - 1] != 'Z')
+        return 0;
+    u32 fields[7];
+    u32 first = size == 15 ? 1 : 0;
+    const u8 *digits = der + 2;
+    for (u32 i = first; i < 7; i++, digits += 2) {
+        u32 a = digits[0] - '0', b = digits[1] - '0';
+        if (a > 9 || b > 9) return 0;
+        fields[i] = a * 10 + b;
+    }
+    if (first) fields[0] = fields[1] >= 50 ? 19 : 20;
+    if (!fields[2] || fields[2] > 12 || !fields[3] || fields[3] > 31 ||
+        fields[4] > 23 || fields[5] > 59 || fields[6] > 59)
+        return 0;
+    u32 day = ((fields[0] * 100 + fields[1]) << 16) | (fields[2] << 8) | fields[3];
+    u32 time = (fields[4] << 16) | (fields[5] << 8) | fields[6];
+    if (day != now->day) return before ? day < now->day : day > now->day;
+    return before ? time <= now->time : time >= now->time;
+}
+
+/* The validated template's validity SEQUENCE (row 10) contains just the
+ * two time choices. Reuse its bounds and the existing certificate call. */
+static u32 TrustItems(const volatile u8 *args, volatile u8 *out)
+{
+    if (CertItems(args, out) != PALM_TLS_ARMLET_SUCCESS)
+        return PALM_TLS_ARMLET_ERROR;
+    const volatile u8 *validity = out + 10 * 12;
+    u32 pos = ReadBigEndian32(validity + 4);
+    u32 size = ReadBigEndian32(validity + 8);
+    TrustTime now;
+    u32 valid = 0;
+    if (pos && size >= 30 && size <= 34 && TrustClock(args + 16, &now)) {
+        const u8 *pair = ARMLET_POINTER(ReadBigEndian32(args)) + pos;
+        u32 n = pair[1] + 2U;
+        valid = n < size && TrustDate(pair, n, &now, 1) &&
+                TrustDate(pair + n, size - n, &now, 0);
+    }
+    WriteBigEndian32(out + PALM_TLS_ARMLET_TRUST_DATE_OFFSET, valid);
+    return PALM_TLS_ARMLET_SUCCESS;
+}
+
+/* Read only the cache's privately owned list, never links from the DER.
+ * A node holds next, two 36-byte DER slots and two 16-bit lengths. */
+static u32 AnchorDates(const volatile u8 *args)
+{
+    u32 address = ReadBigEndian32(args);
+    TrustTime now;
+    if (!TrustClock(args + 4, &now)) return PALM_TLS_ARMLET_ERROR;
+    for (u32 i = 0; i < PALM_TLS_ARMLET_MAX_ANCHOR_DATES; i++) {
+        if (!AddressRangeValid(address, PALM_TLS_ARMLET_ANCHOR_DATE_BYTES))
+            return PALM_TLS_ARMLET_ERROR;
+        const u8 *node = ARMLET_POINTER(address);
+        if (!TrustDate(node + 4, ReadDigit(node + 76, 0), &now, 1) ||
+            !TrustDate(node + 40, ReadDigit(node + 76, 1), &now, 0))
+            return PALM_TLS_ARMLET_ERROR;
+        address = ReadBigEndian32(node);
+        if (!address) return PALM_TLS_ARMLET_SUCCESS;
+    }
+    return PALM_TLS_ARMLET_ERROR;
+}
+
 ARMLET_ENTRY_ATTRIBUTES
 u32 PalmTlsArmletEntry(const void *emulStateP, void *userDataP,
                        void *call68KFuncP)
@@ -4893,6 +4979,14 @@ u32 PalmTlsArmletEntry(const void *emulStateP, void *userDataP,
     if (requestP[3] == PALM_TLS_ARMLET_COMMAND_CERT_NAME) {
         if (requestP[1] || requestP[2]) return PALM_TLS_ARMLET_ERROR;
         return CertName(leftP, outputP);
+    }
+    if (requestP[3] == PALM_TLS_ARMLET_COMMAND_TRUST_ITEMS) {
+        if (requestP[1] || requestP[2]) return PALM_TLS_ARMLET_ERROR;
+        return TrustItems(leftP, outputP);
+    }
+    if (requestP[3] == PALM_TLS_ARMLET_COMMAND_ANCHOR_DATES) {
+        if (requestP[1] || requestP[2]) return PALM_TLS_ARMLET_ERROR;
+        return AnchorDates(leftP);
     }
 #ifndef PALM_ARMLET_HOST_TEST
     if (requestP[3] == PALM_TLS_ARMLET_COMMAND_RSA_MULTIPLY ||

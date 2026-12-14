@@ -480,15 +480,20 @@ def x509_layout(backend):
             pos += len(part[0])
         return header + body, spans
 
-    def certificate(name_size, rsa=False):
+    def certificate(name_size, rsa=False, before=(0x17, b'200101000000Z'),
+                    after=(0x18, b'20500101000000Z')):
         # Opaque field bodies are intentional. Value validation belongs to wolfSSL.
         def algorithm(i):
             params = item(i + 2, 5, b'') if rsa else missing(i + 2, i + 3)
             return item(i, 0x30, item(i + 1, 6, b'\x2a\x03\x04'), params)
 
+        def date(row, field):
+            if field[0] == 0x17:
+                return (item(row, *field),)
+            return missing(row), item(row + 1, *field)
+
         version = missing(2, 3) if rsa else item(2, 0xa0, item(3, 2, b'\x02'))
-        validity = item(10, 0x30, item(11, 0x17, b'200101000000Z'),
-                        missing(13), item(14, 0x18, b'20500101000000Z'))
+        validity = item(10, 0x30, *date(11, before), *date(13, after))
         params = (item(19, 5),) if rsa else (missing(19), item(20, 6, b'\x2a\x03\x05'))
         spki = item(16, 0x30, item(17, 0x30, item(18, 6, b'\x2a\x03\x04'), *params),
                     item(22, 3, b'\x00\xff'))
@@ -498,14 +503,17 @@ def x509_layout(backend):
                    validity, item(15, 0x30, bytes(name_size)), spki, *extras)
         return item(0, 0x30, tbs, algorithm(27), item(31, 3, b'\x00\xff'))
 
-    def check(der, spans=None, skew=0, start=0, reserved=(0, 0), override=None):
+    def check(der, spans=None, skew=0, start=0, reserved=(0, 0), override=None,
+              clock=None, valid=True):
         nonlocal count
         src, table = 160 + skew, 8 + (3 - skew)
         memory = bytearray(b'\xa5' * (src + start) + der + b'\xa5' * 16)
         memory[table:table + len(template)] = template
-        data = request(25)
+        data = request(25 if clock is None else 28)
         data[1:3] = bytes(reserved)
         struct.pack_into('>4I', data, LEFT, base + src, start + len(der), start, base + table)
+        if clock is not None:
+            struct.pack_into('>9h', data, LEFT + 16, *clock)
         if override is not None:
             index, value = override
             struct.pack_into('>I', data, LEFT + 4 * index, value)
@@ -513,7 +521,8 @@ def x509_layout(backend):
         before, expected = memory.copy(), data.copy()
         status = invoke_with_memory(backend, data, skew, memory)
         assert memory == before and data[:OUTPUT] == expected[:OUTPUT]
-        assert data[OUTPUT + 384:] == expected[OUTPUT + 384:]
+        end = OUTPUT + (384 if clock is None else 388)
+        assert data[end:] == expected[end:]
         if spans is None:
             assert status == ERROR, (len(der), skew, reserved)
         else:
@@ -522,7 +531,9 @@ def x509_layout(backend):
             for i, (off, pos, size) in spans.items():
                 struct.pack_into('>3I', expected, OUTPUT + 12 * i,
                                  start + off, start + pos if pos else 0, size)
-            assert data == expected, (len(der), skew, start)
+            if clock is not None:
+                struct.pack_into('>I', expected, OUTPUT + 384, valid)
+            assert data == expected, (len(der), skew, start, clock, valid)
         count += 1
 
     for size, rsa, skew in itertools.product((0, 127, 128, 255, 256), (False, True), range(4)):
@@ -555,6 +566,101 @@ def x509_layout(backend):
     overhead = spans[0][2] - size
     check(*certificate(32767 - overhead))
     check(certificate(32768 - overhead)[0])
+    layouts = count
+    cached = x509_dates(backend, certificate, check)
+    return layouts, count - layouts, cached
+
+
+def x509_dates(backend, certificate, layout):
+    base = backend.DATA + 0x2000 if isinstance(backend, Arm) else 0
+    now = (20, 45, 19, 31, 0, 124, 3, 30, 0)
+    early = (0x17, b'500101000000Z')
+    late = (0x18, b'20991231235959Z')
+    count = 0
+
+    def tlv(tag, body):
+        return der_header(tag, len(body)) + body
+
+    def cached(entries, valid, clock=now, skew=0, reserved=(0, 0), link=0, head=None):
+        nonlocal count
+        # Non-contiguous PalmAnchorDates nodes with changing alignment.
+        src, stride = 8 + skew, 83
+        memory = bytearray(b'\xa5' * (src + stride * len(entries) + 16))
+        for i, (before, after) in enumerate(entries):
+            pos = src + i * stride
+            nxt = base + pos + stride if i + 1 < len(entries) else link
+            struct.pack_into('>I36s36sHH', memory, pos, nxt, before.ljust(36, b'\xa5'),
+                             after.ljust(36, b'\xa5'), len(before), len(after))
+        data = request(29)
+        data[1:3] = bytes(reserved)
+        struct.pack_into('>I9h', data, LEFT, base + src if head is None else head, *clock)
+        data[OUTPUT:] = b'\xa5' * (REQUEST_SIZE - OUTPUT)
+        original = data + memory
+        status = invoke_with_memory(backend, data, skew, memory)
+        assert data + memory == original
+        assert status == (SUCCESS if valid else ERROR), (len(entries), clock, skew, valid)
+        count += 1
+
+    def check(before, after, valid, clock=now, skew=0):
+        # The fused decode keeps its layout on date fallback. A cache hit
+        # requires every anchor to pass, with no writes to the linked list.
+        layout(*certificate(128, before=before, after=after), clock=clock,
+               valid=valid, skew=skew, start=(skew + 1) % 4)
+        cached([(tlv(*before), tlv(*after))], valid, clock, skew)
+
+    # Inclusive endpoints, all four date tag pairs, and the UTCTime pivot.
+    utc = (0x17, b'240131194520Z')
+    general = (0x18, b'20240131194520Z')
+    for before, after, skew in itertools.product((utc, general), (utc, general), range(4)):
+        check(before, after, True, skew=skew)
+    check(early, (0x17, b'491231235959Z'), True)
+    check((0x17, b'491231235959Z'), late, False)
+    check(early, (0x17, b'500101000000Z'), False)
+    check((0x17, b'991231235959Z'), (0x17, b'000101000000Z'), True,
+          (0, 0, 0, 1, 0, 100, 6, 0, 0))
+    check((0x17, b'240131194521Z'), late, False)
+    check(early, (0x18, b'20240131194519Z'), False)
+    check(late, early, False)
+    check(early, late, True, (0, 0, 0, 1, 0, 70, 0, 0, 0))
+    check(early, late, True, (59, 59, 23, 31, 11, 199, 6, 365, 0))
+    for sec in (60, 61):
+        check(early, late, True, (sec, *now[1:]))
+    for i, (lo, hi) in enumerate(((0, 61), (0, 59), (0, 23), (1, 31), (0, 11),
+                                  (70, 199), (0, 6), (0, 365))):
+        for bad in (lo - 1, hi + 1):
+            check(early, late, False, now[:i] + (bad,) + now[i + 1:])
+
+    # Each malformed date is on the correct side of the current year so
+    # a year-only shortcut would incorrectly return a positive result.
+    for body in (b'', b'01010000Z', b'0101000000', b'0101000000z', b'0101000000+0000',
+                 b'0101000000.0Z', b'01010000a0Z', b'0001000000Z', b'1301000000Z',
+                 b'0100000000Z', b'0132000000Z', b'0101240000Z', b'0101006000Z',
+                 b'0101000060Z'):
+        check((0x17, b'20' + body), late, False)
+        check(early, (0x18, b'2050' + body), False)
+    check((0x17, general[1]), late, False)
+    check(early, (0x18, utc[1]), False)
+
+    der, _ = certificate(0)
+    layout(der[:-1], clock=now)
+    good = tlv(*early), tlv(*late)
+    expired = tlv(*early), tlv(0x17, b'231231235959Z')
+    for reserved in ((1, 0), (0, 1)):
+        layout(der, clock=now, reserved=reserved)
+        cached([good], False, reserved=reserved)
+    for i in (0, 1, 2):
+        cached([good] * i + [expired] + [good] * (2 - i), False)
+    for i, field in enumerate(good):
+        for bad in (b'', field[:-1], field + b'!', b'\x16' + field[1:],
+                    field[:1] + b'\x81' + field[1:], field[:1] + b'\x01' + field[2:]):
+            cached([good, (good[0], bad) if i else (bad, good[1])], False)
+    cached([good] * 512, True, skew=3)
+    cached([good] * 513, False)
+    cached([good] * 3, False, link=base + 8)
+    cached([good], False, link=base + 8)
+    cached([good], False, link=0xfffffffe)
+    cached([], False, head=0)
+    cached([], False, head=0xfffffffe)
     return count
 
 
@@ -2028,7 +2134,7 @@ def main():
         poly_padded(backend)
     relocation_cases = relocation_groups(backend)
     pem_cases = public_pem(backend)
-    x509_cases = x509_layout(backend)
+    x509_cases, date_cases, cache_cases = x509_layout(backend)
     extension_cases = x509_extensions(backend)
     name_cases = x509_names(backend)
     chacha_records = chacha(backend, rng)
@@ -2063,6 +2169,7 @@ def main():
           f'{products} generic products, {public_cases} public-key arithmetic cases, '
           f'{rsa_cases} RSA-65537 cases, {pem_cases} public PEM cases, '
           f'{x509_cases} X.509 layouts, {extension_cases} extension lists, {name_cases} distinguished names, '
+          f'{date_cases} validity windows, {cache_cases} cached date lists, '
           f'{relocation_cases} relocation groups, '
           f'{sha256_cases} SHA-256 vectors, '
           f'{sha_cases} SHA-384/512 vectors, '

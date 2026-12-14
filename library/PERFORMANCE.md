@@ -1,5 +1,25 @@
 # PalmTLS performance review
 
+## ARM trust-anchor validity checks after 9f94774
+
+The dedicated ARM TLS 1.3 engine now checks anchor dates during its
+native certificate scan. When a new context reuses parsed trust, one
+native call checks all cached dates against the current clock before
+signer cloning. Peer certificates retain the existing date checks.
+
+With 32 P-256 anchors, mean full handshake time for a new context
+using parsed trust fell from 85 to 77 ms on the PXA255 emulator
+(9.41%) and from 88 to 79 ms on the PXA270 (10.23%). Mean cold
+engine load plus handshake fell from 194 to 185.5 ms (4.38%) and
+196.5 to 190.5 ms (3.05%), respectively.
+
+With eight common-name-only anchors, mean cold opens fell by just
+0.75 ms on the PXA255 and 4.75 ms on the PXA270. Both medians held
+at 130 ms. Reusing a configured context skips both trust paths.
+The clock advances in 10 ms ticks and the shared ARM image grew by
+1,312 bytes.
+[Full connections, cache timings and date checks](bench/baselines/2026-12-14-arm-native-trust/)
+
 ## ARM distinguished-name parsing after ece9f4c
 
 Scanning an X.509 name in the same ARM call as its SHA-256 hash

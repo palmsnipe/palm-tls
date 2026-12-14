@@ -377,6 +377,30 @@ template parser before any attribute is stored. Attribute errors
 reported by `GetRDN` propagate directly.
 [Distinguished names and full handshakes](bench/baselines/2026-12-14-arm-dn/)
 
+The dedicated ARM TLS 1.3 engine checks explicit trust anchors against
+a single Palm UTC clock reading during each synchronous import. Command
+28 combines the command 25 template walk with a check of both dates in
+the validity SEQUENCE. A positive result uses the original DER date
+references and skips two 68K date conversions. The command compares
+the year, month, day and time fields directly, including both endpoints
+of the interval. It handles seconds-precision UTCTime and GeneralizedTime
+ending in `Z`. Two-digit years use the same 1950–2049 window as wolfSSL.
+
+On an exact parsed-trust cache hit, the engine samples the clock again.
+Command 29 walks up to 512 privately owned date pairs in one read-only
+call before the engine clones the signers. The clock expires at the
+end of the check. No previous validity decision is cached. The limit
+only applies to the native path.
+
+Both paths defer to wolfSSL for any unsupported date, out-of-range
+clock, failed call or unsuccessful comparison. This keeps the original
+error handling and retry behavior. The bridges check the Palm calendar
+and cache record layouts at build time or before dispatch. They depend
+on this profile's Palm time source and default wolfSSL validation
+without clock skew. Peer certificate processing runs outside the
+trust clock scope and keeps command 25 and wolfSSL's date checks.
+[Trust import, cached dates and full connections](bench/baselines/2026-12-14-arm-native-trust/)
+
 The remaining template loops handle one-byte ASN.1 lengths inline,
 with the enclosing sequence as the limit. The full certificate
 template already checks the key algorithm,
@@ -452,9 +476,10 @@ accesses. The single-call command supports up to 65,536 bytes apiece of
 data and AAD. Larger public API inputs use wolfSSL's software path.
 [Single-call measurements](bench/baselines/2026-12-03-arm-aes-record) · [Per-key reuse on PXA255 and PXA270](bench/baselines/2026-12-03-arm-aes-cache)
 
-Protocol control, certificate parsing, memory management and NetLib
-callbacks run through PACE. Unsupported AES key sizes or nonce lengths use
-wolfSSL's 68K implementation.
+Protocol control, certificate policy, memory management and NetLib
+callbacks run through PACE. The ARMlet assists with the certificate
+decoding and trust checks described above. Unsupported AES key sizes
+or nonce lengths use wolfSSL's 68K implementation.
 
 P-256 affine output mapping uses a fixed addition chain with 255 squarings
 and 12 multiplications. Its schedule is independent of the field value

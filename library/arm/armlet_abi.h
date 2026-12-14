@@ -105,6 +105,16 @@
 #define PALM_TLS_ARMLET_MAX_RDNS 32
 #define PALM_TLS_ARMLET_RDN_BYTES 8
 #define PALM_TLS_ARMLET_NAME_HEADER_BYTES 36
+/* Trust import uses command 25's layout with a Palm UTC struct tm at
+ * left + 16. The extra output word is one only for a valid date pair.
+ * Cached trust uses a list of owned PalmAnchorDates and tm at left + 4.
+ * Only a complete, in-range list returns success. */
+#define PALM_TLS_ARMLET_COMMAND_TRUST_ITEMS 28
+#define PALM_TLS_ARMLET_TRUST_DATE_OFFSET (12 * PALM_TLS_ARMLET_CERT_ITEMS)
+#define PALM_TLS_ARMLET_COMMAND_ANCHOR_DATES 29
+#define PALM_TLS_ARMLET_CLOCK_BYTES 18
+#define PALM_TLS_ARMLET_ANCHOR_DATE_BYTES 80
+#define PALM_TLS_ARMLET_MAX_ANCHOR_DATES 512
 #define PALM_TLS_ARMLET_GCM_SCHEDULE_BYTES 240
 #define PALM_TLS_ARMLET_GCM_PREPARE_CACHE_OFFSET (PALM_TLS_ARMLET_LEFT_OFFSET + 32)
 #define PALM_TLS_ARMLET_GCM_CACHE_INIT 1

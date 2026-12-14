@@ -684,18 +684,20 @@ static int LoadParsedTrust(WOLFSSL_CTX *contextP, const UInt8 *bytesP,
                           UInt32 size, int format)
 {
     WOLFSSL_CERT_MANAGER *destP = wolfSSL_CTX_GetCertManager(contextP);
+    PalmTlsTrustClock clock;
     if (parsedTrust.anchorsP && parsedTrust.size == size &&
         MemCmp(parsedTrust.bytesP, bytesP, size) == 0) {
         PalmTlsTrustProfileEnter(palmTlsTrustCache);
-        int ret = PalmTlsWolfCheckAnchorDates(parsedTrust.datesP) ?
-            PalmTlsWolfCloneAnchors(destP, parsedTrust.anchorsP) : 0;
+        WolfPalmTrustClockBegin(&clock);
+        int valid = PalmTlsWolfCheckAnchorDates(parsedTrust.datesP);
+        WolfPalmTrustClockEnd();
+        int ret = valid ? PalmTlsWolfCloneAnchors(destP, parsedTrust.anchorsP) : 0;
         PalmTlsTrustProfileLeave();
         if (ret == WOLFSSL_SUCCESS)
             return ret;
     }
     FreeParsedTrust();
     void *datesP = NULL;
-    PalmTlsTrustClock clock;
     WolfPalmTrustClockBegin(&clock);
     int ret = PalmTlsWolfLoadAnchorDates(contextP, bytesP, size, format, &datesP);
     WolfPalmTrustClockEnd();
