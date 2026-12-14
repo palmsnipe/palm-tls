@@ -97,6 +97,14 @@
 #define PALM_TLS_ARMLET_COMMAND_EXTENSIONS 26
 #define PALM_TLS_ARMLET_MAX_EXTENSIONS 12
 #define PALM_TLS_ARMLET_EXTENSION_BYTES 8
+/* Public X.509 Name. Left holds the DER address and size. Output is
+ * SHA-256 of the full encoding, then two big-endian 16-bit fields
+ * (header size and RDN count). Each RDN uses the extension layout
+ * above with the value tag in place of the critical byte. */
+#define PALM_TLS_ARMLET_COMMAND_CERT_NAME 27
+#define PALM_TLS_ARMLET_MAX_RDNS 32
+#define PALM_TLS_ARMLET_RDN_BYTES 8
+#define PALM_TLS_ARMLET_NAME_HEADER_BYTES 36
 #define PALM_TLS_ARMLET_GCM_SCHEDULE_BYTES 240
 #define PALM_TLS_ARMLET_GCM_PREPARE_CACHE_OFFSET (PALM_TLS_ARMLET_LEFT_OFFSET + 32)
 #define PALM_TLS_ARMLET_GCM_CACHE_INIT 1

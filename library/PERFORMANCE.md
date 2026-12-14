@@ -1,5 +1,23 @@
 # PalmTLS performance review
 
+## ARM distinguished-name parsing after ece9f4c
+
+Scanning an X.509 name in the same ARM call as its SHA-256 hash
+helped most when each name had several attributes. With country,
+organization and common name on eight P-256 roots and the leaf,
+mean cold TLS 1.3 opens fell from 130.5 to 123.0 ms on the PXA255
+emulator (5.75%) and from 134.5 to 129.5 ms on the PXA270 (3.72%).
+All eight matched launch pairs improved. With 32 single-attribute
+roots, mean engine load plus handshake fell 1.99% and 4.40%.
+
+Results were mixed for the standard eight roots with only common
+names. Cold means fell 1.37% on the PXA255 and rose 1.13% on the
+PXA270. Cold medians stayed at 130 ms. Warm opens and the resumed
+control both slowed. The 10 ms guest clock and variation in the
+control make small changes hard to interpret. The ARM image grew
+by 992 bytes.
+[Full results, parser comparisons and reproduction](bench/baselines/2026-12-14-arm-dn/)
+
 ## ARM X.509 extension decoding after 029bf59
 
 Batching the X.509 extension list in one ARM call reduced mean cold

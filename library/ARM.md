@@ -354,6 +354,29 @@ the original template loop. The fallback decision happens before any
 extension updates the certificate.
 [Extension decoding and full handshakes](bench/baselines/2026-12-14-arm-extensions/)
 
+Command 27 scans an issuer or subject distinguished name and hashes its
+original DER encoding in one call. It replaces the dedicated ARM TLS 1.3
+engine's separate SHA-256 call for these names. The ARMlet reads full
+blocks in place, then copies the tail for padding. The 32-byte digest
+includes the outer SEQUENCE tag and length. Identical issuer and subject
+names on a self-issued root still need only one scan.
+
+After the digest, the request holds the header length and attribute
+count followed by up to 32 eight-byte descriptors. Each points to the
+OID and value in the certificate and records the value tag. The scan
+requires one attribute per relative distinguished name (RDN) and exact
+SET and SEQUENCE boundaries. The bridge copies the digest. The 68K
+decoder consumes the borrowed descriptors synchronously in wolfSSL's
+`GetRDN`, which interprets the OID, checks BIT STRING restrictions
+and stores the attribute. No further native call may reuse the request
+until that loop finishes.
+
+Multi-valued sets, non-ASCII UTF8String values, names over 32 RDNs
+or 32,767 bytes, and any failed scan return to the original hash and
+template parser before any attribute is stored. Attribute errors
+reported by `GetRDN` propagate directly.
+[Distinguished names and full handshakes](bench/baselines/2026-12-14-arm-dn/)
+
 The remaining template loops handle one-byte ASN.1 lengths inline,
 with the enclosing sequence as the limit. The full certificate
 template already checks the key algorithm,
@@ -363,8 +386,8 @@ encoding into owned storage without parsing it again. Other keys keep
 the normal wolfSSL path. Identical issuer and subject names already
 share a digest and need no digest comparison.
 
-Public certificate names and key identifiers of up to 503 bytes fit
-in one native SHA-256 request, including padding. The bridge uses
+For key identifiers and names outside command 27, the bridge can hash
+up to 503 bytes in one native SHA-256 request, including padding within
 the eight-block limit of command 2. Longer inputs, disabled acceleration
 and failed requests use wolfSSL's normal hash routine.
 [Decoding measurements and equivalence checks](bench/baselines/2026-12-11-arm-x509)

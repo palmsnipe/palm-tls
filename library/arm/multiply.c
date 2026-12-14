@@ -4668,6 +4668,74 @@ static u32 CertExtensions(const volatile u8 *args, volatile u8 *out)
     return PALM_TLS_ARMLET_SUCCESS;
 }
 
+/* Scan a complete Name before handing any attributes to GetRDN. Accept
+ * one AttributeTypeAndValue per SET and leave uncommon encodings to the
+ * original template decoder. Keep the hash workspace out of dispatch. */
+static __attribute__((noinline))
+u32 CertName(const volatile u8 *args, volatile u8 *out)
+{
+    u32 base = ReadBigEndian32(args);
+    u32 size = ReadBigEndian32(args + 4);
+    if (size < 2 || size > 32767 || !AddressRangeValid(base, size))
+        return PALM_TLS_ARMLET_ERROR;
+    const u8 *input = ARMLET_POINTER(base);
+    u32 pos, count = 0;
+    if (DerHeader(input, 0, size, 0x30, &pos) != size)
+        return PALM_TLS_ARMLET_ERROR;
+    WriteDigit(out + 32, 0, pos);
+    while (pos < size) {
+        if (count == PALM_TLS_ARMLET_MAX_RDNS)
+            return PALM_TLS_ARMLET_ERROR;
+        u32 end = DerHeader(input, pos, size, 0x31, &pos);
+        if (!end || DerHeader(input, pos, end, 0x30, &pos) != end)
+            return PALM_TLS_ARMLET_ERROR;
+        u32 oid, next = DerHeader(input, pos, end, 0x06, &oid);
+        if (!next || next == end || next - oid < 3 || next - oid > 255 ||
+            (input[next - 1] & 0x80))
+            return PALM_TLS_ARMLET_ERROR;
+
+        /* Match rdnChoice. Let wolfSSL validate multibyte UTF-8 and
+         * retain GetRDN's OID-specific BIT STRING handling. */
+        u8 tag = input[next];
+        if (tag != 0x13 && tag != 0x16 && tag != 0x0c && tag != 0x14 &&
+            tag != 0x1c && tag != 0x1e && tag != 0x03)
+            return PALM_TLS_ARMLET_ERROR;
+        if (DerHeader(input, next, end, tag, &pos) != end)
+            return PALM_TLS_ARMLET_ERROR;
+        if (tag == 0x0c) {
+            for (u32 i = pos; i < end; i++)
+                if (input[i] & 0x80) return PALM_TLS_ARMLET_ERROR;
+        }
+        volatile u8 *entry = out + PALM_TLS_ARMLET_NAME_HEADER_BYTES +
+                             count * PALM_TLS_ARMLET_RDN_BYTES;
+        WriteDigit(entry, 0, oid);
+        entry[2] = (u8)(next - oid);
+        entry[3] = tag;
+        WriteDigit(entry, 2, pos);
+        WriteDigit(entry, 3, end - pos);
+        count++;
+        pos = end;
+    }
+    WriteDigit(out + 32, 1, count);
+
+    /* Hash the original Name including its tag and length. Only the
+     * partial block and SHA-256 padding need a local copy. */
+    u32 state[8], words[32];
+    u32 remain = size & 63U, padded = remain <= 55U ? 64U : 128U;
+    u8 *tail = (u8 *)words;
+    Sha256Init(state);
+    if (size >= 64U) Sha256Blocks(state, input, size / 64U);
+    for (u32 i = remain / 4U; i < padded / 4U - 1U; i++)
+        words[i] = 0;
+    for (u32 i = 0; i < remain; i++)
+        tail[i] = input[size - remain + i];
+    tail[remain] = 0x80;
+    WriteBigEndian32(tail + padded - 4U, size * 8U);
+    Sha256Blocks(state, tail, padded / 64U);
+    Sha256WriteState(out, state);
+    return PALM_TLS_ARMLET_SUCCESS;
+}
+
 /* Walk wolfSSL's fixed outer X.509 template in one call. Each Palm ASNItem
  * is depth, tag, flags (constructed/header-only) and optional/choice number.
  * No external state is changed: unsupported shapes return to GetASN_Items
@@ -4821,6 +4889,10 @@ u32 PalmTlsArmletEntry(const void *emulStateP, void *userDataP,
     if (requestP[3] == PALM_TLS_ARMLET_COMMAND_EXTENSIONS) {
         if (requestP[1] || requestP[2]) return PALM_TLS_ARMLET_ERROR;
         return CertExtensions(leftP, outputP);
+    }
+    if (requestP[3] == PALM_TLS_ARMLET_COMMAND_CERT_NAME) {
+        if (requestP[1] || requestP[2]) return PALM_TLS_ARMLET_ERROR;
+        return CertName(leftP, outputP);
     }
 #ifndef PALM_ARMLET_HOST_TEST
     if (requestP[3] == PALM_TLS_ARMLET_COMMAND_RSA_MULTIPLY ||

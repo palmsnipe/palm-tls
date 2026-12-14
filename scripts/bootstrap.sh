@@ -90,6 +90,7 @@ patches=(
   wolfssl-palm-arm-gcm-key.patch
   wolfssl-palm-arm-cert-items.patch
   wolfssl-palm-arm-extensions.patch
+  wolfssl-palm-arm-cert-name.patch
 )
 for patch_name in "${patches[@]}"; do
   apply_git_patch_once "$wolfssl" "$PALM_TLS_ROOT/patches/wolfssl/$patch_name" \

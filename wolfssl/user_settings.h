@@ -51,6 +51,8 @@ extern const unsigned long *PalmTlsArmletCertItems(const unsigned char *,
     unsigned long, unsigned long, const unsigned char *);
 extern int PalmTlsArmletExtensions(const unsigned char *, unsigned long,
     void *, unsigned long);
+extern const void *PalmTlsArmletCertName(const unsigned char *, unsigned long,
+    unsigned char *);
 extern int PalmTlsArmletCertHash(const unsigned char *, unsigned long,
     unsigned char *);
 extern unsigned long PalmTlsArmletPemPrefix(const unsigned char *, unsigned long);

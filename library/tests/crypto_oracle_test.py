@@ -558,8 +558,27 @@ def x509_layout(backend):
     return count
 
 
-def x509_extensions(backend):
+def check_x509_list(backend, command, capacity, der, expected=None, skew=0,
+                    reserved=(0, 0), address=None):
     base = backend.DATA + 0x2000 if isinstance(backend, Arm) else 0
+    src = 8 + skew
+    memory = bytearray(b'\xa5' * src + der + b'\xa5' * 16)
+    data = request(command)
+    data[1:3] = bytes(reserved)
+    struct.pack_into('>II', data, LEFT, base + src if address is None else address, len(der))
+    data[OUTPUT:] = b'\xa5' * (REQUEST_SIZE - OUTPUT)
+    before, original = memory.copy(), data.copy()
+    status = invoke_with_memory(backend, data, skew, memory)
+    assert memory == before and data[:OUTPUT] == original[:OUTPUT]
+    assert data[OUTPUT + capacity:] == original[OUTPUT + capacity:]
+    if expected is None:
+        assert status == ERROR, (command, len(der), skew, reserved, address)
+    else:
+        assert status == SUCCESS, (command, len(der), skew)
+        assert data[OUTPUT:OUTPUT + len(expected)] == expected, (command, len(der), skew)
+
+
+def x509_extensions(backend):
     count = 0
 
     def tlv(tag, body):
@@ -585,23 +604,9 @@ def x509_extensions(backend):
             expected += struct.pack('>HBBHH', shift + off, size, critical, shift + pos, n)
         return der, expected
 
-    def check(der, expected=None, skew=0, reserved=(0, 0), address=None):
+    def check(der, expected=None, **options):
         nonlocal count
-        src = 8 + skew
-        memory = bytearray(b'\xa5' * src + der + b'\xa5' * 16)
-        data = request(26)
-        data[1:3] = bytes(reserved)
-        struct.pack_into('>II', data, LEFT, base + src if address is None else address, len(der))
-        data[OUTPUT:] = b'\xa5' * (REQUEST_SIZE - OUTPUT)
-        before, original = memory.copy(), data.copy()
-        status = invoke_with_memory(backend, data, skew, memory)
-        assert memory == before and data[:OUTPUT] == original[:OUTPUT]
-        assert data[OUTPUT + 100:] == original[OUTPUT + 100:]
-        if expected is None:
-            assert status == ERROR, (len(der), skew, reserved, address)
-        else:
-            assert status == SUCCESS, (len(der), skew)
-            assert data[OUTPUT:OUTPUT + len(expected)] == expected, (len(der), skew)
+        check_x509_list(backend, 26, 4 + 12 * 8, der, expected, **options)
         count += 1
 
     oid = bytes.fromhex('551d13')
@@ -644,6 +649,85 @@ def x509_extensions(backend):
                      key + b'\x04\x01', key + b'\x04\x80\0\0', key + b'\x04\x81\x00',
                      key + b'\x04\x82\x00\x80' + bytes(128), key + b'\x04\x82\x01'):
         check(wrap(entry + tlv(0x30, bad_body) + entry))
+    return count
+
+
+def x509_names(backend):
+    count = 0
+
+    def tlv(tag, body):
+        return der_header(tag, len(body)) + body
+
+    def encode(attributes):
+        # Record spans during encoding. The digest covers the original outer
+        # SEQUENCE tag and length as well as every SET and attribute.
+        body = b''
+        rows = []
+        for oid, tag, value in attributes:
+            tail = tlv(tag, value)
+            body += tlv(0x31, tlv(0x30, tlv(6, oid) + tail))
+            rows.append((len(body) - len(tail) - len(oid), len(oid), tag,
+                         len(body) - len(value), len(value)))
+        der = tlv(0x30, body)
+        shift = len(der) - len(body)
+        expected = hashlib.sha256(der).digest() + struct.pack('>HH', shift, len(rows))
+        for off, size, tag, pos, n in rows:
+            expected += struct.pack('>HBBHH', shift + off, size, tag, shift + pos, n)
+        return der, expected
+
+    def check(der, expected=None, **options):
+        nonlocal count
+        check_x509_list(backend, 27, 36 + 32 * 8, der, expected, **options)
+        count += 1
+
+    cn = bytes.fromhex('550403')
+    attrs = [(b'\x55\x04\x06', 0x13, b'CA'), (cn, 0x0c, b'example.org'),
+             (b'\x2a\x86\x48\x86\xf7\x0d\x01\x09\x01', 0x16, b'a@example.org'),
+             (cn, 0x14, b'\xe9'), (cn, 0x1c, b'\0\0\0A'), (cn, 0x1e, b'\0B'),
+             (b'\x55\x04\x2d', 0x03, b'\x01\xfe'), (cn, 0x0c, b'')]
+    overhead = len(encode([(cn, 0x0c, b'')])[0])
+    for skew in range(4):
+        check(*encode([]), skew=skew)
+        check(*encode(attrs), skew=skew)
+        check(*encode(attrs * 4), skew=skew)
+        # Cross both SHA-256 padding and block boundaries, including messages
+        # with a partial final block after a full block.
+        for size in (55, 56, 63, 64, 65, 119, 120, 127, 128, 129):
+            check(*encode([(cn, 0x0c, b'x' * (size - overhead))]), skew=skew)
+        for size in (127, 128, 255):
+            check(*encode([(b'*' * size, 0x13, bytes(size)), attrs[1]]), skew=skew)
+
+    overhead = len(encode([(cn, 0x13, bytes(256))])[0]) - 256
+    check(*encode([(cn, 0x13, bytes(32767 - overhead))]), skew=3)
+    check(encode([(cn, 0x13, bytes(32768 - overhead))])[0])
+    check(encode(attrs * 4 + attrs[:1])[0])
+    der, _ = encode(attrs)
+    for n in range(len(der)):
+        check(der[:n], skew=n % 4)
+    for reserved in ((1, 0), (0, 1)):
+        check(der, reserved=reserved)
+    for address in (0, 0xfffffffe):
+        check(der, address=address)
+
+    # A later unsupported RDN must invalidate the whole scan.
+    for tag, value in ((0x0c, b'caf\xc3\xa9'), (0x0c, b'\x80'), (0x0c, b'a' * 64 + b'\xff'),
+                       (0x04, b''), (0x12, b'7'), (0x2c, b'a')):
+        check(encode([attrs[0], (cn, tag, value)])[0])
+
+    key, value = tlv(6, cn), tlv(0x0c, b'name')
+    attr = tlv(0x30, key + value)
+    rdn = tlv(0x31, attr)
+    for oid in (b'', b'ab', bytes(256), b'\x55\x04\x80'):
+        check(tlv(0x30, rdn + tlv(0x31, tlv(0x30, tlv(6, oid) + value))))
+    for malformed in (tlv(0x10, rdn), der + b'!', b'\x30\x80' + rdn + b'\0\0',
+                      b'\x30\x81' + bytes([len(rdn)]) + rdn):
+        check(malformed)
+    for bad_set in (tlv(0x11, attr), tlv(0x31, b''), tlv(0x31, attr * 2),
+                    tlv(0x31, attr + b'!'), tlv(0x31, tlv(0x10, key + value))):
+        check(tlv(0x30, rdn + bad_set + rdn))
+    for body in (key, tlv(4, cn) + value, key + value * 2, key + b'\x0c\x01',
+                 key + b'\x0c\x80\0\0', key + b'\x0c\x81\0', key + b'\x0c\x82\0\x80' + bytes(128)):
+        check(tlv(0x30, rdn + tlv(0x31, tlv(0x30, body)) + rdn))
     return count
 
 
@@ -1946,6 +2030,7 @@ def main():
     pem_cases = public_pem(backend)
     x509_cases = x509_layout(backend)
     extension_cases = x509_extensions(backend)
+    name_cases = x509_names(backend)
     chacha_records = chacha(backend, rng)
     records = aes(backend, rng)
     whole_records = aes_whole(backend, random.Random(0x47434d))
@@ -1977,7 +2062,7 @@ def main():
           f'{signatures} ECDSA valid/tampered cases, {ed_fields} Ed25519 field cases, '
           f'{products} generic products, {public_cases} public-key arithmetic cases, '
           f'{rsa_cases} RSA-65537 cases, {pem_cases} public PEM cases, '
-          f'{x509_cases} X.509 layouts, {extension_cases} extension lists, '
+          f'{x509_cases} X.509 layouts, {extension_cases} extension lists, {name_cases} distinguished names, '
           f'{relocation_cases} relocation groups, '
           f'{sha256_cases} SHA-256 vectors, '
           f'{sha_cases} SHA-384/512 vectors, '

@@ -506,6 +506,27 @@ int PalmTlsArmletExtensions(const UInt8 *input, UInt32 length, void *entries,
     return (int)count;
 }
 
+/* As with CertItems, borrow the table only until the next native call.
+ * A failed scan leaves both the digest and name decoding to wolfSSL. */
+const void *PalmTlsArmletCertName(const UInt8 *input, UInt32 length, UInt8 *digest)
+{
+    PalmTlsArmletMultiplyRequest *requestP = gRequestP;
+    _Static_assert(PALM_TLS_ARMLET_NAME_HEADER_BYTES +
+        PALM_TLS_ARMLET_MAX_RDNS * PALM_TLS_ARMLET_RDN_BYTES <=
+        sizeof(requestP->output), "name table must fit the request");
+    if (!gArmletEnabled || !requestP || !input || !digest || length < 2 ||
+        length > 32767) return 0;
+    requestP->version = PALM_TLS_ARMLET_VERSION;
+    requestP->leftUsed = requestP->rightUsed = 0;
+    requestP->command = PALM_TLS_ARMLET_COMMAND_CERT_NAME;
+    PutRequest32(requestP->left, (UInt32)input);
+    PutRequest32(requestP->left + 4, length);
+    if (PceNativeCall(gArmletEntryP, requestP) != PALM_TLS_ARMLET_SUCCESS)
+        return 0;
+    MemMove(digest, requestP->output, 32);
+    return requestP->output + 32;
+}
+
 /* Hash a public certificate name or key identifier in one request.
  * Leave room for the padding byte and the 64-bit big-endian bit count. */
 int PalmTlsArmletCertHash(const UInt8 *input, UInt32 length, UInt8 *digest)

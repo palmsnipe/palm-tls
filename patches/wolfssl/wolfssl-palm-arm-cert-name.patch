@@ -1,0 +1,102 @@
+diff --git a/wolfcrypt/src/asn.c b/wolfcrypt/src/asn.c
+--- a/wolfcrypt/src/asn.c
++++ b/wolfcrypt/src/asn.c
+@@ -15622,6 +15622,25 @@
+     word32 idx = 0;
+     int    len = 0;
+     word32 srcIdx = *inOutIdx;
++#if defined(PALM_WOLFSSL_PARSED_CA_CACHE) && !defined(WOLFSSL_X509_NAME_AVAILABLE)
++    /* Borrow the table until GetRDN has consumed it. This build makes
++     * no further native calls while storing the attributes. */
++    typedef struct {
++        word16 oidOffset;
++        byte   oidLength;
++        byte   tag;
++        word16 valueOffset;
++        word16 valueLength;
++    } PalmRDN;
++    typedef struct {
++        word16 header;
++        word16 count;
++        PalmRDN entries[];
++    } PalmName;
++    const PalmName* name = NULL;
++    const byte* base = input + srcIdx;
++    word16 rdn = 0;
++#endif
+ #ifdef WOLFSSL_X509_NAME_AVAILABLE
+     WOLFSSL_X509_NAME* dName = NULL;
+ #endif /* WOLFSSL_X509_NAME_AVAILABLE */
+@@ -15631,9 +15650,17 @@
+     /* For OCSP, RFC2560 section 4.1.1 states the issuer hash should be
+      * calculated over the entire DER encoding of the Name field, including
+      * the tag and length. */
+-    if (CalcHashId_ex(input + srcIdx, maxIdx - srcIdx, hash,
+-            HashIdAlg(cert->signatureOID)) != 0) {
+-        ret = ASN_PARSE_E;
++#if defined(PALM_WOLFSSL_PARSED_CA_CACHE) && !defined(WOLFSSL_X509_NAME_AVAILABLE)
++    if (sizeof(PalmRDN) == 8 && sizeof(PalmName) == 4 && srcIdx < maxIdx &&
++            HashIdAlg(cert->signatureOID) == WC_SHA256)
++        name = PalmTlsArmletCertName(base, maxIdx - srcIdx, hash);
++    if (name == NULL)
++#endif
++    {
++        if (CalcHashId_ex(input + srcIdx, maxIdx - srcIdx, hash,
++                HashIdAlg(cert->signatureOID)) != 0) {
++            ret = ASN_PARSE_E;
++        }
+     }
+
+ #ifdef HAVE_OCSP_RESPONDER
+@@ -15657,7 +15684,14 @@
+
+     if (ret == 0) {
+         /* Expecting a SEQUENCE using up all data. */
+-        ret = GetASN_Sequence(input, &srcIdx, &len, maxIdx, 1);
++#if defined(PALM_WOLFSSL_PARSED_CA_CACHE) && !defined(WOLFSSL_X509_NAME_AVAILABLE)
++        if (name != NULL) {
++            srcIdx += name->header;
++            len = (int)(maxIdx - srcIdx);
++        }
++        else
++#endif
++            ret = GetASN_Sequence(input, &srcIdx, &len, maxIdx, 1);
+     }
+     if (ret == 0) {
+     #if defined(HAVE_PKCS7) || defined(WOLFSSL_CERT_EXT)
+@@ -15679,13 +15713,28 @@
+         while ((ret == 0) && (srcIdx < maxIdx)) {
+             int nid = 0;
+
+-            /* Initialize for data and setup RDN choice. */
+-            GetASN_Choice(&dataASN[RDNASN_IDX_ATTR_VAL], rdnChoice);
+-            /* Ignore type OID as too many to store in table. */
+-            GetASN_OID(&dataASN[RDNASN_IDX_ATTR_TYPE], oidIgnoreType);
+-            /* Parse RDN. */
+-            ret = GetASN_Items(rdnASN, dataASN, rdnASN_Length, 1, input,
+-                               &srcIdx, maxIdx);
++#if defined(PALM_WOLFSSL_PARSED_CA_CACHE) && !defined(WOLFSSL_X509_NAME_AVAILABLE)
++            if (name != NULL) {
++                const PalmRDN* entry = &name->entries[rdn++];
++                dataASN[RDNASN_IDX_ATTR_TYPE].data.oid.data = base + entry->oidOffset;
++                dataASN[RDNASN_IDX_ATTR_TYPE].data.oid.length = entry->oidLength;
++                dataASN[RDNASN_IDX_ATTR_VAL].tag = entry->tag;
++                dataASN[RDNASN_IDX_ATTR_VAL].data.ref.data = base + entry->valueOffset;
++                dataASN[RDNASN_IDX_ATTR_VAL].data.ref.length = entry->valueLength;
++                if (rdn == name->count)
++                    srcIdx = maxIdx;
++            }
++            else
++#endif
++            {
++                /* Initialize for data and setup RDN choice. */
++                GetASN_Choice(&dataASN[RDNASN_IDX_ATTR_VAL], rdnChoice);
++                /* Ignore type OID as too many to store in table. */
++                GetASN_OID(&dataASN[RDNASN_IDX_ATTR_TYPE], oidIgnoreType);
++                /* Parse RDN. */
++                ret = GetASN_Items(rdnASN, dataASN, rdnASN_Length, 1, input,
++                                   &srcIdx, maxIdx);
++            }
+             if (ret == 0) {
+                 /* Put RDN data into certificate. */
+                 ret = GetRDN(cert, full, &idx, &nid, nameType == ASN_SUBJECT,
