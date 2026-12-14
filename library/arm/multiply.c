@@ -534,59 +534,61 @@ static __inline__ u32 RotateRight(u32 value, u32 count)
 }
 
 #if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
-/* The assembler resolves all offsets in the 16-word circular schedule.
- * r0 supplies W[t]. The spare majority register holds the small sigmas. */
+/* The circular schedule starts at sp. Alternate r1 and r2 so the last
+ * two words stay live. Starting at round 16, r0 carries W[t-16] from
+ * the previous round's W[t-15] load. This leaves just two loads per
+ * expansion, for W[t-15] and W[t-7]. */
 #define SHA256_SLOT(i) "[sp, #(((" #i ") & 15) * 4)]"
-#define SHA256_LOAD(i, tmp) \
-    "ldr r0, " SHA256_SLOT(i) "\n\t"
-#define SHA256_EXPAND(i, tmp) \
-    "ldr r1, " SHA256_SLOT(i + 1) "\n\t" \
-    "ldr r2, " SHA256_SLOT(i + 14) "\n\t" \
-    SHA256_LOAD(i, tmp) \
-    "mov " #tmp ", r1, ror #7\n\t" \
-    "eor " #tmp ", " #tmp ", r1, ror #18\n\t" \
-    "eor " #tmp ", " #tmp ", r1, lsr #3\n\t" \
-    "ldr r1, " SHA256_SLOT(i + 9) "\n\t" \
-    "add r0, r0, " #tmp "\n\t" \
-    "mov " #tmp ", r2, ror #17\n\t" \
-    "eor " #tmp ", " #tmp ", r2, ror #19\n\t" \
-    "add r0, r0, r1\n\t" \
-    "eor " #tmp ", " #tmp ", r2, lsr #10\n\t" \
-    "add r0, r0, " #tmp "\n\t" \
-    "str r0, " SHA256_SLOT(i) "\n\t"
+#define SHA256_LOAD(i, w, tmp) \
+    "ldr " #w ", " SHA256_SLOT(i) "\n\t" \
+    "ldr " #tmp ", [r12], #4\n\t"
+#define SHA256_EXPAND(i, w, tmp) \
+    "mov " #tmp ", " #w ", ror #17\n\t" \
+    "eor " #tmp ", " #tmp ", " #w ", ror #19\n\t" \
+    "eor " #tmp ", " #tmp ", " #w ", lsr #10\n\t" \
+    "add " #w ", r0, " #tmp "\n\t" \
+    "ldr " #tmp ", " SHA256_SLOT(i + 9) "\n\t" \
+    "ldr r0, " SHA256_SLOT(i + 1) "\n\t" \
+    "add " #w ", " #w ", " #tmp "\n\t" \
+    "mov " #tmp ", r0, ror #7\n\t" \
+    "eor " #tmp ", " #tmp ", r0, ror #18\n\t" \
+    "eor " #tmp ", " #tmp ", r0, lsr #3\n\t" \
+    "add " #w ", " #w ", " #tmp "\n\t" \
+    "ldr " #tmp ", [r12], #4\n\t" \
+    "str " #w ", " SHA256_SLOT(i) "\n\t"
 
 /* Rotate the register names each round. Factor the last rotation of
  * each big sigma into its ADD. For Maj = b ^ ((b ^ c) & (a ^ b)),
- * this round's a ^ b is the next round's b ^ c. */
-#define SHA256_ROUND(word, i, a, b, c, d, e, f, g, h, prev, next) \
-    word(i, next) \
-    "ldr r1, [r12], #4\n\t" \
-    "add " #h ", " #h ", r0\n\t" \
-    "eor r0, " #e ", " #e ", ror #5\n\t" \
-    "add " #h ", " #h ", r1\n\t" \
-    "eor r0, r0, " #e ", ror #19\n\t" \
-    "and r1, " #e ", " #f "\n\t" \
-    "bic r2, " #g ", " #e "\n\t" \
-    "orr r1, r1, r2\n\t" \
-    "add " #h ", " #h ", r0, ror #6\n\t" \
-    "add " #h ", " #h ", r1\n\t" \
-    "eor r0, " #a ", " #a ", ror #11\n\t" \
-    "eor " #next ", " #a ", " #b "\n\t" \
-    "eor r0, r0, " #a ", ror #20\n\t" \
-    "and " #prev ", " #prev ", " #next "\n\t" \
+ * this round's a ^ b is the next round's b ^ c. Use the same scratch
+ * register for K, Ch = g ^ (e & (f ^ g)) and the big sigmas. */
+#define SHA256_ROUND(word, i, a, b, c, d, e, f, g, h, prev, next, w) \
+    word(i, w, next) \
+    "add " #h ", " #h ", " #w "\n\t" \
+    "add " #h ", " #h ", " #next "\n\t" \
+    "eor " #next ", " #e ", " #e ", ror #5\n\t" \
+    "eor " #next ", " #next ", " #e ", ror #19\n\t" \
+    "add " #h ", " #h ", " #next ", ror #6\n\t" \
+    "eor " #next ", " #f ", " #g "\n\t" \
+    "and " #next ", " #next ", " #e "\n\t" \
+    "eor " #next ", " #next ", " #g "\n\t" \
+    "add " #h ", " #h ", " #next "\n\t" \
+    "eor " #next ", " #a ", " #a ", ror #11\n\t" \
+    "eor " #next ", " #next ", " #a ", ror #20\n\t" \
     "add " #d ", " #d ", " #h "\n\t" \
+    "add " #h ", " #h ", " #next ", ror #2\n\t" \
+    "eor " #next ", " #a ", " #b "\n\t" \
+    "and " #prev ", " #prev ", " #next "\n\t" \
     "eor " #prev ", " #prev ", " #b "\n\t" \
-    "add " #h ", " #h ", r0, ror #2\n\t" \
     "add " #h ", " #h ", " #prev "\n\t"
-#define SHA256_EIGHT(word, i) \
-    SHA256_ROUND(word, i+0, r4, r5, r6, r7, r8, r9, r10,r11, lr,r3) \
-    SHA256_ROUND(word, i+1, r11,r4, r5, r6, r7, r8, r9, r10, r3,lr) \
-    SHA256_ROUND(word, i+2, r10,r11,r4, r5, r6, r7, r8, r9,  lr,r3) \
-    SHA256_ROUND(word, i+3, r9, r10,r11,r4, r5, r6, r7, r8,  r3,lr) \
-    SHA256_ROUND(word, i+4, r8, r9, r10,r11,r4, r5, r6, r7,  lr,r3) \
-    SHA256_ROUND(word, i+5, r7, r8, r9, r10,r11,r4, r5, r6,  r3,lr) \
-    SHA256_ROUND(word, i+6, r6, r7, r8, r9, r10,r11,r4, r5,  lr,r3) \
-    SHA256_ROUND(word, i+7, r5, r6, r7, r8, r9, r10,r11,r4,  r3,lr)
+#define SHA256_EIGHT(word, i, first) \
+    SHA256_ROUND(word, i+0, r4, r5, r6, r7, r8, r9, r10,r11, lr,r3,first) \
+    SHA256_ROUND(word, i+1, r11,r4, r5, r6, r7, r8, r9, r10, r3,lr,r2) \
+    SHA256_ROUND(word, i+2, r10,r11,r4, r5, r6, r7, r8, r9,  lr,r3,r1) \
+    SHA256_ROUND(word, i+3, r9, r10,r11,r4, r5, r6, r7, r8,  r3,lr,r2) \
+    SHA256_ROUND(word, i+4, r8, r9, r10,r11,r4, r5, r6, r7,  lr,r3,r1) \
+    SHA256_ROUND(word, i+5, r7, r8, r9, r10,r11,r4, r5, r6,  r3,lr,r2) \
+    SHA256_ROUND(word, i+6, r6, r7, r8, r9, r10,r11,r4, r5,  lr,r3,r1) \
+    SHA256_ROUND(word, i+7, r5, r6, r7, r8, r9, r10,r11,r4,  r3,lr,r2)
 
 /* r4-r11 hold a-h and r12 walks K. The saved arguments follow the
  * schedule at sp+64. Only the caller's byte input can be unaligned. */
@@ -617,13 +619,12 @@ static void Sha256BlocksArm(u32 state[8], const volatile u8 *blockP,
         "add r3, r1, #64\n\t"
         "3:\n\t"
         ".rept 4\n\t"
-        "ldrb r4, [r1, #0]\n\t"
         "ldrb r5, [r1, #1]\n\t"
         "ldrb r6, [r1, #2]\n\t"
         "ldrb r7, [r1, #3]\n\t"
-        "add r1, r1, #4\n\t"
-        "orr r5, r5, r4, lsl #8\n\t"
+        "ldrb r4, [r1], #4\n\t"
         "orr r7, r7, r6, lsl #8\n\t"
+        "orr r5, r5, r4, lsl #8\n\t"
         "orr r7, r7, r5, lsl #16\n\t"
         "str r7, [r2], #4\n\t"
         ".endr\n\t"
@@ -635,15 +636,16 @@ static void Sha256BlocksArm(u32 state[8], const volatile u8 *blockP,
         "ldr r12, [sp, #76]\n\t"
         "ldmia r0, {r4-r11}\n\t"
         "eor lr, r5, r6\n\t"
-        SHA256_EIGHT(SHA256_LOAD, 0)
-        SHA256_EIGHT(SHA256_LOAD, 8)
+        /* Keep W[0] in r0 and W[14]:W[15] in r1:r2 for expansion. */
+        SHA256_EIGHT(SHA256_LOAD, 0, r0)
+        SHA256_EIGHT(SHA256_LOAD, 8, r1)
         /* Three passes over the ring consume K[16..63]. */
         "5:\n\t"
-        SHA256_EIGHT(SHA256_EXPAND, 0)
-        SHA256_EIGHT(SHA256_EXPAND, 8)
-        "ldr r0, [sp, #76]\n\t"
-        "sub r1, r12, #256\n\t"
-        "cmp r1, r0\n\t"
+        SHA256_EIGHT(SHA256_EXPAND, 0, r1)
+        SHA256_EIGHT(SHA256_EXPAND, 8, r1)
+        "ldr r3, [sp, #76]\n\t"
+        "add r3, r3, #256\n\t"
+        "cmp r12, r3\n\t"
         "bne 5b\n\t"
         "ldr r12, [sp, #64]\n\t"
         "ldmia r12, {r0-r3}\n\t"

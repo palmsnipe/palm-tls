@@ -49,3 +49,25 @@ python3 "$study/count-pem.py" "$a" "$b" "$work/fixture/trust.pem" "$(command -v 
 Regenerated certificates can vary in length. The CSV includes the public
 bundle hashes and exact byte counts. The probe checks the DER bytes,
 allocation cleanup, bounds, malformed certificates and scanner fallback.
+
+## 2. SHA-256 and HMAC-SHA256
+
+Keeping the last two schedule words and the next oldest word in registers
+removes two loads from each of the 48 expansion rounds. A post-indexed
+byte load also advances the pointer on misaligned input. Each aligned
+compression saves 96 instructions and each misaligned one saves 112.
+
+[Selected counts and stack depths](sha256.csv) include eight aligned
+blocks at 15,777 → 15,009 instructions and a 32-byte key and message HMAC
+at 8,416 → 8,032. The image shrank by 144 bytes and all 2,016 stack
+comparisons matched. Each of three CPU models passed 504 SHA-256 lengths.
+All 62,400 HMAC comparisons passed across the two PXA models, four request
+offsets, 65 key lengths and 120 message lengths.
+
+```sh
+sha=$base/2026-12-08-arm-sha256
+python3 "$sha/check-sha256.py" "$after" "$b/armlet.o"
+python3 "$sha/count-sha256.py" "$before" "$after"
+python3 "$sha/count-sha256.py" "$before" "$after" --stack
+python3 "$sha/count-sha256.py" "$before" "$after" --all-hmac
+```
