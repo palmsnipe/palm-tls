@@ -1567,10 +1567,7 @@ typedef struct __attribute__((may_alias)) {
 
 typedef struct __attribute__((may_alias)) {
     u32 x[4];
-    union {
-        u8 counter[16];
-        AliasU32 prefix[4];
-    };
+    AliasU32 prefix[4];
     u8 stream[16], tagMask[16];
 } GcmRecordWork;
 
@@ -1616,13 +1613,10 @@ static void GcmRecordCtr(GcmRecordWork *work, const AliasU32 *keys, u32 rounds,
         src = dst;
     }
     u32 aligned = ARMLET_ALIGNED(src) && ARMLET_ALIGNED(dst);
-    /* The nonce and its first three round-key words are fixed for the record. */
-    u32 s0 = ReadBigEndian32(work->counter) ^ keys[0];
-    u32 s1 = ReadBigEndian32(work->counter + 4) ^ keys[1];
-    u32 s2 = ReadBigEndian32(work->counter + 8) ^ keys[2];
-    u32 k3 = keys[3];
-    /* J0 has already been encrypted. Reuse its space for round two. */
+    /* Save the nonce after AddRoundKey before GcmCtrPrefix overwrites it. */
     AliasU32 *prefix = work->prefix;
+    u32 s0 = prefix[0], s1 = prefix[1], s2 = prefix[2];
+    u32 k3 = keys[3];
     u32 partial = 0;
     for (u32 offset = 0; offset < length; offset += 16) {
         /* inc32(J0) starts at two. Rebuild on each carry into byte 14. */
@@ -1717,6 +1711,16 @@ static u32 AesGcmPrepare(volatile u8 *request)
     return PALM_TLS_ARMLET_SUCCESS;
 }
 
+/* The ARMlet runs little-endian. Preserve native host tests too. */
+static __inline__ u32 GcmBigEndianWord(u32 value)
+{
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+    return value;
+#else
+    return __builtin_bswap32(value);
+#endif
+}
+
 static u32 AesGcmRecord(volatile u8 *request)
 {
     volatile u8 *fields = request + PALM_TLS_ARMLET_LEFT_OFFSET;
@@ -1776,29 +1780,47 @@ static u32 AesGcmRecord(volatile u8 *request)
     }
     ClearSecret(key, 32);
     for (u32 i = 0; i < 4; i++) work->x[i] = 0;
-    for (u32 i = 0; i < 12; i++)
-        work->counter[i] = fields[PALM_TLS_ARMLET_GCM_RECORD_NONCE + i];
-    WriteBigEndian32(work->counter + 12, 1);
-    AesEncrypt(material->keys, work->counter, work->tagMask, rounds);
+    /* J0 and every payload counter share the nonce and first three
+     * AddRoundKey words. Keep their XOR in scratch until CTR starts. */
+    const AliasU32 *keys = material->keys;
+    const volatile u8 *nonce = fields + PALM_TLS_ARMLET_GCM_RECORD_NONCE;
+    work->prefix[0] = ReadBigEndian32(nonce) ^ keys[0];
+    work->prefix[1] = ReadBigEndian32(nonce + 4) ^ keys[1];
+    work->prefix[2] = ReadBigEndian32(nonce + 8) ^ keys[2];
+    AesRounds(keys, work->prefix[0], work->prefix[1], work->prefix[2],
+              keys[3] ^ 1U, work->tagMask, rounds);
 
     GcmHashBytes(work->x, material->high, material->low, aad, aadLength);
-    if (!decrypt) GcmRecordCtr(work, material->keys, rounds, src, dst, length);
+    if (!decrypt) GcmRecordCtr(work, keys, rounds, src, dst, length);
     GcmHashBytes(work->x, material->high, material->low, decrypt ? src : dst, length);
-    u8 lengths[16] = {0};
-    WriteBigEndian32(lengths + 4, aadLength << 3);
-    WriteBigEndian32(lengths + 12, length << 3);
-    GhashBlock(work->x, material->high, material->low, lengths);
+    /* The keystream buffer is idle during GHASH in both directions.
+     * Use it for the two big-endian 64-bit lengths in bits. */
+    AliasU32 *lengths = (AliasU32 *)work->stream;
+    lengths[0] = lengths[2] = 0;
+    lengths[1] = GcmBigEndianWord(aadLength << 3);
+    lengths[3] = GcmBigEndianWord(length << 3);
+    GhashBlock(work->x, material->high, material->low, work->stream);
+    /* Convert the GHASH accumulator to wire order before the word-wise
+     * XOR with the tag mask. Truncated tags only touch the requested bytes. */
+    AliasU32 *computed = (AliasU32 *)work->tagMask;
     for (u32 i = 0; i < 4; i++)
-        WriteBigEndian32(work->stream + 4 * i,
-                         work->x[i] ^ ReadBigEndian32(work->tagMask + 4 * i));
+        computed[i] ^= GcmBigEndianWord(work->x[i]);
     u32 status = PALM_TLS_ARMLET_SUCCESS;
     if (decrypt) {
         u32 difference = 0;
-        for (u32 i = 0; i < tagLength; i++) difference |= work->stream[i] ^ tag[i];
-        if (difference == 0) GcmRecordCtr(work, material->keys, rounds, src, dst, length);
+        if (tagLength == 16 && ARMLET_ALIGNED(tag)) {
+            for (u32 i = 0; i < 4; i++)
+                difference |= computed[i] ^ ((const volatile AliasU32 *)tag)[i];
+        } else {
+            for (u32 i = 0; i < tagLength; i++)
+                difference |= work->tagMask[i] ^ tag[i];
+        }
+        if (difference == 0) GcmRecordCtr(work, keys, rounds, src, dst, length);
         else status = PALM_TLS_ARMLET_AUTH_FAILED;
+    } else if (tagLength == 16 && ARMLET_ALIGNED(tag)) {
+        for (u32 i = 0; i < 4; i++) ((volatile AliasU32 *)tag)[i] = computed[i];
     } else {
-        for (u32 i = 0; i < tagLength; i++) tag[i] = work->stream[i];
+        for (u32 i = 0; i < tagLength; i++) tag[i] = work->tagMask[i];
     }
     if (!cached) ClearSecret(material, sizeof(*material));
     ClearSecret(work, sizeof(*work));

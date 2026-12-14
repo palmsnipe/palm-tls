@@ -71,3 +71,49 @@ python3 "$sha/count-sha256.py" "$before" "$after"
 python3 "$sha/count-sha256.py" "$before" "$after" --stack
 python3 "$sha/count-sha256.py" "$before" "$after" --all-hmac
 ```
+
+## 3. AES-GCM nonce reuse and authentication tags
+
+The tag mask and payload counters within one record share the first
+three words after the initial round key XOR. Keep those words until CTR
+starts. Reuse the stream workspace for the GHASH length block, then
+process aligned full tags as words. Short and unaligned tags still use
+byte accesses. Opening a record compares the entire tag before decrypting.
+
+For a [37-byte AES-128 record](gcm.csv) with aligned in-place data, a
+warm key cache and five bytes of AAD, sealing fell from 6,255 to 6,032
+instructions and opening from 6,302 to 6,044. The setup command stayed
+unchanged. Record stack use dropped from 296 to 280 bytes. Savings for
+[16 KiB records](gcm-bulk.csv) were about 0.1%. The image grew by 16 bytes.
+
+```sh
+python3 "$base/2026-12-14-arm/count-gcm.py" "$before" "$after"
+python3 "$base/2026-12-11-arm-clear/count-operations.py" "$before" "$after"
+```
+
+### Rounds 2 and 3 on Palm OS
+
+We compared round 1 with round 3 offline under cp-uarm at 100 MIPS on
+the Tungsten E2 (PXA255) and Palm TX (PXA270). Each board ran ten pairs
+per operation, alternating order and swapping resource slots halfway.
+The [medians](records/paired-summary.csv) include native dispatch. Each
+batch on the 100 Hz timer contained 4,096 invocations for HMAC and GCM,
+and 8,192 for the unchanged ChaCha control.
+
+| Operation | E2 µs before → after | TX µs before → after |
+| --- | ---: | ---: |
+| HMAC-SHA256, 32-byte key and message | 87.89 → 85.45 | 87.89 → 85.45 |
+| Uncached AES-128-GCM seal, 37 bytes | 92.77 → 91.55 | 100.10 → 95.22 |
+| ChaCha20-Poly1305 seal, 37 bytes | 34.18 → 33.57 | 34.18 → 34.18 |
+
+The E2 GCM timing difference was smaller in percentage terms than
+the control variation. See [samples](records/paired-samples.csv) and
+[verification hashes](records/paired-checks.json). For offline tests set
+`CP_UARM`, `E2_SESSION` and `TX_SESSION` to private local files. Use a
+fresh private work directory for each study.
+
+```sh
+timing=$base/2026-12-11-arm-clear/paired.py
+python3 "$timing" "$work" "$round1/PalmTLSArm.prc" "$b/PalmTLSArm.prc"
+python3 "$timing" "$work" "$round1/PalmTLSArm.prc" "$b/PalmTLSArm.prc" --mode check
+```

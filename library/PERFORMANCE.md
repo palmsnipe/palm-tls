@@ -9,6 +9,7 @@ build. Unicorn gave identical counts on PXA255 and PXA270.
 | --- | ---: | ---: | ---: |
 | PEM decoding, 32 trust anchors including footer scans | 250,241 | 188,434 | 24.7% |
 | SHA-256, eight aligned blocks | 15,777 | 15,009 | 4.9% |
+| AES-128-GCM open, cached key, 37 bytes | 6,302 | 6,044 | 4.1% |
 
 [Second ARM series and reproduction](bench/baselines/2026-12-14-arm-2/)
 
