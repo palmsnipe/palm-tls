@@ -582,6 +582,9 @@ int PalmTlsArmletCertHash(const UInt8 *input, UInt32 length, UInt8 *digest)
     return 0;
 }
 
+#endif
+
+#ifdef PALM_WOLFSSL_ARM_PEM
 /* A zero skip leaves the entire bounded search to wolfSSL. */
 UInt32 PalmTlsArmletPemPrefix(const UInt8 *input, UInt32 length)
 {

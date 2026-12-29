@@ -86,6 +86,7 @@ patches=(
   wolfssl-palm-arm-p256-keygen.patch
   wolfssl-palm-arm-peer-lookup.patch
   wolfssl-palm-arm-pem-prefix.patch
+  wolfssl-palm-arm-tls12-pem.patch
   wolfssl-palm-arm-x509.patch
   wolfssl-palm-arm-transcript-hash.patch
   wolfssl-palm-arm-gcm-key.patch

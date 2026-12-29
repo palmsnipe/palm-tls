@@ -12,6 +12,24 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[2]
 vendor = root / '.palm-tls/src/wolfssl'
+cc = shlex.split(os.environ.get('CC','cc'))
+
+# The dedicated ARM TLS 1.2 engine shares the public PEM prefix helpers,
+# but must not pull in the TLS 1.3 parsed anchor cache.
+for flags, enabled in [
+    (['TLS12_ONLY','ENABLE_ARMLET_MATH'], True),
+    (['WIDE_CERTS','PARSED_CA_CACHE','ENABLE_ARMLET_MATH'], True),
+    (['WIDE_CERTS'], True),  # TLS 1.3 bridge
+    (['TLS12_ONLY'], False),
+    (['TLS11_ONLY','ENABLE_ARMLET_MATH'], False),
+    (['BROWSER','ENABLE_ARMLET_MATH'], False),
+]:
+    macros = subprocess.check_output(cc + ['-dM','-E','-x','c'] +
+        ['-DPALM_WOLFSSL_' + flag for flag in flags] +
+        [str(root/'wolfssl/user_settings.h')], text=True)
+    assert ('#define PALM_WOLFSSL_ARM_PEM' in macros) == enabled, flags
+    if 'TLS12_ONLY' in flags:
+        assert '#define PALM_WOLFSSL_PARSED_CA_CACHE' not in macros
 source = (vendor / 'wolfcrypt/src/coding.c').read_text()
 body = source[source.index('static WC_INLINE byte Base64_Char2Val_CT('):
               source.index('#endif /* WOLFSSL_BASE64_DECODE */')]
@@ -32,13 +50,19 @@ typedef uint32_t word32;
 #define WOLFSSL_MSG(x) ((void)0)
 #define WC_NO_ERR_TRACE(x) (x)
 #define PALM_WOLFSSL_PUBLIC_CA_PEM
-#define PALM_WOLFSSL_PARSED_CA_CACHE
+#define PALM_WOLFSSL_ARM_PEM
 extern word32 PalmTlsBase64Prefix(const byte *, word32, byte *, word32, word32 *);
-#define PalmTlsArmletBase64Prefix PalmTlsBase64Prefix
+unsigned prefixCalls;
+static word32 PalmTlsArmletBase64Prefix(const byte *in, word32 len, byte *out,
+                                       word32 capacity, word32 *written)
+{
+    ++prefixCalls;
+    return PalmTlsBase64Prefix(in, len, out, capacity, written);
+}
 enum { BAD=255, PAD='=', BASE64_MIN=0x2b };
 ''' + defines + '\n' + body)
     library = build / 'decode.so'
-    subprocess.run(shlex.split(os.environ.get('CC','cc')) + [
+    subprocess.run(cc + [
         '-std=c17','-O2','-Wall','-Wextra','-Werror','-shared','-fPIC',
         '-DPALM_ARMLET_HOST_TEST','-I'+str(root/'library/build/generated'),
         str(unit),str(root/'library/arm/multiply.c'),'-o',str(library)],check=True)
@@ -72,4 +96,5 @@ enum { BAD=255, PAD='=', BASE64_MIN=0x2b };
             results=[decode(fn,data,capacity) for fn in decoders]
             assert results[0] == results[1], (data[:80],capacity,results)
             cases += 1
+    assert ctypes.c_uint.in_dll(lib,'prefixCalls').value > 0
     print('Public CA PEM decoder equivalence passed:',cases,'valid/malformed/capacity cases')

@@ -8,6 +8,9 @@
 #define PALM_WOLFSSL_VERIFY_PROFILE
 #define PALM_WOLFSSL_HANDSHAKE_PROFILE
 #define PALM_WOLFSSL_PUBLIC_CA_PEM
+#if (defined(PALM_WOLFSSL_WIDE_CERTS) && !defined(PALM_WOLFSSL_BROWSER)) ||      (defined(PALM_WOLFSSL_TLS12_ONLY) && defined(PALM_WOLFSSL_ENABLE_ARMLET_MATH))
+#define PALM_WOLFSSL_ARM_PEM
+#endif
 #ifndef PALM_WOLFSSL_DISABLE_FAST_HEX
 #define PALM_WOLFSSL_FAST_HEX
 #endif
@@ -25,6 +28,8 @@
 #ifdef PALM_WOLFSSL_BROWSER
 #endif
 #ifdef PALM_WOLFSSL_PARSED_CA_CACHE
+#endif
+#ifdef PALM_WOLFSSL_ARM_PEM
 #endif
 #endif
 #define XMALLOC(size, heap, type) WolfPalmMalloc((unsigned long)(size))

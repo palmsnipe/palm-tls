@@ -12,6 +12,12 @@
 #define PALM_WOLFSSL_VERIFY_PROFILE
 #define PALM_WOLFSSL_HANDSHAKE_PROFILE
 #define PALM_WOLFSSL_PUBLIC_CA_PEM
+/* Public PEM scan/decode is independent of the parsed TLS 1.3 anchor cache.
+ * The TLS 1.3 bridge itself is built with WIDE_CERTS only. */
+#if (defined(PALM_WOLFSSL_WIDE_CERTS) && !defined(PALM_WOLFSSL_BROWSER)) || \
+    (defined(PALM_WOLFSSL_TLS12_ONLY) && defined(PALM_WOLFSSL_ENABLE_ARMLET_MATH))
+#define PALM_WOLFSSL_ARM_PEM
+#endif
 #ifndef PALM_WOLFSSL_DISABLE_FAST_HEX
 #define PALM_WOLFSSL_FAST_HEX
 #endif
@@ -56,6 +62,8 @@ extern const void *PalmTlsArmletCertName(const unsigned char *, unsigned long,
     unsigned char *);
 extern int PalmTlsArmletCertHash(const unsigned char *, unsigned long,
     unsigned char *);
+#endif
+#ifdef PALM_WOLFSSL_ARM_PEM
 extern unsigned long PalmTlsArmletPemPrefix(const unsigned char *, unsigned long);
 extern unsigned long PalmTlsArmletBase64Prefix(const unsigned char *, unsigned long,
     unsigned char *, unsigned long, unsigned long *);

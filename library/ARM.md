@@ -317,7 +317,7 @@ lengths, disabled commands and failed calls return to wolfSSL's existing
 paths. The native image and request layout are unchanged.
 [Transcript checks and handshake timings](bench/baselines/2026-12-11-arm-transcript)
 
-The dedicated ARM TLS 1.3 engine uses two native calls for the PEM
+The dedicated ARM TLS 1.2 and 1.3 engines use two native calls for the PEM
 stage of a typical public CA import. Command 22 skips aligned words until
 it encounters a hyphen or NUL. It returns the exact byte offset so
 wolfSSL can match the PEM footer within the original input bounds.
@@ -325,7 +325,7 @@ Inputs shorter than 64 bytes and failed calls keep the original search.
 Command 16 decodes complete Base64 quartets with a byte lookup table.
 wolfSSL handles the first incomplete, padded or invalid quartet and
 the remaining input. Private key decoding stays on its constant-time
-path. Reusing a parsed trust bundle avoids both calls.
+path. Reusing a parsed TLS 1.3 trust bundle avoids both calls.
 [CA import timings and decoder checks](bench/baselines/2026-12-11-arm-pem)
 
 Command 25 walks the 32 entries of wolfSSL's outer X.509 template in

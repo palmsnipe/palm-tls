@@ -1,0 +1,19 @@
+diff --git a/wolfcrypt/src/asn.c b/wolfcrypt/src/asn.c
+--- a/wolfcrypt/src/asn.c
++++ b/wolfcrypt/src/asn.c
+@@ -27787,5 +27787,5 @@
+     /* find footer */
+-#ifdef PALM_WOLFSSL_PARSED_CA_CACHE
++#ifdef PALM_WOLFSSL_ARM_PEM
+     if (type == CA_TYPE && footer[0] == '-') {
+         /* Skip only bytes that cannot begin a footer. Keep wolfSSL's
+          * bounded search, including its stop at the first NUL. */
+diff --git a/wolfcrypt/src/coding.c b/wolfcrypt/src/coding.c
+--- a/wolfcrypt/src/coding.c
++++ b/wolfcrypt/src/coding.c
+@@ -181,4 +181,4 @@
+-#ifdef PALM_WOLFSSL_PARSED_CA_CACHE
++#ifdef PALM_WOLFSSL_ARM_PEM
+     j = PalmTlsArmletBase64Prefix(in, inLen, out, *outLen, &i);
+     inLen -= j;
+ #endif
