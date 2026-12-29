@@ -46,3 +46,22 @@ probe=$base/2026-12-14-arm/short-records.py
 python3 "$probe" "$before" "$after"
 python3 "$probe" "$before" "$after" --stack
 ```
+
+## 3. SHA-384 and SHA-512
+
+Four rotating slots in the existing frame let the compressor store
+two state words together and load another pair together. Processing
+four rounds per loop also saves branches. This saves 433 instructions
+per block in [the measured cases](sha512.csv). An aligned four-block
+PXA270 transform fell from 29,983 to 28,251 instructions (5.8%).
+HMAC-SHA384 with a 48-byte key and 48-byte message fell from 30,732
+to 29,000. The image grew by 448 bytes with [no additional stack
+use](sha512-stack.csv). On each of TI925T, PXA255 and PXA270 the
+extended probe checked 496 input lengths and 1,024 raw transforms.
+
+```sh
+sha=$base/2026-12-10-arm-sha512
+python3 "$sha/count-sha512.py" "$before" "$after"
+python3 "$sha/count-sha512.py" "$before" "$after" --stack
+python3 "$sha/check-sha512.py" "$after" "$b/armlet.o" library/build/host/armlet_oracle.so
+```

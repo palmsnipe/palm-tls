@@ -65,24 +65,32 @@
     "adc " #yh ", r1, r3\n\t" \
     "stmia r12!, {" #y "," #yh "}\n\t"
 
+/* The assembler can address the first slot directly through sp. */
 #define SHA512_GET(lo, hi, slot) \
+    ".if " #slot "\n\t" \
     "ldr " #lo ", [sp, #(" #slot ")]\n\t" \
-    "ldr " #hi ", [sp, #(" #slot "+4)]\n\t"
-#define SHA512_PUT(lo, hi, slot) \
-    "str " #lo ", [sp, #(" #slot ")]\n\t" \
-    "str " #hi ", [sp, #(" #slot "+4)]\n\t"
+    "ldr " #hi ", [sp, #(" #slot "+4)]\n\t" \
+    ".else\n\t" \
+    "ldmia sp, {" #lo "," #hi "}\n\t" \
+    ".endif\n\t"
+#define SHA512_PAIR(op, slot, x, xh, y, yh) \
+    ".if " #slot "\n\t" \
+    "add r2, sp, #" #slot "\n\t" \
+    #op " r2, {" #x "," #xh "," #y "," #yh "}\n\t" \
+    ".else\n\t" \
+    #op " sp, {" #x "," #xh "," #y "," #yh "}\n\t" \
+    ".endif\n\t"
 
-/* Keep a, b, e and f in registers. Save b over d and f over h after
- * reading the old values. They become c and g on the next round, while
- * the vacated register pairs receive the new a and e. */
-#define SHA512_STEP(a, ah, b, bh, e, eh, f, fh, c, d) \
+/* Each of four slots holds a pair of 64-bit values. Spill b,f to
+ * a free slot so c,g and d,h survive until used. The next round sees
+ * that saved pair as c,g. The other free slot costs no extra stack
+ * space since expansion uses both free slots for a,b,e,f. */
+#define SHA512_STEP(a, ah, b, bh, e, eh, f, fh, slot, c, d) \
     "ldmia lr!, {r0,r1}\n\t" \
     "ldmia r12!, {r2,r3}\n\t" \
     SHA512_ACCUMULATE \
-    SHA512_GET(r2, r3, d+16) \
-    SHA512_PUT(f, fh, d+16) \
-    SHA512_ACCUMULATE \
-    SHA512_GET(r2, r3, c+16) \
+    SHA512_PAIR(stmia, slot, b, bh, f, fh) \
+    SHA512_GET(r2, r3, c+8) \
     "and " #f ", " #e ", " #f "\n\t" \
     "and " #fh ", " #eh ", " #fh "\n\t" \
     "bic r2, r2, " #e "\n\t" \
@@ -92,10 +100,11 @@
     SHA512_ACCUMULATE \
     SHA512_BIG_SIGMA(e,eh,14, e,eh,18, eh,e,9, f) \
     SHA512_ACCUMULATE \
-    SHA512_GET(f, fh, d) \
-    SHA512_PUT(b, bh, d) \
-    "adds " #f ", " #f ", r0\n\t" \
-    "adc " #fh ", " #fh ", r1\n\t" \
+    SHA512_PAIR(ldmia, d, r2, r3, f, fh) \
+    "adds r0, r0, " #f "\n\t" \
+    "adc r1, r1, " #fh "\n\t" \
+    "adds " #f ", r2, r0\n\t" \
+    "adc " #fh ", r3, r1\n\t" \
     SHA512_GET(r2, r3, c) \
     /* Maj = a ^ ((a ^ b) & (a ^ c)). */ \
     "eor " #b ", " #b ", " #a "\n\t" \
@@ -120,9 +129,9 @@
     "adc r3, r3, " #yh "\n\t" \
     "stmia r12!, {r0-r3}\n\t"
 
-/* The 192-byte frame holds a,b,e,f during expansion, then c,d,g,h at
- * offset 32 and the 16-word schedule at offset 64. Saved arguments start
- * at offset 192. Only the caller's block pointer can be unaligned. */
+/* The 192-byte frame holds the four state slots, then the 16-word
+ * schedule at offset 64. Saved arguments start at offset 192.
+ * Only the caller's block pointer can be unaligned. */
 __attribute__((naked, noinline))
 static void Sha512BlocksArm(u64 state[8], const volatile u8 *blockP,
                             u32 blockCount, const u64 *constants)
@@ -174,20 +183,27 @@ static void Sha512BlocksArm(u64 state[8], const volatile u8 *blockP,
         "4:\n\t"
         "str r1, [sp, #196]\n\t"
         "ldr r12, [sp, #192]\n\t"
-        "ldr lr, [sp, #204]\n\t"
-        "add r1, sp, #32\n\t"
+        /* Keep a,b,e,f in registers. Seed slots 2 and 3 with d,h
+         * and c,g so slots 0 and 1 are free at each loop entry. */
         "ldmia r12!, {r4-r7}\n\t"
+        "ldmia r12!, {r0-r3}\n\t"
         "ldmia r12!, {r8-r11}\n\t"
-        "stmia r1!, {r8-r11}\n\t"
-        "ldmia r12!, {r8-r11}\n\t"
-        "ldmia r12, {r0,r2,r3,r12}\n\t"
-        "stmia r1, {r0,r2,r3,r12}\n\t"
+        "add lr, sp, #32\n\t"
+        "stmia lr!, {r2,r3}\n\t"
+        "ldr r2, [r12, #8]\n\t"
+        "ldr r3, [r12, #12]\n\t"
+        "stmia lr!, {r2,r3}\n\t"
+        "ldmia r12, {r2,r3}\n\t"
+        "stmia lr, {r0-r3}\n\t"
+        "ldr lr, [sp, #204]\n\t"
         /* Each pass consumes 16 words. lr walks all 80 constants. */
         "5:\n\t"
         "add r12, sp, #64\n\t"
         "6:\n\t"
-        SHA512_STEP(r4,r5, r6,r7, r8,r9, r10,r11, 32,40)
-        SHA512_STEP(r6,r7, r4,r5, r10,r11, r8,r9, 40,32)
+        SHA512_STEP(r4,r5, r6,r7, r8,r9, r10,r11,  0,48,32)
+        SHA512_STEP(r6,r7, r4,r5, r10,r11, r8,r9, 16, 0,48)
+        SHA512_STEP(r4,r5, r6,r7, r8,r9, r10,r11, 32,16, 0)
+        SHA512_STEP(r6,r7, r4,r5, r10,r11, r8,r9, 48,32,16)
         "add r0, sp, #192\n\t"
         "cmp r12, r0\n\t"
         "bne 6b\n\t"
@@ -222,12 +238,12 @@ static void Sha512BlocksArm(u64 state[8], const volatile u8 *blockP,
         "8:\n\t"
         "ldr r12, [sp, #192]\n\t"
         SHA512_FEED(r4,r5, r6,r7)
-        "add r0, sp, #32\n\t"
-        "ldmia r0, {r4-r7}\n\t"
+        SHA512_GET(r4, r5, 48)
+        SHA512_GET(r6, r7, 32)
         SHA512_FEED(r4,r5, r6,r7)
         SHA512_FEED(r8,r9, r10,r11)
-        "add r0, sp, #48\n\t"
-        "ldmia r0, {r4-r7}\n\t"
+        SHA512_GET(r4, r5, 56)
+        SHA512_GET(r6, r7, 40)
         SHA512_FEED(r4,r5, r6,r7)
         "ldr r0, [sp, #200]\n\t"
         "ldr r1, [sp, #196]\n\t"
@@ -249,7 +265,7 @@ static void Sha512BlocksArm(u64 state[8], const volatile u8 *blockP,
 
 #undef SHA512_FEED
 #undef SHA512_STEP
-#undef SHA512_PUT
+#undef SHA512_PAIR
 #undef SHA512_GET
 #undef SHA512_NEXT
 #undef SHA512_SMALL_SIGMA1
