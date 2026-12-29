@@ -292,10 +292,17 @@ static Boolean RunHmacKnownAnswer(UInt8 command)
 
 static void PutRequest32(UInt8 *bytesP, UInt32 value)
 {
+#if defined(__m68k__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+    /* All descriptor words and padded bit counts sit at even offsets in
+     * the Palm heap request. The pointer value being encoded may be odd.
+     * Copy the representation without aliasing UInt8 storage as UInt32. */
+    __builtin_memcpy(__builtin_assume_aligned(bytesP, 2), &value, 4);
+#else
     bytesP[0] = (UInt8)(value >> 24);
     bytesP[1] = (UInt8)(value >> 16);
     bytesP[2] = (UInt8)(value >> 8);
     bytesP[3] = (UInt8)value;
+#endif
 }
 
 /* One optional nonmoving allocation per active AES object. Keep the original
