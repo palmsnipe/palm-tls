@@ -1,0 +1,9 @@
+cpu,digest,max_key_bytes,max_message_bytes,request_offset,cases,min_instructions_saved,max_instructions_saved
+pxa270,sha256,64,119,0,7800,76,76
+pxa270,sha256,64,119,1,7800,76,76
+pxa270,sha256,64,119,2,7800,76,76
+pxa270,sha256,64,119,3,7800,76,76
+pxa270,sha384,128,111,0,14448,185,185
+pxa270,sha384,128,111,1,14448,185,185
+pxa270,sha384,128,111,2,14448,185,185
+pxa270,sha384,128,111,3,14448,185,185

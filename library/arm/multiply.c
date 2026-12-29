@@ -880,6 +880,28 @@ void HmacPrepareInner(u32 *blockWords, u32 blockSize, u32 innerSize,
     WriteBigEndian32(blocks + innerSize - 4U, (blockSize + length) * 8U);
 }
 
+/* Convert a complete 64- or 128-byte ipad to opad in place. */
+static __attribute__((noinline)) void HmacOuterPad(u32 *words, u32 count)
+{
+    const u32 mask = 0x36363636U ^ 0x5c5c5c5cU;
+#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
+    __asm__ volatile(
+        "1: ldmia %0, {r2-r9}\n\t"
+        ".irp reg, r2,r3,r4,r5,r6,r7,r8,r9\n\t"
+        "eor \\reg, \\reg, %2\n\t"
+        ".endr\n\t"
+        "subs %1, %1, #8\n\t"
+        "stmia %0!, {r2-r9}\n\t"
+        "bne 1b\n\t"
+        : "+&r"(words), "+&r"(count)
+        : "r"(mask)
+        : "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "cc", "memory");
+#else
+    for (u32 i = 0; i < count; i++)
+        words[i] ^= mask;
+#endif
+}
+
 /* Keep each HMAC workspace out of the shared ARMlet dispatch frame. */
 static __attribute__((noinline))
 u32 HmacSha256(const volatile u8 *keyP, u32 keyLength,
@@ -898,12 +920,10 @@ u32 HmacSha256(const volatile u8 *keyP, u32 keyLength,
     Sha256Blocks(state, blocks, innerSize / 64U);
 
     /* Reuse the pad and write the inner digest as the outer message. */
-    for (u32 i = 0; i < 16U; i++)
-        blockWords[i] ^= 0x36363636U ^ 0x5c5c5c5cU;
+    HmacOuterPad(blockWords, 16U);
     Sha256WriteState(blocks + 64U, state);
     Sha256Init(state);
-    for (u32 i = 24U; i < 31U; i++)
-        blockWords[i] = 0;
+    ClearSecret(blockWords + 24U, 7U * sizeof(u32));
     blocks[96] = 0x80U;
     WriteBigEndian32(blocks + 124U, 96U * 8U);
     Sha256Blocks(state, blocks, 2);
@@ -1124,11 +1144,9 @@ u32 HmacSha384(const volatile u8 *keyP, u32 keyLength,
 
     /* Switch the first block from ipad to opad. The second block holds
      * the first six state words, the padding bit and a 128-bit length. */
-    for (u32 i = 0; i < 32U; i++)
-        blockWords[i] ^= 0x36363636U ^ 0x5c5c5c5cU;
+    HmacOuterPad(blockWords, 32U);
     Sha512WriteWords(blocks + 128U, state, 6U);
-    for (u32 i = 44U; i < 63U; i++)
-        blockWords[i] = 0;
+    ClearSecret(blockWords + 44U, 19U * sizeof(u32));
     blocks[176] = 0x80U;
     WriteBigEndian32(blocks + 252U, 176U * 8U);
     Sha384Init(state);

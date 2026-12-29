@@ -287,6 +287,8 @@ to 64 bytes and messages up to 119 bytes. SHA-384 accepts keys up to
 128 bytes and messages up to 111 bytes. The message limit includes the
 one-byte counter on expansion. The two paths share key and message
 packing and clear the padded blocks, hash state and request copies.
+The ARMv4T implementation converts the inner pad to the outer pad
+in place, processing eight aligned words per iteration.
 Each digest has its own startup check. Longer requests, other digests
 and failed native calls use wolfSSL's HKDF implementation.
 [SHA-256 measurements](bench/baselines/2026-12-08-arm-sha256) ·

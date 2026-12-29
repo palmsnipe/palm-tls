@@ -1,5 +1,21 @@
 # PalmTLS performance review
 
+## Five further ARM optimizations on the PXA270 after `4008d68`
+
+The largest instruction saving was in date checks for 32 cached
+trust anchors (21.0%). A complete import of those roots used 0.8%
+fewer native instructions. P-256 peer multiplication used 1.14%
+fewer, RSA-2048 public verification 1.85% fewer and cached AES-128-GCM
+sealing at 16 KiB 2.02% fewer. Short HMAC calls saved 76 instructions
+for SHA-256 and 185 for SHA-384. The ARM profiles grew by 232 bytes.
+
+Across 240 TLS 1.3 opens on the Palm TX emulator, cold means went
+from 138.5 to 137 ms, warm full means held at 65 ms and resumed means
+went from 43.5 to 43.25 ms. The guest clock advances in 10 ms steps.
+All three medians and 90th percentiles stayed the same, so the run
+does not establish a reliable improvement in handshake latency.
+[Per-round counts, samples and reproduction](bench/baselines/pxa270-after-4008d68/)
+
 ## Five ARM optimizations after 0.1.17 on the PXA270
 
 On the Palm TX emulator, mean cold TLS 1.3 opens fell from 142 to
