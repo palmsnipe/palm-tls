@@ -182,6 +182,22 @@ class CandidateTests(Fixture):
 
 
 class EvidenceTests(Fixture):
+    def test_extended_tls12_workload_requires_matching_server_counts(self):
+        run = self.root / 'private' / 'regressions'
+        results = run / 'results.csv'
+        samples = ''.join(f'# tls12_full,{mode},{i},10,100\n'
+                          for mode in ('enabled', 'disabled') for i in range(5))
+        results.write_text(samples + results.read_text())
+        with self.assertRaises(ValueError):
+            benchmark.check_regressions(run)
+        log = run / 'server-connections.jsonl'
+        extra = json.dumps(dict(version='TLSv1.2', resumed=False, request='check\n')) + '\n'
+        log.write_text(log.read_text() + extra * 12)
+        self.assertEqual(benchmark.check_regressions(run), 'TLS_CHACHA20_POLY1305_SHA256')
+        results.write_text(results.read_text().replace(samples.splitlines(True)[0], ''))
+        with self.assertRaises(ValueError):
+            benchmark.check_regressions(run)
+
     def setUp(self):
         super().setUp()
         self.evidence = self.root / 'evidence'

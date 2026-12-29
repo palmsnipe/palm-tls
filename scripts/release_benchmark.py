@@ -15,10 +15,18 @@ from release_common import (ROOT, digest, files, prc_version, require,
 BENCH = ROOT / 'library/bench'
 sys.path.insert(0, str(BENCH))
 from release_results import load, validate_server  # noqa: E402
-from handshake_results import load as load_regressions, validate_server as validate_regressions_server
+from handshake_results import load as load_regressions, tls12_samples, validate_server as validate_regressions_server
 
 PUBLIC = ('results.csv', 'server-connections.jsonl', 'metadata.json', 'server.json')
 RUNS = tuple(f'{kind}-{index}' for kind in ('baseline', 'candidate') for index in (1, 2)) + ('regressions',)
+
+
+def check_regressions(run):
+    """Match the guest's TLS 1.2 workload to the independently logged connections."""
+    raw = (run / 'results.csv').read_text()
+    load_regressions(raw)
+    return validate_regressions_server(run / 'server-connections.jsonl',
+                                       timed_tls12=bool(tls12_samples(raw)))
 
 
 def module(name, path):
@@ -93,8 +101,7 @@ def verify_evidence(root, candidate_root):
     require(set(value['files']) == {f'{run}/{name}' for run in RUNS for name in PUBLIC},
             'unexpected public evidence files')
     verify_files(root, value['files'], 'evidence.json')
-    load_regressions((root / 'regressions/results.csv').read_text())
-    regression_cipher = validate_regressions_server(root / 'regressions/server-connections.jsonl')
+    regression_cipher = check_regressions(root / 'regressions')
     regression_meta = json.loads((root / 'regressions/metadata.json').read_text())
     require(regression_meta['library_sha256'] == candidate['files']['assets/PalmTLSArm.prc'] and
             regression_meta['arm_image_sha256'] == candidate['arm_image_sha256'], 'regressions tested another library')
@@ -156,8 +163,7 @@ def run_regressions(work, fixture, args, candidate):
     meta['wolfssl'] = None
     meta['library_provenance'] = candidate
     write_json(run / 'metadata.json', meta)
-    load_regressions((run / 'results.csv').read_text())
-    validate_regressions_server(run / 'server-connections.jsonl')
+    check_regressions(run)
 
 
 def benchmark(args):
