@@ -56,7 +56,8 @@ typedef uint16_t UInt16;
 typedef int16_t Int16;
 typedef uint32_t UInt32;
 typedef int Boolean;
-typedef struct { int used, sign; UInt16 dp[264]; } fp_int;
+typedef UInt16 fp_digit;
+typedef struct { int used, sign; fp_digit dp[264]; } fp_int;
 typedef fp_int mp_int;
 typedef struct { fp_int *x, *y, *z; } ecc_point;
 typedef struct {
@@ -315,7 +316,27 @@ static void testAgreement(void) {
     assert(!PalmTlsArmletP256Agree(&k, &peer, NULL) && calls == before);
     gRawP256PointP = NULL;
 }
+static void testEncoding(void) {
+    fp_int v;
+    UInt8 encoded[36];
+    memset(&v, 0xa5, sizeof(v));
+    v.sign = FP_ZPOS;
+    for (int n = 0; n <= 16; n++) {
+        v.used = n;
+        memset(encoded, 0x5a, sizeof(encoded));
+        if (n) v.dp[n-1] = (UInt16)(0x8110 + 0x101 * n);
+        assert(WriteBigEndian256(encoded + 2, &v));
+        assert(encoded[0] == 0x5a && encoded[1] == 0x5a &&
+               encoded[34] == 0x5a && encoded[35] == 0x5a);
+        for (int i = 0; i < 16; i++) {
+            UInt16 expected = i < n ? v.dp[i] : 0;
+            assert(encoded[32-2*i] == (UInt8)(expected >> 8));
+            assert(encoded[33-2*i] == (UInt8)expected);
+        }
+    }
+}
 int main(void) {
+    testEncoding();
     fp_int x,y,z,a,b,p;
     ecc_point point={&x,&y,&z};
     int result=123, before, i;

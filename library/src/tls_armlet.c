@@ -1368,15 +1368,28 @@ static Boolean P256CoordinateInRange(const fp_int *valueP)
 
 static Boolean WriteBigEndian256(UInt8 *bytesP, const fp_int *valueP)
 {
-    UInt16 index;
     if (valueP == 0 || valueP->sign != FP_ZPOS ||
         valueP->used < 0 || valueP->used > 16)
         return false;
-    MemSet(bytesP, 32, 0);
-    for (index = 0; index < (UInt16)valueP->used; index++) {
-        UInt16 digit = valueP->dp[index];
-        bytesP[31 - index * 2] = (UInt8)digit;
-        bytesP[30 - index * 2] = (UInt8)(digit >> 8);
+    /* The request is word aligned. Reverse the 16-bit digit order and
+     * write only the missing leading zeros, without calling MemSet or
+     * reading the unused tail of a TFM value. */
+    const fp_digit *digitP = valueP->dp;
+    UInt8 *endP = bytesP + 32;
+    UInt16 count = (UInt16)valueP->used;
+    while (count--) {
+        UInt16 digit = *digitP++;
+#if defined(__m68k__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+        endP -= 2;
+        __builtin_memcpy(__builtin_assume_aligned(endP, 2), &digit, 2);
+#else
+        *--endP = (UInt8)digit;
+        *--endP = (UInt8)(digit >> 8);
+#endif
+    }
+    while (endP != bytesP) {
+        *--endP = 0;
+        *--endP = 0;
     }
     return true;
 }
