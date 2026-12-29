@@ -641,6 +641,15 @@ static __inline__ u32 RotateRight(u32 value, u32 count)
     SHA256_ROUND(word, i+6, r6, r7, r8, r9, r10,r11,r4, r5,  lr,r3,r1) \
     SHA256_ROUND(word, i+7, r5, r6, r7, r8, r9, r10,r11,r4,  r3,lr,r2)
 
+/* ARMv4T byte reversal, using one scratch register. */
+#define SHA256_REVERSE(regs, tmp) \
+    ".irp reg, " regs "\n\t" \
+    "eor " #tmp ", \\reg, \\reg, ror #16\n\t" \
+    "bic " #tmp ", " #tmp ", #0x00ff0000\n\t" \
+    "mov \\reg, \\reg, ror #8\n\t" \
+    "eor \\reg, \\reg, " #tmp ", lsr #8\n\t" \
+    ".endr\n\t"
+
 /* r4-r11 hold a-h and r12 walks K. The saved arguments follow the
  * schedule at sp+64. Only the caller's byte input can be unaligned. */
 __attribute__((naked, noinline))
@@ -657,12 +666,7 @@ static void Sha256BlocksArm(u32 state[8], const volatile u8 *blockP,
         /* Reverse each little-endian word without ARMv6 REV. */
         ".rept 2\n\t"
         "ldmia r1!, {r4-r11}\n\t"
-        ".irp reg, r4,r5,r6,r7,r8,r9,r10,r11\n\t"
-        "eor r0, \\reg, \\reg, ror #16\n\t"
-        "bic r0, r0, #0x00ff0000\n\t"
-        "mov \\reg, \\reg, ror #8\n\t"
-        "eor \\reg, \\reg, r0, lsr #8\n\t"
-        ".endr\n\t"
+        SHA256_REVERSE("r4,r5,r6,r7,r8,r9,r10,r11", r0)
         "stmia r2!, {r4-r11}\n\t"
         ".endr\n\t"
         "b 4f\n\t"
@@ -806,8 +810,31 @@ void Sha256Blocks(u32 state[8], const volatile u8 *blockP, u32 blockCount)
 #endif
 }
 
+/* Swap all eight words of an aligned SHA-256 state in a single
+ * load/store pair. This is symmetric for import and export. */
+#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
+static __attribute__((noinline)) void Sha256SwapState(volatile void *out,
+                                                       const volatile void *in)
+{
+    __asm__ volatile(
+        "ldmia %1, {r2-r9}\n\t"
+        SHA256_REVERSE("r2,r3,r4,r5,r6,r7,r8,r9", r12)
+        "stmia %0, {r2-r9}\n\t"
+        :
+        : "r"(out), "r"(in)
+        : "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r12", "memory");
+}
+#undef SHA256_REVERSE
+#endif
+
 static void Sha256WriteState(volatile u8 *outputP, const u32 state[8])
 {
+#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
+    if (ARMLET_ALIGNED(outputP)) {
+        Sha256SwapState(outputP, state);
+        return;
+    }
+#endif
 #if defined(__clang__)
 #pragma clang loop unroll(full)
 #endif
@@ -821,11 +848,18 @@ static u32 Sha256Transform(const volatile u8 *stateP, const volatile u8 *blockP,
     u32 state[8];
     if (blockCount == 0U || blockCount > PALM_TLS_ARMLET_SHA256_MAX_BLOCKS)
         return PALM_TLS_ARMLET_ERROR;
+#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
+    if (ARMLET_ALIGNED(stateP))
+        Sha256SwapState(state, stateP);
+    else
+#endif
+    {
 #if defined(__clang__)
 #pragma clang loop unroll(full)
 #endif
-    for (u32 i = 0; i < 8U; i++)
-        state[i] = ReadBigEndian32(stateP + i * 4U);
+        for (u32 i = 0; i < 8U; i++)
+            state[i] = ReadBigEndian32(stateP + i * 4U);
+    }
     Sha256Blocks(state, blockP, blockCount);
     Sha256WriteState(outputP, state);
     ClearSecret(state, sizeof(state));
