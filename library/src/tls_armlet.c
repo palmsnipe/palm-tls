@@ -702,6 +702,40 @@ static Boolean RunEd25519FieldKnownAnswer(void)
         MemCmp(actual, expected, sizeof(actual)) == 0;
 }
 
+/* Only the descriptor crosses PACE. The ARMlet reads the complete
+ * input before updating the caller's big-endian state on success. */
+#ifdef PALM_WOLFSSL_BROWSER
+PALM_TLS_SHA512_BRIDGE
+#endif
+static Boolean CallShaBlocks(void *stateP, const UInt8 *inputP,
+                             UInt8 stateBytes, UInt8 blocks)
+{
+    struct {
+        UInt8 version, size, count, command;
+        void *state;
+        const UInt8 *input;
+    } request;
+    _Static_assert(sizeof(request) == 12, "native SHA block descriptor");
+    request.version = PALM_TLS_ARMLET_VERSION;
+    request.size = stateBytes;
+    request.count = blocks;
+    request.command = PALM_TLS_ARMLET_COMMAND_SHA_BLOCKS;
+    request.state = stateP;
+    request.input = inputP;
+    return PceNativeCall(gArmletEntryP, &request) == PALM_TLS_ARMLET_SUCCESS;
+}
+
+/* Immediately repeat the abc vector with the live-state descriptor.
+ * Compare all eight words, including the two truncated by SHA-384. */
+#ifdef PALM_WOLFSSL_BROWSER
+PALM_TLS_SHA512_BRIDGE
+#endif
+static Boolean RunShaBlocksKnownAnswer(UInt8 size)
+{
+    return CallShaBlocks(gRequestP->left, gRequestP->right, size, 1) &&
+        MemCmp(gRequestP->left, gRequestP->output, size) == 0;
+}
+
 static Boolean IsArmProcessor(void)
 {
     UInt32 processor = 0;
@@ -740,10 +774,12 @@ void PalmTlsArmletInitialize(DmOpenRef *libraryDbRefP)
         if (gRequestP != 0) {
             gArmletEnabled = RunMultiplyKnownAnswer() &&
                 RunP256KnownAnswer() && RunSha256KnownAnswer() &&
+                RunShaBlocksKnownAnswer(32) &&
                 RunAesGcmKnownAnswer(false) && RunAesGcmKnownAnswer(true) &&
                 RunOrderKnownAnswer();
 #ifdef PALM_WOLFSSL_WIDE_CERTS
-            gSha512Enabled = gArmletEnabled && RunSha384KnownAnswer();
+            gSha512Enabled = gArmletEnabled && RunSha384KnownAnswer() &&
+                RunShaBlocksKnownAnswer(64);
 #endif
 #if defined(PALM_WOLFSSL_WIDE_CERTS) && !defined(PALM_WOLFSSL_BROWSER)
             gHmacSha256Enabled = gArmletEnabled &&
@@ -807,19 +843,10 @@ UInt16 PalmTlsArmletGetStatus(void)
 int PalmTlsArmletSha256Transform(word32 *digestP, const byte *blockP,
                                 word32 blockCount)
 {
-    PalmTlsArmletMultiplyRequest *requestP = gRequestP;
-    if (!gArmletEnabled || requestP == 0 || digestP == 0 || blockP == 0 ||
+    if (!gArmletEnabled || !digestP || !blockP ||
         blockCount == 0 || blockCount > PALM_TLS_ARMLET_SHA256_MAX_BLOCKS)
         return -1;
-    requestP->version = PALM_TLS_ARMLET_VERSION;
-    requestP->command = PALM_TLS_ARMLET_COMMAND_SHA256_TRANSFORM;
-    requestP->rightUsed = (UInt8)blockCount;
-    MemMove(requestP->left, digestP, 32);
-    MemMove(requestP->right, blockP, blockCount * 64);
-    if (PceNativeCall(gArmletEntryP, requestP) !=
-        PALM_TLS_ARMLET_SUCCESS) return -1;
-    MemMove(digestP, requestP->output, 32);
-    return 0;
+    return CallShaBlocks(digestP, blockP, 32, (UInt8)blockCount) ? 0 : -1;
 }
 
 #ifdef PALM_WOLFSSL_WIDE_CERTS
@@ -827,23 +854,10 @@ PALM_TLS_SHA512_BRIDGE
 int PalmTlsArmletSha512Transform(word64 *digestP, const byte *blockP,
                                 word32 blockCount)
 {
-    PalmTlsArmletMultiplyRequest *requestP = gRequestP;
-    if (!gSha512Enabled || !requestP || !digestP || !blockP ||
+    if (!gSha512Enabled || !digestP || !blockP ||
         blockCount == 0 || blockCount > PALM_TLS_ARMLET_SHA512_MAX_BLOCKS)
         return -1;
-    UInt32 length = blockCount * 128UL;
-    requestP->version = PALM_TLS_ARMLET_VERSION;
-    requestP->command = PALM_TLS_ARMLET_COMMAND_SHA512_TRANSFORM;
-    requestP->rightUsed = (UInt8)blockCount;
-    MemMove(requestP->left, digestP, 64);
-    MemMove(requestP->right, blockP, length);
-    UInt32 status = PceNativeCall(gArmletEntryP, requestP);
-    if (status == PALM_TLS_ARMLET_SUCCESS)
-        MemMove(digestP, requestP->output, 64);
-    MemSet(requestP->left, 64, 0);
-    MemSet(requestP->right, length, 0);
-    MemSet(requestP->output, 64, 0);
-    return status == PALM_TLS_ARMLET_SUCCESS ? 0 : -1;
+    return CallShaBlocks(digestP, blockP, 64, (UInt8)blockCount) ? 0 : -1;
 }
 #endif
 

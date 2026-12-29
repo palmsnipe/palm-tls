@@ -5112,6 +5112,23 @@ static u32 AnchorDates(const volatile u8 *args)
     return PALM_TLS_ARMLET_ERROR;
 }
 
+/* Read the caller's big-endian chaining state and whole blocks directly.
+ * Both transforms validate the count and consume all input before writing
+ * the new state, including when the two ranges overlap. */
+static u32 ShaBlocks(const volatile u8 *requestP)
+{
+    u32 size = requestP[1], count = requestP[2];
+    u32 state = ReadBigEndian32(requestP + 4);
+    u32 input = ReadBigEndian32(requestP + 8);
+    if ((size != 32U && size != 64U) || !AddressRangeValid(state, size) ||
+        !AddressRangeValid(input, 2U * size * count) || !count)
+        return PALM_TLS_ARMLET_ERROR;
+    u8 *digest = ARMLET_POINTER(state);
+    const u8 *blocks = ARMLET_POINTER(input);
+    return size == 32U ? Sha256Transform(digest, blocks, digest, count) :
+                         Sha512Transform(digest, blocks, digest, count);
+}
+
 ARMLET_ENTRY_ATTRIBUTES
 u32 PalmTlsArmletEntry(const void *emulStateP, void *userDataP,
                        void *call68KFuncP)
@@ -5128,6 +5145,8 @@ u32 PalmTlsArmletEntry(const void *emulStateP, void *userDataP,
         return PALM_TLS_ARMLET_ERROR;
     if (requestP[3] == PALM_TLS_ARMLET_COMMAND_RELOCATE)
         return RelocateBank(requestP);
+    if (requestP[3] == PALM_TLS_ARMLET_COMMAND_SHA_BLOCKS)
+        return ShaBlocks(requestP);
     leftP = requestP + PALM_TLS_ARMLET_LEFT_OFFSET;
     rightP = requestP + PALM_TLS_ARMLET_RIGHT_OFFSET;
     outputP = requestP + PALM_TLS_ARMLET_OUTPUT_OFFSET;

@@ -120,6 +120,10 @@
 #define PALM_TLS_ARMLET_CLOCK_BYTES 18
 #define PALM_TLS_ARMLET_ANCHOR_DATE_BYTES 80
 #define PALM_TLS_ARMLET_MAX_ANCHOR_DATES 512
+/* SHA-2 compression in place. Header bytes 1 and 2 give the state
+ * size (32 or 64 bytes) and block count. Two big-endian addresses
+ * follow for the writable chaining state and complete input blocks. */
+#define PALM_TLS_ARMLET_COMMAND_SHA_BLOCKS 30
 #define PALM_TLS_ARMLET_GCM_SCHEDULE_BYTES 240
 #define PALM_TLS_ARMLET_GCM_PREPARE_CACHE_OFFSET (PALM_TLS_ARMLET_LEFT_OFFSET + 32)
 #define PALM_TLS_ARMLET_GCM_CACHE_INIT 1

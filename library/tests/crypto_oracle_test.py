@@ -361,6 +361,43 @@ def invoke_with_memory(backend, data, skew, memory):
         host_base.value = previous
 
 
+def sha_blocks(backend):
+    """Match direct, in-place compression to the checked inline commands."""
+    base = backend.DATA + 0x2000 if isinstance(backend, Arm) else 0
+    cases = 0
+    for size, command, limit in ((32, 2, 8), (64, 14, 4)):
+        for count, skew in itertools.product(range(1, limit + 1), range(4)):
+            block = 128 + skew
+            length = 2 * size * count
+            # Also put state inside the first or last block to check that
+            # no bytes are committed until all input has been consumed.
+            for state in (32 - skew, block, block + length - size - 1):
+                memory = bytearray((i * 17 + count) & 255 for i in range(672))
+                inline = request(command)
+                inline[2] = count
+                inline[LEFT:LEFT + size] = memory[state:state + size]
+                inline[RIGHT:RIGHT + length] = memory[block:block + length]
+                assert backend.invoke(inline, skew) == SUCCESS
+                expected = memory.copy()
+                expected[state:state + size] = inline[OUTPUT:OUTPUT + size]
+                data = bytearray(struct.pack('>4BII', 1, size, count, 30, base + state, base + block))
+                before = data.copy()
+                assert invoke_with_memory(backend, data, skew, memory) == SUCCESS
+                assert data == before and memory == expected, (size, count, skew, state)
+                cases += 1
+        for width, count, state, block in (
+                (size, 0, base + 32, base + 128), (size, limit + 1, base + 32, base + 128),
+                (size - 1, 1, base + 32, base + 128), (size, 1, 0, base + 128),
+                (size, 1, base + 32, 0), (size, 1, 0xfffffff0, base + 128),
+                (size, 1, base + 32, 0xfffffff0)):
+            data = bytearray(struct.pack('>4BII', 1, width, count, 30, state, block))
+            before = data.copy()
+            memory = bytearray(b'\xa5' * 672)
+            assert invoke_with_memory(backend, data, 0, memory) == ERROR
+            assert data == before and memory == b'\xa5' * 672
+    return cases
+
+
 # Older benchmark modules, including the RSA probe's instruction meter,
 # import the original name of this shared memory helper.
 aes_whole_invoke = invoke_with_memory
@@ -2199,6 +2236,7 @@ def main():
     rsa_cases = rsa_public_65537(backend, random.Random(65537))
     sha256_cases = sha256(backend, random.Random(256))
     sha_cases = sha512_family(backend, random.Random(384))
+    direct_cases = sha_blocks(backend)
     hmac_cases = hmac_vectors(backend, random.Random(5869), 15, 'sha256',
                               (0, 1, 20, 32, 63, 64), (0, 1, 8, 32, 55, 56, 63, 64, 118, 119))
     hmac384_cases = hmac_vectors(backend, random.Random(4231), 19, 'sha384',
@@ -2224,6 +2262,7 @@ def main():
           f'{relocation_cases} relocation groups, '
           f'{sha256_cases} SHA-256 vectors, '
           f'{sha_cases} SHA-384/512 vectors, '
+          f'{direct_cases} direct SHA block calls, '
           f'{hmac_cases} HMAC-SHA256 and {hmac384_cases} HMAC-SHA384 vectors; '
           'alignment offsets 0..3')
 

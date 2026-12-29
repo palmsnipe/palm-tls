@@ -62,3 +62,17 @@ python3 -B library/bench/baselines/pxa270-architecture-50b0b0c/count-banks.py "$
 cold, 63.5 to 61.5 ms warm and 42.5 to 42 ms resumed. Only cold opens
 run this loader. The larger movement in the warm control illustrates
 the uncertainty in such small differences.
+
+## 3. Pass SHA-2 blocks by address
+
+The 12-byte descriptor for command 30 replaces three Palm memory
+traps per SHA-256 batch and six per SHA-384 or SHA-512 batch.
+Each still takes one ARM call. The ARMlet reads all input before
+updating the chaining state. Batch limits, the inline commands and
+the software fallback remain available. Startup tests add one call
+for each supported state size. The ARM oracle compares the inline
+and direct paths at every supported batch size and four alignments,
+including overlapping input and state, and rejects malformed descriptors.
+
+[Paired means](round-3/comparison.csv) went from 128.5 to 128 ms
+cold, 62.5 to 60.5 ms warm and 41.5 to 41 ms resumed.

@@ -17,8 +17,11 @@ protection execute in a native ARMlet through the SDK's `PceNativeCall` trap.
    ARM self-test failure also selects that loop. Legacy tables stay on 68K.
 3. The loader releases its lock. The selected TLS engine then locks
    `armc:1` independently and allocates one reusable request buffer.
-4. wolfSSL's TFM `fp_mul`/`fp_sqr`, P-256 scalar multiplication/validation/order preparation, SHA-256
-   compression, and AES-128/256-GCM hooks marshal operands through that buffer.
+4. wolfSSL's TFM `fp_mul`/`fp_sqr`, P-256 scalar multiplication/validation/order preparation,
+   and AES-128/256-GCM hooks marshal operands through that buffer.
+   SHA-2 compression passes a 12-byte descriptor with pointers to
+   the caller's chaining state and input blocks. The ARMlet reads
+   all input before updating the state in place.
 5. The ARMlet performs carry-safe bignum multiplication (packing 16-bit TFM
    digits into 32-bit words), SHA-256's 64-round compression function, P-256
    Montgomery/Jacobian scalar multiplication and Jacobian-to-affine mapping,
