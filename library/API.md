@@ -249,18 +249,19 @@ and signatures with nonempty decoded parameters bypass this cache. Each full
 handshake still checks the certificate path, validity, hostname and live
 `CertificateVerify` when peer verification is enabled.
 
-The dedicated 68K TLS 1.2 engine creates a fresh context and loads the
+The dedicated TLS 1.2 engines create a fresh context and load the
 current trust store on every open. In CA-store mode, each slot remembers
 up to four successful ECDSA/SHA-256 certificate signature checks for the
-same hostname. After finding the issuer in the current chain, wolfSSL
-matches a SHA-256 digest of the signed bytes, issuer public key and
+same hostname. ARM Full and Modern also cache RSA PKCS#1 v1.5/SHA-256
+checks in those four entries. After finding the issuer in the current chain, wolfSSL
+matches a SHA-256 digest of the algorithms, signed bytes, issuer public key and
 signature, including their lengths. A changed CA bundle can still yield
 a hit if it authorizes the same issuer key. Path, validity, hostname and
 the live `ServerKeyExchange` signature are checked on every full handshake.
 A hit does not set `sessionReused`.
 
 `PALM_TLS_SESSION_NO_CONTEXT_REUSE` disables context reuse for that connection
-and clears and bypasses the 68K TLS 1.2 signature cache. Ticket resumption
+and clears and bypasses the TLS 1.2 signature cache. Ticket resumption
 is controlled separately. TLS 1.1/1.2 continue to create a fresh context per
 connection. A hostname change or leaving CA-store mode clears the slot's
 TLS 1.2 signature entries. Cancellation and terminal handshake failures

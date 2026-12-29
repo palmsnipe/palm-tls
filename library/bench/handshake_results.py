@@ -185,7 +185,21 @@ def load_startup(text, rows, profiles):
     return result
 
 
-def validate_server(path, dragonball=False, group=None, client_hellos=1):
+def tls12_samples(text):
+    samples = {}
+    for line in text.splitlines():
+        if line.startswith('# tls12_full,'):
+            _, mode, index, ticks, frequency = line.split(',')
+            key = (mode, int(index))
+            if key in samples or int(ticks) <= 0 or int(frequency) <= 0:
+                raise ValueError('invalid TLS 1.2 timing')
+            samples[key] = int(ticks) * 1000 / int(frequency)
+    if samples and set(samples) != {(m,i) for m in ('disabled','enabled') for i in range(5)}:
+        raise ValueError('incomplete TLS 1.2 timings')
+    return samples
+
+
+def validate_server(path, dragonball=False, group=None, client_hellos=1, timed_tls12=False):
     server=[json.loads(line) for line in path.read_text().splitlines()]
     successful=[r for r in server if r.get('request')=='probe\n']
     if group and any(r.get('group') != group or r.get('client_hellos') != client_hellos
@@ -208,7 +222,9 @@ def validate_server(path, dragonball=False, group=None, client_hellos=1):
     if len({r['cipher'] for r in successful})!=1:
         raise ValueError('handshake samples negotiated different ciphers')
     legacy=[r for r in server if r.get('version')=='TLSv1.2' and r.get('request')=='check\n']
-    if len(legacy)!=2 or sum(r['resumed'] for r in legacy)!=1:
+    # Historical workloads have only the full/resumed pair. New runs add
+    # ten timed opens, a warm-up and a full connection after CA rejection.
+    if len(legacy)!=(14 if timed_tls12 else 2) or sum(r['resumed'] for r in legacy)!=1:
         raise ValueError('server did not confirm TLS 1.2 full/resumed regressions')
     return successful[0]['cipher']
 
@@ -226,6 +242,7 @@ def main():
     args=p.parse_args()
     raw=args.input.read_text()
     rows,profiles=load(raw,args.dragonball)
+    legacy=tls12_samples(raw)
     cases=sorted(CASES_68K if args.dragonball else CASES)
     if args.signature or args.signature_sources:
         reader,labels=(load_signature_sources,SIGNATURE_SOURCES) if args.signature_sources else (
@@ -248,8 +265,13 @@ def main():
             ms=[r['handshake_ticks']*1000/r['frequency'] for r in samples]
             loads=[r['load_ticks']*1000/r['frequency'] for r in samples]
             print(f'{case},{statistics.median(ms):.1f},{min(ms):.1f},{max(ms):.1f},{statistics.median(loads):.1f}')
+    if legacy and not (args.signature or args.signature_sources):
+        for mode in ('disabled','enabled'):
+            times = [legacy[mode,i] for i in range(5)]
+            print(f'# TLS 1.2 full, signature cache {mode}, median {statistics.median(times):.1f} ms')
     if args.server_log:
-        validate_server(args.server_log,args.dragonball,args.group,args.client_hellos)
+        validate_server(args.server_log,args.dragonball,args.group,args.client_hellos,
+                        timed_tls12=bool(legacy))
         if args.dragonball:
             print('# server independently confirmed ten full TLS 1.3 and one full TLS 1.2 connection')
         else:

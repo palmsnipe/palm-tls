@@ -117,7 +117,17 @@ static void testRsa(void) {
                 changed, excluded[i][2], NULL, &cm) == result);
         }
     }
+#ifdef PALM_WOLFSSL_SLOT_CERT_CACHE
+    /* A fresh TLS 1.2 manager reuses only its own slot's successes. */
+    assert(slot.count == 2);
+    PalmTlsBindCertCache(&other, &slot);
+    assert(verifyRsa(&other, tbs, key, sig) == 0);
+    assert(verifyRsa(&other, tbs, changed, sig) == -1);
+    PalmTlsBindCertCache(&other, NULL);
+    assert(verifyRsa(&other, tbs, key, sig) == -1);
+#else
     assert(cm.palmCertCache.count == 2);
+#endif
 #else
     assert(verifyRsa(&cm, tbs, key, sig) == -1);
 #endif
@@ -188,7 +198,8 @@ int main(void) {
 ''')
     executable = build / 'test'
     for mode in ([], ['-DPALM_WOLFSSL_SLOT_CERT_CACHE'],
-                 ['-DPALM_WOLFSSL_RSA_CERT_SIGNATURE_CACHE']):
+                 ['-DPALM_WOLFSSL_RSA_CERT_SIGNATURE_CACHE'],
+                 ['-DPALM_WOLFSSL_SLOT_CERT_CACHE', '-DPALM_WOLFSSL_RSA_CERT_SIGNATURE_CACHE']):
         subprocess.run(shlex.split(os.environ.get('CC', 'cc')) + [
             '-std=c17', '-Wall', '-Wextra', '-Werror', *mode,
             '-I', str(Path(__file__).resolve().parents[2] / 'wolfssl'),

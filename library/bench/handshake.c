@@ -313,12 +313,12 @@ static Boolean CheckedConnect(UInt16 tls, UInt16 net, Connection *c,
         SumProfile(&c->profile.detail.startup.session.base.handshake) && SumProfile(&c->profile.detail.startup.session.base.postHandshake);
 }
 
-static Boolean Reject(UInt16 tls, UInt16 net, UInt16 mode,
+static Boolean Reject(UInt16 tls, UInt16 net, UInt32 options,
     const char *host, const UInt8 *trust, UInt32 length)
 {
     Connection c;
-    Boolean accepted = Connect(tls, net, &c, PALM_TLS_SESSION_ALLOW_RESUME,
-        mode, host, trust, length);
+    Boolean accepted = Connect(tls, net, &c, options | PALM_TLS_SESSION_ALLOW_RESUME,
+        palmTlsVerifyCaStore, host, trust, length);
     DropSocket(net, &c);
     return !accepted && (c.open.status == palmTlsStatusHandshakeFailed ||
                         c.open.status == palmTlsStatusConfigurationFailed);
@@ -349,17 +349,17 @@ static Boolean Regressions(DmOpenRef db, UInt16 tls, UInt16 net)
         "localhost",owned,sizeof(kHandshakeTrust)+1,false,false)) goto ownedFailed;
     MemPtrFree(owned); owned = 0;
     if (!Emit(db,"# regression,owned_exact_trust,passed\n")) return false;
-    if (!Reject(tls,net,palmTlsVerifyCaStore,"localhost",kHandshakeWrongTrust,
+    if (!Reject(tls,net,0,"localhost",kHandshakeWrongTrust,
         sizeof(kHandshakeWrongTrust))) return false;
     if (!CheckedConnect(tls,net,&a,PALM_TLS_SESSION_ALLOW_RESUME,palmTlsVerifyCaStore,
         "localhost",kHandshakeTrust,sizeof(kHandshakeTrust),false,false)) return false;
-    if (!Reject(tls,net,palmTlsVerifyCaStore,"wrong.localhost",kHandshakeTrust,
+    if (!Reject(tls,net,0,"wrong.localhost",kHandshakeTrust,
         sizeof(kHandshakeTrust))) return false;
     if (!CheckedConnect(tls,net,&a,PALM_TLS_SESSION_ALLOW_RESUME,palmTlsVerifyExactPeer,
         "localhost",kHandshakeLeaf,sizeof(kHandshakeLeaf),false,false)) return false;
     if (!CheckedConnect(tls,net,&a,PALM_TLS_SESSION_ALLOW_RESUME,palmTlsVerifyNone,
         "localhost",0,0,false,false)) return false;
-    if (!Reject(tls,net,palmTlsVerifyCaStore,"localhost",kHandshakeWrongTrust,
+    if (!Reject(tls,net,0,"localhost",kHandshakeWrongTrust,
         sizeof(kHandshakeWrongTrust))) return false;
     if (!Emit(db,"# regression,hostname_mode_and_bad_ca,passed\n")) return false;
     if (!CheckedConnect(tls,net,&a,PALM_TLS_SESSION_ALLOW_RESUME,palmTlsVerifyCaStore,
@@ -407,6 +407,24 @@ static Boolean Regressions(DmOpenRef db, UInt16 tls, UInt16 net)
         palmTlsVerifyCaStore,"localhost",kHandshakeTrust,sizeof(kHandshakeTrust),false,false)) return false;
     if (!CheckedConnect(tls,net,&a,BENCH_TLS12|PALM_TLS_SESSION_ALLOW_RESUME,
         palmTlsVerifyCaStore,"localhost",kHandshakeTrust,sizeof(kHandshakeTrust),false,true)) return false;
+    /* Time fresh TLS 1.2 connections without offering a ticket. The
+     * unmeasured first enabled connection primes the per-slot cache. */
+    for (UInt16 i = 0; i < 11; ++i) {
+        char row[80];
+        UInt32 flags = BENCH_TLS12 | (i < 5 ? PALM_TLS_SESSION_NO_CONTEXT_REUSE : 0);
+        if (!CheckedConnect(tls,net,&a,flags,palmTlsVerifyCaStore,
+            "localhost",kHandshakeTrust,sizeof(kHandshakeTrust),false,false)) return false;
+        if (i == 5) continue;
+        StrPrintF(row, "# tls12_full,%s,%u,%lu,%u\n", i < 5 ? "disabled" : "enabled",
+            i < 5 ? i : i - 6, a.open.handshakeTicks, SysTicksPerSecond());
+        if (!Emit(db,row)) return false;
+    }
+    if (!Reject(tls,net,BENCH_TLS12,"localhost",kHandshakeWrongTrust,
+                sizeof(kHandshakeWrongTrust)) ||
+        !CheckedConnect(tls,net,&a,BENCH_TLS12,palmTlsVerifyCaStore,
+                "localhost",kHandshakeTrust,sizeof(kHandshakeTrust),false,false) ||
+        !Reject(tls,net,BENCH_TLS12,"wrong.localhost",kHandshakeTrust,
+                sizeof(kHandshakeTrust))) return false;
     if (!Emit(db,"# regression,tls12_full_and_resumed,passed\n")) return false;
     return true;
 ownedFailed:
@@ -486,9 +504,9 @@ static Boolean Run68K(DmOpenRef db, UInt16 tls, UInt16 net)
                 return false;
         }
     }
-    if (!Reject(tls, net, palmTlsVerifyCaStore, "wrong.localhost",
+    if (!Reject(tls, net, 0, "wrong.localhost",
         kHandshakeTrust, sizeof(kHandshakeTrust)) ||
-        !Reject(tls, net, palmTlsVerifyCaStore, "localhost",
+        !Reject(tls, net, 0, "localhost",
         kHandshakeWrongTrust, sizeof(kHandshakeWrongTrust))) return false;
     return Emit(db, "# regression,hostname_and_bad_ca,passed\n") &&
         CheckedConnect(tls, net, &(Connection){0}, BENCH_TLS12,

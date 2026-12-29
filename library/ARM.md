@@ -442,7 +442,10 @@ share the same space. After issuer selection, a hit requires matching
 algorithms, signed certificate bytes, issuer key and signature. This
 avoids repeating the public-key operation on a full handshake with the
 same chain. Certificate path, dates, hostname and live `CertificateVerify`
-are still checked. The Browser engine is unchanged.
+are still checked. The dedicated TLS 1.2 engine uses the same signature
+checks with four entries per session slot. It builds a new trust store
+for each open and binds the cache only in CA-store mode. Neither engine
+caches verification of live handshake messages. Browser is unchanged.
 [Repeat full handshakes and verification controls](bench/baselines/2026-12-11-arm-rsa-cert-cache)
 
 On ARM, the wolfSSL code running under PACE checks whether any trusted

@@ -227,6 +227,14 @@ owned/exact trust identity, hostname/verification-mode changes and bad CAs,
 purge, opening cancellation, interleaved session isolation, and TLS 1.2
 full/resumed connections. Failed regressions fail the run.
 
+The ARM regression also measures repeated full TLS 1.2 connections without
+tickets. The `# tls12_full` rows contain the cache setting, sample number,
+handshake ticks and clock frequency. Five samples disable signature reuse,
+then one untimed connection primes the slot for five enabled samples.
+The guest checks rejection of a different CA and a wrong hostname after
+successful opens. The server log confirms 13 full and one resumed TLS 1.2
+connection, including the original full/resumed pair.
+
 ```sh
 python3 library/bench/handshake_results.py \
   library/build/bench/tls13-new-comparison/run/results.csv \
