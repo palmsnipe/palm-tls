@@ -428,50 +428,50 @@ static u16 HalfDifference(u16 *out, const u16 *value)
 /* The middle coefficient is lowProduct + highProduct minus the signed
  * difference product. It can take 257 bits. Add it at bit 128 and carry
  * through the rest of the product on a fixed schedule. */
-static void CombineHalfProducts(u16 product[2 * LIMBS], u16 middle[LIMBS + 1], u16 subtract)
+static void CombineHalfProducts(u16 product[2 * LIMBS], u16 middle[LIMBS], u16 subtract)
 {
-    u16 mask = (u16)(0U - subtract);
     const u16 *low = product + 2 * LIMBS, *high = product + LIMBS;
-    u16 *mid = middle + LIMBS, *dest = product + LIMBS + HALF_LIMBS;
-    u32 sign = (u32)(int32_t)(int16_t)mask, word, rhs;
-    u16 carry = subtract, top = 0;
-    /* Start with low + (difference XOR sign) + subtract. Save each
-     * overflow before starting the next 256-bit addition. */
+    u16 *mid = middle, *dest = product + LIMBS + HALF_LIMBS;
+    u32 sign, top, rhs;
+    /* Seed the signed high word with -subtract. SUBX copies X to the
+     * sign mask and preserves it for the first ADDX. MOVEM preserves X
+     * between the two rows, even if the low four longs all carry. */
     __asm__ volatile(
         "lsr.w #1,%[carry]\n\t"
-        ".rept 8\n\t"
-        "move.l -(%[mid]),%[word]\n\t"
-        "eor.l %[sign],%[word]\n\t"
+        "subx.l %[sign],%[sign]\n\t"
+        "move.l %[sign],%[top]\n\t"
+        ".irp offset,16,0\n\t"
+        "movem.l \\offset(%[mid]),%%d0-%%d3\n\t"
+        ".irp reg,d3,d2,d1,d0\n\t"
+        "eor.l %[sign],%%\\reg\n\t"
         "move.l -(%[low]),%[rhs]\n\t"
-        "addx.l %[rhs],%[word]\n\t"
-        "move.l %[word],(%[mid])\n\t"
+        "addx.l %[rhs],%%\\reg\n\t"
         ".endr\n\t"
-        "addx.w %[zero],%[top]\n\t"
+        "movem.l %%d0-%%d3,\\offset(%[mid])\n\t"
+        ".endr\n\t"
+        "moveq #0,%[rhs]\n\t"
+        "addx.l %[rhs],%[top]\n\t"
         "lea 32(%[mid]),%[mid]\n\t"
-        "add.w %[zero],%[carry]\n\t"
+        "add.w %[rhs],%[rhs]\n\t"
         ".rept 8\n\t"
         "addx.l -(%[high]),-(%[mid])\n\t"
         ".endr\n\t"
-        "addx.w %[zero],%[top]\n\t"
+        "addx.l %[rhs],%[top]\n\t"
         "lea 32(%[mid]),%[mid]\n\t"
-        "add.w %[zero],%[carry]\n\t"
+        "add.w %[rhs],%[rhs]\n\t"
         ".rept 8\n\t"
         "addx.l -(%[mid]),-(%[dest])\n\t"
         ".endr\n\t"
-        "addx.w %[zero],%[top]\n\t"
-        "sub.w %[subtract],%[top]\n\t"
-        "add.w %[top],-(%[dest])\n\t"
-        ".rept 3\n\t"
-        "move.l -(%[dest]),%[word]\n\t"
-        "addx.l %[zero],%[word]\n\t"
-        "move.l %[word],(%[dest])\n\t"
-        ".endr\n\t"
-        "move.w -(%[dest]),%[word]\n\t"
-        "addx.w %[zero],%[word]\n\t"
-        "move.w %[word],(%[dest])"
+        "addx.l %[rhs],%[top]\n\t"
+        "movem.l -16(%[dest]),%%d0-%%d3\n\t"
+        "add.l %[top],%%d3\n\t"
+        "addx.l %[rhs],%%d2\n\t"
+        "addx.l %[rhs],%%d1\n\t"
+        "addx.l %[rhs],%%d0\n\t"
+        "movem.l %%d0-%%d3,-16(%[dest])"
         : [low] "+&a"(low), [high] "+&a"(high), [mid] "+&a"(mid), [dest] "+&a"(dest),
-          [carry] "+&d"(carry), [top] "+&d"(top), [word] "=&d"(word), [rhs] "=&d"(rhs)
-        : [sign] "d"(sign), [subtract] "d"(subtract), [zero] "d"((u32)0) : "cc", "memory");
+          [carry] "+&d"(subtract), [top] "=&d"(top), [sign] "=&d"(sign), [rhs] "=&d"(rhs)
+        : : "d0", "d1", "d2", "d3", "cc", "memory");
 }
 
 typedef void (*HalfMultiply)(u16 *, const u16 *, const u16 *);
@@ -479,7 +479,7 @@ typedef void (*HalfMultiply)(u16 *, const u16 *, const u16 *);
 static inline __attribute__((always_inline)) void MultiplyWith(u16 *product,
     const u16 *left, const u16 *right, HalfMultiply multiply)
 {
-    u16 middle[LIMBS + 1];
+    u16 middle[LIMBS];
     u16 leftDiff[HALF_LIMBS], rightDiff[HALF_LIMBS];
     u16 leftBorrow = HalfDifference(leftDiff, left);
     u16 rightBorrow = HalfDifference(rightDiff, right);
@@ -508,7 +508,7 @@ void PalmSquarePrivate256(void *result, const void *input)
 {
     u16 *product = result;
     const u16 *value = input;
-    u16 middle[LIMBS + 1], difference[HALF_LIMBS];
+    u16 middle[LIMBS], difference[HALF_LIMBS];
     HalfDifference(difference, value);
     SquareHalf(product + LIMBS, value);
     SquareHalf(product, value + HALF_LIMBS);
