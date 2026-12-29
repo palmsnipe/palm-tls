@@ -119,6 +119,8 @@ def serve(args):
         return context
     context=make_context(ssl.TLSVersion.TLSv1_3)
     legacy_context=make_context(ssl.TLSVersion.TLSv1_2)
+    # Exercise the empty client Certificate response on the full TLS 1.2 handshake.
+    legacy_context.verify_mode = ssl.CERT_OPTIONAL
     lock=threading.Lock()
     class Handler(socketserver.BaseRequestHandler):
         def handle(self):

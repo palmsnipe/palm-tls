@@ -38,9 +38,10 @@
 #define XTIME WolfPalmTime
 #define XGMTIME WolfPalmGmtime
 #define NO_WOLFSSL_SERVER
-#if !defined(WOLFSSL_NO_TLS12) && !defined(PALM_WOLFSSL_BROWSER)
+#ifdef PALM_WOLFSSL_TLS11_ONLY
 #define WOLFSSL_NO_CLIENT_AUTH
-#else
+#endif
+#if defined(WOLFSSL_NO_TLS12) || defined(PALM_WOLFSSL_BROWSER)
 #define HAVE_ALPN
 #define WOLFSSL_TLS_READ_AHEAD
 #define WOLFSSL_MAX_READ_AHEAD_SZ 0x7fffUL
