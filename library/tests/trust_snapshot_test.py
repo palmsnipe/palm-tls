@@ -16,13 +16,15 @@ common = r'''
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <time.h>
 #include <string.h>
 #define WOLFSSL_SUCCESS 1
 typedef uint32_t UInt32;
 typedef uint16_t UInt16;
 typedef uint8_t UInt8;
 typedef bool Boolean;
-typedef int WOLFSSL, WOLFSSL_CTX, WOLFSSL_SESSION, WOLFSSL_CERT_MANAGER, PalmTlsTrustClock;
+typedef int WOLFSSL, WOLFSSL_CTX, WOLFSSL_SESSION, WOLFSSL_CERT_MANAGER;
+typedef struct { time_t now; } PalmTlsTrustClock;
 enum { palmTlsVerifyNone, palmTlsVerifyExactPeer, palmTlsVerifyCaStore, palmTlsProtocolTls13 };
 typedef struct {
     UInt16 verifyMode;
@@ -66,7 +68,8 @@ test += memory + r'''
 #define wolfSSL_CTX_GetCertManager(c) (c)
 #define PalmTlsTrustProfileEnter(p) ((void)0)
 #define PalmTlsTrustProfileLeave() ((void)0)
-#define WolfPalmTrustClockBegin(p) (*(p) = 0)
+static time_t now = 42;
+#define WolfPalmTrustClockBegin(p) ((p)->now = now)
 #define WolfPalmTrustClockEnd() ((void)0)
 #define PalmTlsWolfFreeAnchorDates free
 #define PalmTlsWolfCheckAnchorDates(p) (++checks, !stale)
@@ -125,6 +128,7 @@ int main(void) {
     assert(b.contextTrustP == a.contextTrustP && comparisons == 1);
     ca = 9; /* A peer intermediate in the first context is not shared. */
     assert(LoadParsedTrust(&cb, b.contextTrustP, 3, 2) == 1 && cb == 3);
+    for (int i = 0; i < 100; ++i) assert(AnchorDatesCurrent(a.contextTrustP));
     assert(checks == 1 && loads == 1 && allocations == 1 && copies == 1);
     FreeContext(&a);
     FreeContext(&b);
@@ -136,7 +140,9 @@ int main(void) {
     assert(TrustData(a.resumeTrustP)[2] == 3);
     caller[2] = 3;
     take(&a, &request);
+    ++now;
     assert(a.contextTrustP != a.resumeTrustP && SameResumeTrust(&a, &request));
+    --now; /* A backward clock change must also force a check. */
     stale = 1;
     assert(!SameResumeTrust(&a, &request)); /* Evicted snapshot still has dates. */
     stale = 0;
@@ -159,6 +165,7 @@ int main(void) {
     assert(LoadParsedTrust(&ca, a.contextTrustP, 3, 2) == 1);
     SaveResumeSession(&a);
     assert(AnchorDatesCurrent(a.contextTrustP) && SameResumeTrust(&a, &request));
+    ++now;
     stale = mixed = 1;
     assert(!AnchorDatesCurrent(a.contextTrustP));
     take(&b, &request);

@@ -502,6 +502,7 @@ extern int PalmTlsWolfCheckAnchorDates(const void *);
  * each slot's context and ticket own at most one reference each. */
 typedef struct PalmTrustBytes {
     UInt32 references;
+    time_t checkedAt; /* UTC second of the last successful date walk. */
     void *datesP; /* Outlive the parsed manager when another slot changes trust. */
     UInt8 data[];
 } PalmTrustBytes;
@@ -520,12 +521,18 @@ static void ReleaseTrust(PalmTrustBytes *ownedP)
     }
 }
 
-static Boolean AnchorDatesCurrent(const PalmTrustBytes *ownedP)
+static Boolean AnchorDatesCurrent(PalmTrustBytes *ownedP)
 {
     PalmTlsTrustClock clock;
     if (!ownedP || !ownedP->datesP) return false;
     WolfPalmTrustClockBegin(&clock);
-    int valid = PalmTlsWolfCheckAnchorDates(ownedP->datesP);
+    /* Certificate dates have one-second resolution. Always sample UTC,
+     * including timezone and DST, and never extrapolate in either direction. */
+    int valid = clock.now > 0 && ownedP->checkedAt == clock.now;
+    if (!valid) {
+        valid = PalmTlsWolfCheckAnchorDates(ownedP->datesP);
+        ownedP->checkedAt = valid ? clock.now : 0;
+    }
     WolfPalmTrustClockEnd();
     return valid != 0;
 }
@@ -563,7 +570,7 @@ static Boolean SameResumeTrust(const PalmTlsEngineControl *controlP,
 #ifdef PALM_WOLFSSL_PARSED_CA_CACHE
     /* ConfigureContext already matched the owned context to this open.
      * Only skip a second comparison for the very same owned snapshot. */
-    const PalmTrustBytes *resumeP = controlP->resumeTrustP;
+    PalmTrustBytes *resumeP = controlP->resumeTrustP;
     if (resumeP && resumeP == controlP->contextTrustP)
         return controlP->resumeVerifyMode == paramsP->verifyMode &&
             controlP->resumeTrustLength == paramsP->trustedPeerLength &&
@@ -828,6 +835,7 @@ static PalmTrustBytes *AcquireTrust(const PalmTlsEngineParams *paramsP, UInt32 l
     PalmTrustBytes *ownedP = WolfPalmMalloc(sizeof(*ownedP) + length);
     if (ownedP) {
         ownedP->references = 1;
+        ownedP->checkedAt = 0;
         ownedP->datesP = NULL;
         MemMove(ownedP->data, paramsP->trustedPeerP, length);
     }

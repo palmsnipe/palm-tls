@@ -409,7 +409,9 @@ keeps these dates with the owned trust bytes for as long as a slot or
 ticket needs them, even when another slot replaces the parsed manager.
 A ticket sharing the just-checked snapshot needs no second date walk.
 An older snapshot with matching bytes must pass its own date check.
-The clock expires at the end of each check. The 512-pair limit only
+Every check samples the Palm UTC clock. A successful walk is reusable
+only for the same snapshot at exactly the same positive UTC second.
+Any clock change in either direction triggers another walk. The 512-pair limit only
 applies to the native path.
 
 Both paths defer to wolfSSL for any unsupported date, out-of-range
