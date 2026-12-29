@@ -3391,12 +3391,55 @@ static void FeSubtractTwice(Fe256 *resultP, const Fe256 *leftP,
         "bx lr\n\t"
     );
 }
+
+/* Keep the negative coordinate in registers, including the same
+ * borrow correction as FeSubtract(0, y). Both loads of y and the
+ * final store are unconditional. Only register moves use the mask. */
+__attribute__((naked, noinline))
+static void ConditionalNegateY(Fe256 *yP, u32 mask)
+{
+    __asm__ volatile(
+        "push {r4-r11}\n\t"
+        "ldmia r0, {r4-r11}\n\t"
+        "rsbs r4, r4, #0\n\t"
+        ".irp reg, r5,r6,r7,r8,r9,r10,r11\n\t"
+        "rscs \\reg, \\reg, #0\n\t"
+        ".endr\n\t"
+        "sbc r2, r3, r3\n\t"
+        "and r3, r2, #1\n\t"
+        FE_ARM_ADD_MASKED_P(adc)
+        "cmp r1, #0\n\t"
+        "ldmia r0!, {r1-r3, r12}\n\t"
+        "moveq r4, r1\n\t"
+        "moveq r5, r2\n\t"
+        "moveq r6, r3\n\t"
+        "moveq r7, r12\n\t"
+        "ldmia r0, {r1-r3, r12}\n\t"
+        "moveq r8, r1\n\t"
+        "moveq r9, r2\n\t"
+        "moveq r10, r3\n\t"
+        "moveq r11, r12\n\t"
+        "sub r0, r0, #16\n\t"
+        "stmia r0, {r4-r11}\n\t"
+        "pop {r4-r11}\n\t"
+        "bx lr\n\t"
+    );
+}
+
 #undef FE_ARM_LIMBS
 #undef FE_ARM_RESTORE_P
 #undef FE_ARM_ADD_MASKED_P
 #undef FE_ARM_SUBTRACT_SHIFTED
 
 #else
+static void ConditionalNegateY(Fe256 *yP, u32 mask)
+{
+    Fe256 negative;
+    FeSubtract(&negative, &kZero, yP);
+    for (u32 i = 0; i < 8U; i++)
+        yP->v[i] ^= (negative.v[i] ^ yP->v[i]) & mask;
+}
+
 static void FeSubtractTwice(Fe256 *resultP, const Fe256 *leftP,
                             const Fe256 *rightP)
 {
@@ -3779,14 +3822,6 @@ static u32 P256WritePoint(Point256 *resultP, volatile u8 *outputP, u32 map)
 
 static u32 BuildOddWindow(Point256 *tableP);
 static u32 MakeOddScalar(Order256 *resultP, const Order256 *scalarP);
-
-static void ConditionalNegateY(Fe256 *yP, u32 mask)
-{
-    Fe256 negative;
-    FeSubtract(&negative, &kZero, yP);
-    for (u32 i = 0; i < 8U; i++)
-        yP->v[i] ^= (negative.v[i] ^ yP->v[i]) & mask;
-}
 
 /* For odd K, let A_i = (K >> (5*i)) | 1. A_51 is always 1 and
  * A_i = 32*A_(i+1) + d_i with odd d_i in [-31,31]. The four bits
