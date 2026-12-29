@@ -436,15 +436,34 @@ static u16 HalfDifference(u16 *out, const u16 *value)
 /* The middle coefficient is lowProduct + highProduct minus the signed
  * difference product. It can take 257 bits. Add it at bit 128 and carry
  * through the rest of the product on a fixed schedule. */
-static void CombineHalfProducts(u16 product[2 * LIMBS], u16 middle[LIMBS], u16 subtract)
+static inline __attribute__((always_inline)) void CombineHalfProducts(
+    u16 product[2 * LIMBS], u16 middle[LIMBS], u16 subtract)
 {
     const u16 *low = product + 2 * LIMBS, *high = product + LIMBS;
     u16 *mid = middle, *dest = product + LIMBS + HALF_LIMBS;
     u32 sign, top, rhs;
-    /* Seed the signed high word with -subtract. SUBX copies X to the
-     * sign mask and preserves it for the first ADDX. MOVEM preserves X
-     * between the two rows, even if the low four longs all carry. */
+    /* Inline into the three fixed-size callers to reuse their stack
+     * frames. For a square the sign is known. Subtract the middle
+     * product from the low product directly and extend its borrow. */
     __asm__ volatile(
+        ".if %c[alwaysSubtract]\n\t"
+        "lea 32(%[mid]),%[mid]\n\t"
+        "moveq #0,%[rhs]\n\t"
+        "add.w %[rhs],%[rhs]\n\t"
+        ".irp offset,-16,-32\n\t"
+        "movem.l \\offset(%[low]),%%d0-%%d3\n\t"
+        ".irp reg,d3,d2,d1,d0\n\t"
+        "move.l -(%[mid]),%[rhs]\n\t"
+        "subx.l %[rhs],%%\\reg\n\t"
+        ".endr\n\t"
+        "movem.l %%d0-%%d3,(%[mid])\n\t"
+        ".endr\n\t"
+        "subx.l %[top],%[top]\n\t"
+        "moveq #0,%[rhs]\n\t"
+        ".else\n\t"
+        /* Seed the high word with -subtract. SUBX copies X to the mask
+         * and preserves it for the first ADDX. MOVEM preserves X between
+         * the two rows, even if the low four longs all carry. */
         "lsr.w #1,%[carry]\n\t"
         "subx.l %[sign],%[sign]\n\t"
         "move.l %[sign],%[top]\n\t"
@@ -459,6 +478,7 @@ static void CombineHalfProducts(u16 product[2 * LIMBS], u16 middle[LIMBS], u16 s
         ".endr\n\t"
         "moveq #0,%[rhs]\n\t"
         "addx.l %[rhs],%[top]\n\t"
+        ".endif\n\t"
         "lea 32(%[mid]),%[mid]\n\t"
         "add.w %[rhs],%[rhs]\n\t"
         ".rept 8\n\t"
@@ -479,7 +499,8 @@ static void CombineHalfProducts(u16 product[2 * LIMBS], u16 middle[LIMBS], u16 s
         "movem.l %%d0-%%d3,-16(%[dest])"
         : [low] "+&a"(low), [high] "+&a"(high), [mid] "+&a"(mid), [dest] "+&a"(dest),
           [carry] "+&d"(subtract), [top] "=&d"(top), [sign] "=&d"(sign), [rhs] "=&d"(rhs)
-        : : "d0", "d1", "d2", "d3", "cc", "memory");
+        : [alwaysSubtract] "i"(__builtin_constant_p(subtract) && subtract == 1)
+        : "d0", "d1", "d2", "d3", "cc", "memory");
 }
 
 typedef void (*HalfMultiply)(u16 *, const u16 *, const u16 *);

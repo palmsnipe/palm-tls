@@ -167,8 +167,14 @@ def check_private_products(machine):
         machine.invoke('PalmMultiplyPrivate256', args, False)
         assert cpu.mem_read(product - 2, 68) == b'OK' + (a * b).to_bytes(64, 'big') + b'OK'
         assert cpu.mem_read(left, 32) == encode(a) and cpu.mem_read(right, 32) == encode(b)
-    print(f'# {count} exact private products passed')
-    return count
+        # The specialized squaring path subtracts the middle product.
+        # Check its full 512 bits before reduction can hide a missed borrow.
+        cpu.mem_write(product - 2, b'OK' + b'\xa5' * 64 + b'OK')
+        machine.invoke('PalmSquarePrivate256', (product, left), False)
+        assert cpu.mem_read(product - 2, 68) == b'OK' + (a * a).to_bytes(64, 'big') + b'OK'
+        assert cpu.mem_read(left, 32) == encode(a)
+    print(f'# {count} exact private products and {count} squares passed')
+    return 2 * count
 
 
 def check_reduction(machine):
