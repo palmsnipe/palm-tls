@@ -3644,51 +3644,60 @@ void PalmTlsArmletTestDoublingField(const u8 *inputP, u8 *outputP,
 /* One row for each odd multiple from Q through 31Q. */
 #define P256_WINDOW_ROWS 16U
 
-/* Both callers pass a zero-based, in-range row and a positive public
- * row count. Load every word from the same addresses. Each working
- * register is overwritten exactly once, when its row matches. */
+/* Both private scans read all rows and use only conditional register
+ * moves for selection. Keep the public end pointer on the stack, so
+ * r3 joins the other scratch registers for two four-word loads.
+ * The stride and row count are fixed by the two table layouts. */
 #if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
 _Static_assert(P256_COMB_DIGITS == 32 && P256_WINDOW_ROWS == 16 &&
-               sizeof(Fe256) == 32, "four-row P-256 scan layout");
+               sizeof(Affine256) == 64 && sizeof(Point256) == 96 &&
+               sizeof(Fe256) == 32, "P-256 coordinate scan layout");
+
+#define SCAN_COORDINATE(skip) \
+    ".rept 8\n\t" \
+    "subs r2, r2, #1\n\t" \
+    "ldmia r1!, {r0, r3, r12, lr}\n\t" \
+    "moveq r4, r0\n\t" \
+    "moveq r5, r3\n\t" \
+    "moveq r6, r12\n\t" \
+    "moveq r7, lr\n\t" \
+    "ldmia r1!, {r0, r3, r12, lr}\n\t" \
+    "moveq r8, r0\n\t" \
+    "moveq r9, r3\n\t" \
+    "moveq r10, r12\n\t" \
+    "moveq r11, lr\n\t" \
+    "add r1, r1, #" #skip "\n\t" \
+    ".endr\n\t" \
+    "ldr r3, [sp, #4]\n\t" \
+    "cmp r1, r3\n\t"
 
 __attribute__((naked, noinline))
 static void SelectPrivateCoordinate(Fe256 *resultP, const volatile Fe256 *firstP,
-                                    u32 selection, u32 stride, u32 rows)
+                                    u32 selection, u32 stride)
 {
     __asm__ volatile(
-        "push {r0, r4-r11, lr}\n\t"
-        "ldr r12, [sp, #40]\n\t"
-        /* Pack the public row count below the skip after each 32-byte
-         * coordinate. This frees r12 for three-word loads. */
-        "sub r3, r3, #32\n\t"
-        "orr r3, r12, r3, lsl #8\n\t"
+        "cmp r3, #64\n\t"
+        "addeq r3, r1, #(32 * 64)\n\t"
+        "addne r3, r1, #(16 * 96)\n\t"
+        "push {r0, r3-r11, lr}\n\t"
         "add r2, r2, #1\n\t"
+        "bne 2f\n\t"
         "1:\n\t"
-        ".rept 4\n\t"
-        /* Only register moves depend on the selected row. */
-        "subs r2, r2, #1\n\t"
-        "ldmia r1!, {r0, r12, lr}\n\t"
-        "moveq r4, r0\n\t"
-        "moveq r5, r12\n\t"
-        "moveq r6, lr\n\t"
-        "ldmia r1!, {r0, r12, lr}\n\t"
-        "moveq r7, r0\n\t"
-        "moveq r8, r12\n\t"
-        "moveq r9, lr\n\t"
-        "ldmia r1!, {r0, lr}\n\t"
-        "moveq r10, r0\n\t"
-        "moveq r11, lr\n\t"
-        "add r1, r1, r3, lsr #8\n\t"
-        ".endr\n\t"
-        "sub r3, r3, #4\n\t"
-        "tst r3, #255\n\t"
+        SCAN_COORDINATE(32)
         "bne 1b\n\t"
-        "ldr r0, [sp], #4\n\t"
+        "b 3f\n\t"
+        "2:\n\t"
+        SCAN_COORDINATE(64)
+        "bne 2b\n\t"
+        "3:\n\t"
+        "ldr r0, [sp], #8\n\t"
         "stmia r0, {r4-r11}\n\t"
         "pop {r4-r11, lr}\n\t"
         "bx lr\n\t"
     );
 }
+
+#undef SCAN_COORDINATE
 #else
 static u32 EqualSmall(u32 left, u32 right)
 {
@@ -3704,8 +3713,7 @@ static void SelectGeneratorCoordinate(Fe256 *resultP,
 {
 #if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
     const volatile Fe256 *firstP = y ? &tableP[0].y : &tableP[0].x;
-    SelectPrivateCoordinate(resultP, firstP, digit, sizeof(Affine256),
-                            P256_COMB_DIGITS);
+    SelectPrivateCoordinate(resultP, firstP, digit, sizeof(Affine256));
 #else
     Fe256 selected = {{0}};
     for (u32 index = 0; index < P256_COMB_DIGITS; index++) {
@@ -3729,7 +3737,7 @@ static void SelectWindowCoordinate(Fe256 *resultP,
 {
 #if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
     const volatile Fe256 *firstP = y ? &tableP[0].y : &tableP[0].x;
-    SelectPrivateCoordinate(resultP, firstP, selection, sizeof(Point256), P256_WINDOW_ROWS);
+    SelectPrivateCoordinate(resultP, firstP, selection, sizeof(Point256));
 #else
     Fe256 selected = {{0}};
     for (u32 index = 0; index < P256_WINDOW_ROWS; index++) {
