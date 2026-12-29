@@ -113,3 +113,30 @@ probe=$base/2026-12-10-arm-rsa/count-rsa.py
 python3 "$probe" "$before" "$after"
 python3 "$probe" "$before" "$after" --stack
 ```
+
+## 4. AES-GCM records
+
+Use the register-based column loads in the final AES round, advance
+the key as each word is loaded and start GHASH directly with its first
+pair of table entries. The initial accumulator is zero. Unroll the
+four-word full-tag operations. Decryption still checks the entire tag
+before writing plaintext. Table sizes and the fallback paths are unchanged.
+
+All 112 [key and short-record measurements](aes.csv) improved across
+both XScale models. The image grew by 112 bytes. The measured stack
+depths stayed the same. [Bulk measurements](bulk.csv) leave the
+stack columns blank for cases where the probe only counted instructions.
+
+| PXA270, cached key, aligned | Before | After | Fewer instructions |
+| --- | ---: | ---: | ---: |
+| AES-128 seal, 37 B | 6,032 | 5,884 | 2.45% |
+| AES-128 open, 37 B | 6,044 | 5,892 | 2.51% |
+| AES-256 seal, 37 B | 7,344 | 7,180 | 2.23% |
+| AES-256 open, 37 B | 7,356 | 7,188 | 2.28% |
+| AES-128 seal, 16 KiB | 1,220,742 | 1,196,090 | 2.02% |
+| AES-128 open, 16 KiB | 1,220,754 | 1,196,098 | 2.02% |
+
+```sh
+python3 "$base/2026-12-14-arm/count-gcm.py" "$before" "$after"
+python3 "$base/2026-12-11-arm-clear/count-operations.py" "$before" "$after"
+```
