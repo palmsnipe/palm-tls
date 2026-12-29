@@ -65,3 +65,30 @@ python3 "$sha/count-sha512.py" "$before" "$after"
 python3 "$sha/count-sha512.py" "$before" "$after" --stack
 python3 "$sha/check-sha512.py" "$after" "$b/armlet.o" library/build/host/armlet_oracle.so
 ```
+
+## 4. Public CA certificate decoding
+
+Check 16 bytes at a time for possible PEM markers, then resolve hits
+in byte order. A signed indexed load produces either a Base64 digit
+or the invalid sentinel in one instruction. The oracle includes 512
+additional cases for markers across a whole group, including inputs
+that trigger the filter before the real marker.
+
+The linked TLS 1.3 PemToDer probe decoded the same 12,200 DER bytes
+from 32 roots. With [LF](pem-lf.csv) the PXA270 native count fell
+from 188,514 to 150,338 instructions (20.3%). With [CRLF](pem-crlf.csv)
+it fell from 189,666 to 152,258 (19.7%). Guest instruction counts and
+the controls with ARM disabled stayed the same. The image grew by 32
+bytes.
+
+Use a private 32-root fixture. Regenerating it may change byte counts.
+The probe expects the linked ELF next to each saved native image.
+
+```sh
+python3 "$base/2026-12-11-arm-pem/trust.py" "$work" prepare "$a/PalmTLSArm.prc"
+for dir in "$a" "$b"; do cp "$dir/arm/library-tls13.elf" "$dir/"; done
+awk '{printf "%s\r\n",$0}' "$work/fixture/trust.pem" > "$work/crlf.pem"
+for bundle in "$work/fixture/trust.pem" "$work/crlf.pem"; do
+    python3 "$base/2026-12-14-arm-2/count-pem.py" "$a" "$b" "$bundle" "$(command -v m68k-none-elf-nm)"
+done
+```

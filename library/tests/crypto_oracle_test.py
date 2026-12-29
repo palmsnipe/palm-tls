@@ -845,6 +845,11 @@ def public_pem(backend):
         bodies = [b'A' * n for n in (*range(12), 63, 64, 65, 4095, 4096, 65537)]
         bodies += [b'A' * n + marker + b'--END' for n in range(17)
                    for marker in (b'-', b'\0', b'\x01\0', b',-', b'\xff\x80')]
+        # Include false positives for the word filter, then place a real
+        # marker in each lane of a complete group with data beyond it.
+        for fill in (b'\x80', b'\x04', b'\r', b'A'):
+            bodies += [fill * offset + marker + b'B' * 32
+                       for offset in range(16, 32) for marker in (b'-', b'\0')]
         bodies += [bytes(range(1, 256)), b'\xff' * 1023 + b'\0', b'B' * 64 + b'-']
         for body in bodies:
             data = request(22)

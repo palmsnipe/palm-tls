@@ -4518,14 +4518,17 @@ static u32 P256Field(const volatile u8 *leftP, const volatile u8 *rightP,
 
 #include "ed25519_field.inc"
 
-static u32 HasZeroByte(u32 word)
+/* Every Base64 digit and LF sets a bit in 0x52. Also test bit 0
+ * XOR bit 5 to admit CR. NUL and '-' clear all four tested bits.
+ * Subtraction sets the high bit of any clear byte. Other characters
+ * can also match, so confirm the whole group in input order. */
+static u32 PemPossibleMarker(u32 word)
 {
-    return (word - 0x01010101U) & ~word & 0x80808080U;
+    word ^= (word & 0x20202020U) >> 5;
+    return (word & 0x53535353U) - 0x01010101U;
 }
 
-/* Skip only the part of a public CA body that cannot start a PEM footer.
- * A hit identifies a word, not a byte. Resolve it in input order and leave
- * both the marker and embedded NUL handling to wolfSSL. */
+/* Leave the marker and embedded NUL handling to wolfSSL. */
 static u32 PemPrefix(const u8 *input, u32 length)
 {
     u32 i = 0;
@@ -4533,26 +4536,44 @@ static u32 PemPrefix(const u8 *input, u32 length)
         if (input[i] == 0 || input[i] == '-') return i;
         i++;
     }
-    while (length - i >= 4U) {
-        u32 word = *(const AliasU32 *)(input + i);
-        if (HasZeroByte(word) | HasZeroByte(word ^ 0x2d2d2d2dU)) break;
-        i += 4;
+    while (length - i >= 16U) {
+        const AliasU32 *p = (const AliasU32 *)(input + i);
+        if ((PemPossibleMarker(p[0]) |
+             PemPossibleMarker(p[1]) |
+             PemPossibleMarker(p[2]) |
+             PemPossibleMarker(p[3])) & 0x80808080U) {
+            for (u32 j = 0; j < 16; j++) {
+                if (input[i + j] == 0 || input[i + j] == '-') return i + j;
+            }
+        }
+        i += 16;
     }
     while (i < length && input[i] != 0 && input[i] != '-') i++;
     return i;
 }
 
-/* Public certificate input only. Store digit + 1 so every unspecified
- * byte (including padding) maps to an out-of-range unsigned value. */
+/* Public certificate input only. A signed byte load sign-extends each
+ * invalid digit, including padding, to UINT_MAX on conversion to u32. */
 static u32 Base64Digit(u8 c)
 {
-    static const u8 value[256] = {
-        ['+'] = 63, ['/'] = 64,
-        ['0'] = 53,54,55,56,57,58,59,60,61,62,
-        ['A'] = 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,
-        ['a'] = 27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52
+    static const s8 value[256] = {
+        [0 ... '+' - 1] = -1, ['+'] = 62, ['+' + 1 ... '/' - 1] = -1, ['/'] = 63,
+        ['0'] = 52,53,54,55,56,57,58,59,60,61, ['9' + 1 ... 'A' - 1] = -1,
+        ['A'] = 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,
+        ['Z' + 1 ... 'a' - 1] = -1,
+        ['a'] = 26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,
+        ['z' + 1 ... 255] = -1
     };
-    return (u32)value[c] - 1U;
+#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
+    /* Keep the byte index in the load. Clang otherwise emits an ADD
+     * to form the address before each signed load on ARMv4T. */
+    u32 digit;
+    __asm__("ldrsb %0, [%1, %2]" : "=r" (digit)
+            : "r" (value), "r" ((u32)c), "m" (value));
+    return digit;
+#else
+    return (u32)value[c];
+#endif
 }
 
 /* Every invalid digit maps to UINT_MAX. Even after the largest
