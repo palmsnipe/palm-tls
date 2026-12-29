@@ -48,7 +48,8 @@ static UInt32 TimGetTicks(void) { return now; }
 #define wolfSSL_GetIOReadCtx(s) ((s)->read)
 #define wolfSSL_SetIOReadCtx(s, p) ((s)->read = (p))
 #define wolfSSL_SSLSetIORecv(s, cb) ((s)->recv = (cb))
-#define MemMove memmove
+static int moves;
+#define MemMove(d,s,n) (++moves, memmove(d,s,n))
 static int calls, depth, resets, allocated, fail, timeout, error, available, offset;
 static char wire[4096];
 #define PalmTlsHandshakeProfileEnter(p) (++depth)
@@ -152,14 +153,16 @@ int main(void) {
     ssl.read = &slot;
     ssl.recv = TlsReceive;
     StartFlight(&slot);
+    moves = 0;
     available = 25;
     take(&ssl, 5, 5, 0);
     take(&ssl, 9, 9, 5);
-    assert(calls == 1 && resets == 0);
+    assert(calls == 1 && resets == 0 && moves == 1);
     FinishFlight(&slot, false);
     slot.opening = false;
     take(&ssl, 5, 5, 14);
     take(&ssl, 9, 6, 19);
+    assert(moves == 2); /* Neither complete header needed a trap. */
     assert(calls == 1 && ssl.read == &slot && ssl.recv == TlsReceive && !allocated);
     available = 60;
     take(&ssl, 3, 3, 25);

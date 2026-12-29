@@ -475,7 +475,16 @@ static int ReceiveFlight(WOLFSSL *sslP, char *bufferP, int length, void *context
     int count = (int)(flightP->end - flightP->next);
     if (count > length) count = length;
     controlP->lastError = errNone;
-    MemMove(bufferP, flightP->bytes + flightP->next, count);
+    /* The five-byte TLS record header frequently starts at an odd address.
+     * Copy it directly, without a Palm OS trap or unaligned word loads. */
+    const char *src = flightP->bytes + flightP->next;
+    if (count == 5) {
+        bufferP[0] = src[0];
+        bufferP[1] = src[1];
+        bufferP[2] = src[2];
+        bufferP[3] = src[3];
+        bufferP[4] = src[4];
+    } else MemMove(bufferP, src, count);
     flightP->next += count;
     if (!controlP->opening && flightP->next == flightP->end)
         FinishFlight(controlP, false);
