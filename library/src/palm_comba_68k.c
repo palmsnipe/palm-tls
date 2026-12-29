@@ -187,7 +187,7 @@ static inline __attribute__((always_inline)) void MultiplyPrivate64(
 
 /* Take |low - high|. The final borrow supplies both the XOR mask
  * and the initial X for two's-complement negation. */
-static inline __attribute__((always_inline)) u16 QuarterDifference(
+static inline __attribute__((always_inline)) u32 QuarterDifference(
     u16 *out, const u16 *in)
 {
     u32 sign;
@@ -212,38 +212,47 @@ static inline __attribute__((always_inline)) u16 QuarterDifference(
         : [sign] "=&d"(sign)
         : [out] "a"(out), [in] "a"(in), [zero] "d"((u32)0)
         : "d0", "d1", "d2", "d3", "cc", "memory");
-    return sign & 1U;
+    return sign;
 }
 
 /* Add lowProduct + highProduct +/- the difference product at bit 64.
  * The sign-extended accumulator also works when the difference is zero. */
 static inline __attribute__((always_inline)) void CombineQuarterProducts(
-    u16 *out, const u16 *middle, u16 addDifference)
+    u16 *out, const u16 *middle, u32 addDifference)
 {
     u32 high, tmp;
-    u32 mask = 0UL - (1U ^ addDifference);
+    u32 mask = ~addDifference;
     __asm__ volatile(
-        "movem.l (%[mid]),%%d1-%%d4\n\t"
-        /* A square always subtracts its difference square. The assembler
-         * selects this shorter prefix when the caller supplies constant zero. */
+        /* Combine the signed difference with the low product directly.
+         * A square always subtracts, so the fixed prefix uses SUBX.
+         * A multiply uses the full masks from QuarterDifference and
+         * applies the two's-complement +1 in the first ADDX. */
         ".if %c[alwaysSubtract]\n\t"
-        "neg.l %%d4\n\t"
-        "negx.l %%d3\n\t"
-        "negx.l %%d2\n\t"
-        "negx.l %%d1\n\t"
+        "movem.l 16(%[out]),%%d1-%%d4\n\t"
+        "sub.l 12(%[mid]),%%d4\n\t"
+        "move.l 8(%[mid]),%[tmp]\n\t"
+        "subx.l %[tmp],%%d3\n\t"
+        "move.l 4(%[mid]),%[tmp]\n\t"
+        "subx.l %[tmp],%%d2\n\t"
+        "move.l (%[mid]),%[tmp]\n\t"
+        "subx.l %[tmp],%%d1\n\t"
         "subx.l %[high],%[high]\n\t"
         ".else\n\t"
+        "movem.l (%[mid]),%%d1-%%d4\n\t"
         "move.l %[sign],%[high]\n\t"
         "move.l %[sign],%[tmp]\n\t"
         "lsr.w #1,%[tmp]\n\t"
+        ".set .Lquarter%=,28\n\t"
         ".irp reg,d4,d3,d2,d1\n\t"
         "eor.l %[sign],%%\\reg\n\t"
-        "addx.l %[zero],%%\\reg\n\t"
+        "move.l .Lquarter%=(%[out]),%[tmp]\n\t"
+        "addx.l %[tmp],%%\\reg\n\t"
+        ".set .Lquarter%=,.Lquarter%=-4\n\t"
         ".endr\n\t"
         "addx.l %[zero],%[high]\n\t"
         ".endif\n\t"
-        /* Add the low product, high product, then the destination span. */
-        ".irp offset,16,0,8\n\t"
+        /* Add the high product, then the destination span. */
+        ".irp offset,0,8\n\t"
         "add.l (\\offset+12)(%[out]),%%d4\n\t"
         "move.l (\\offset+8)(%[out]),%[tmp]\n\t"
         "addx.l %[tmp],%%d3\n\t"
@@ -272,8 +281,8 @@ static inline __attribute__((always_inline)) void CombineQuarterProducts(
 static void MultiplyHalf(u16 *out, const u16 *left, const u16 *right)
 {
     u16 middle[8], leftDiff[4], rightDiff[4];
-    u16 leftNegative = QuarterDifference(leftDiff, left);
-    u16 rightNegative = QuarterDifference(rightDiff, right);
+    u32 leftNegative = QuarterDifference(leftDiff, left);
+    u32 rightNegative = QuarterDifference(rightDiff, right);
     MultiplyPrivate64(out + 8, left, right);
     MultiplyPrivate64(out, left + 4, right + 4);
     MultiplyPrivate64(middle, leftDiff, rightDiff);
