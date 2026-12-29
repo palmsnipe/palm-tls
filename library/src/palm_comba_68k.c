@@ -190,29 +190,28 @@ static inline __attribute__((always_inline)) void MultiplyPrivate64(
 static inline __attribute__((always_inline)) u16 QuarterDifference(
     u16 *out, const u16 *in)
 {
-    u32 a, b, t, sign;
+    u32 sign;
+    /* Fetch all four pairs at once, including both upper subtrahends.
+     * The saved difference still has low-first limbs for the next product. */
     __asm__ volatile(
-        "move.l (%[in]),%[a]\n\t"
-        "move.l 4(%[in]),%[b]\n\t"
-        "swap %[a]\n\t"
-        "swap %[b]\n\t"
-        "move.l 8(%[in]),%[t]\n\t"
-        "swap %[t]\n\t"
-        "sub.l %[t],%[a]\n\t"
-        "move.l 12(%[in]),%[t]\n\t"
-        "swap %[t]\n\t"
-        "subx.l %[t],%[b]\n\t"
+        "movem.l (%[in]),%%d0-%%d3\n\t"
+        "swap %%d0\n\t"
+        "swap %%d1\n\t"
+        "swap %%d2\n\t"
+        "swap %%d3\n\t"
+        "sub.l %%d2,%%d0\n\t"
+        "subx.l %%d3,%%d1\n\t"
         "subx.l %[sign],%[sign]\n\t"
-        "eor.l %[sign],%[a]\n\t"
-        "addx.l %[zero],%[a]\n\t"
-        "eor.l %[sign],%[b]\n\t"
-        "addx.l %[zero],%[b]\n\t"
-        "swap %[a]\n\t"
-        "swap %[b]\n\t"
-        "move.l %[a],(%[out])\n\t"
-        "move.l %[b],4(%[out])"
-        : [a] "=&d"(a), [b] "=&d"(b), [t] "=&d"(t), [sign] "=&d"(sign)
-        : [out] "a"(out), [in] "a"(in), [zero] "d"((u32)0) : "cc", "memory");
+        "eor.l %[sign],%%d0\n\t"
+        "addx.l %[zero],%%d0\n\t"
+        "eor.l %[sign],%%d1\n\t"
+        "addx.l %[zero],%%d1\n\t"
+        "swap %%d0\n\t"
+        "swap %%d1\n\t"
+        "movem.l %%d0-%%d1,(%[out])"
+        : [sign] "=&d"(sign)
+        : [out] "a"(out), [in] "a"(in), [zero] "d"((u32)0)
+        : "d0", "d1", "d2", "d3", "cc", "memory");
     return sign & 1U;
 }
 
