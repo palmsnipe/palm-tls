@@ -400,6 +400,68 @@ static int TlsReceive(WOLFSSL *sslP, char *bufferP, int length, void *contextP)
     return WOLFSSL_CBIO_ERR_GENERAL;
 }
 
+#if defined(PALM_WOLFSSL_ENABLE_ARMLET_MATH) && defined(WOLFSSL_NO_TLS12)
+/* Read several records from one server flight with a single NetLib call.
+ * Keep framing in wolfSSL. In particular, don't ask it to process part
+ * of a following record before it has completed the current flight. */
+#define PALM_TLS_BUFFER_FLIGHTS
+typedef struct PalmTlsFlight {
+    PalmTlsEngineControl *controlP;
+    UInt16 next, end;
+    char bytes[PALM_TLS_IO_CHUNK];
+} PalmTlsFlight;
+
+/* The read context is either the slot itself or its private flight buffer.
+ * A successful open can leave a ticket or application record pending. */
+static void FinishFlight(PalmTlsEngineControl *controlP, Boolean discard)
+{
+    WOLFSSL *sessionP = (WOLFSSL *)controlP->sessionP;
+    void *contextP = wolfSSL_GetIOReadCtx(sessionP);
+    if (contextP && contextP != controlP) {
+        PalmTlsFlight *flightP = (PalmTlsFlight *)contextP;
+        if (!discard && flightP->next < flightP->end) return;
+        wolfSSL_SSLSetIORecv(sessionP, TlsReceive);
+        wolfSSL_SetIOReadCtx(sessionP, controlP);
+        MemPtrFree(flightP);
+    }
+}
+
+static int ReceiveFlight(WOLFSSL *sslP, char *bufferP, int length, void *contextP)
+{
+    PalmTlsFlight *flightP = (PalmTlsFlight *)contextP;
+    PalmTlsEngineControl *controlP = flightP->controlP;
+    if (length <= 0) return WOLFSSL_CBIO_ERR_GENERAL;
+    if (flightP->next == flightP->end) {
+        if (length >= PALM_TLS_IO_CHUNK)
+            return TlsReceive(sslP, bufferP, length, controlP);
+        int n = TlsReceive(sslP, flightP->bytes, PALM_TLS_IO_CHUNK, controlP);
+        if (n <= 0) return n;
+        if (n > PALM_TLS_IO_CHUNK) return WOLFSSL_CBIO_ERR_GENERAL;
+        flightP->next = 0;
+        flightP->end = (UInt16)n;
+    }
+    int count = (int)(flightP->end - flightP->next);
+    if (count > length) count = length;
+    controlP->lastError = errNone;
+    MemMove(bufferP, flightP->bytes + flightP->next, count);
+    flightP->next += count;
+    if (!controlP->opening && flightP->next == flightP->end)
+        FinishFlight(controlP, false);
+    return count;
+}
+
+static void StartFlight(PalmTlsEngineControl *controlP)
+{
+    PalmTlsFlight *flightP = WolfPalmMalloc(sizeof(*flightP));
+    if (!flightP) return; /* Keep the ordinary receive callback. */
+    flightP->controlP = controlP;
+    flightP->next = flightP->end = 0;
+    WOLFSSL *sessionP = (WOLFSSL *)controlP->sessionP;
+    wolfSSL_SetIOReadCtx(sessionP, flightP);
+    wolfSSL_SSLSetIORecv(sessionP, ReceiveFlight);
+}
+#endif
+
 static int TlsSend(WOLFSSL *sslP, char *bufferP, int length, void *contextP)
 {
     PalmTlsEngineControl *controlP = (PalmTlsEngineControl *)contextP;
@@ -485,6 +547,9 @@ static void SaveResumeSession(PalmTlsEngineControl *controlP)
 
 static void CloseSession(PalmTlsEngineControl *controlP, Boolean saveResume)
 {
+#ifdef PALM_TLS_BUFFER_FLIGHTS
+    if (controlP->sessionP) FinishFlight(controlP, true);
+#endif
     if (saveResume) SaveResumeSession(controlP);
     if (controlP->sessionP) wolfSSL_free((WOLFSSL *)controlP->sessionP);
     controlP->sessionP = 0;
@@ -889,6 +954,9 @@ static void ContinueHandshake(const PalmTlsEngineParams *paramsP,
             wolfSSL_set_read_ahead(sessionP, 1);
         }
 #endif
+#ifdef PALM_TLS_BUFFER_FLIGHTS
+        FinishFlight(controlP, false);
+#endif
         PalmTlsHandshakeProfileFinish(finishedAt);
         controlP->opening = false;
         controlP->active = true;
@@ -1067,6 +1135,9 @@ static void OpenSession(const PalmTlsEngineParams *paramsP,
     StrNCopy(controlP->activeHostname, paramsP->hostnameP,
         sizeof(controlP->activeHostname));
     controlP->activeHostname[sizeof(controlP->activeHostname) - 1] = '\0';
+#ifdef PALM_TLS_BUFFER_FLIGHTS
+    StartFlight(controlP);
+#endif
     ContinueHandshake(paramsP, resultP);
 }
 

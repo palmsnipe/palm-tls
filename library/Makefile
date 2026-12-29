@@ -340,6 +340,7 @@ test: profiles $(ARMLET_HOST_TEST) $(ARMLET_ORACLE)
 	python3 tests/binary_export_test.py --source $(DEPS_PREFIX)/../src/wolfssl
 	python3 tests/verify_profile_test.py
 	python3 tests/handshake_profile_test.py
+	python3 tests/handshake_receive_test.py
 	python3 tests/cert_signature_cache_test.py
 	python3 tests/peer_lookup_test.py
 	python3 tests/session_id_test.py

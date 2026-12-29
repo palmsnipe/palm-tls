@@ -76,3 +76,42 @@ including overlapping input and state, and rejects malformed descriptors.
 
 [Paired means](round-3/comparison.csv) went from 128.5 to 128 ms
 cold, 62.5 to 60.5 ms warm and 41.5 to 41 ms resumed.
+
+[Linked transcript measurements](pace.csv) show that preparing a
+301-byte transcript split over two updates still needed two native calls.
+The SHA-256 setup took zero memory traps instead of six. SHA-384 used
+zero instead of twelve. The later snapshot and HMAC use separate paths.
+The probe checks the result against the existing reference and includes
+disabled and failed native operations.
+
+Place `armc0001.bin` and `arm/library-tls13.elf` together in each input
+directory under their base names. Set `a` and `b` to the round two and
+three directories, respectively.
+
+```sh
+python3 -B library/bench/baselines/pxa270-architecture-50b0b0c/count-pace.py \
+    "$a" "$b" "$(command -v m68k-none-elf-nm)"
+```
+
+## 4. Read the server handshake in larger chunks
+
+A per-session receive buffer lets the dedicated ARM TLS 1.3 client
+serve wolfSSL's small header and body reads from a single NetLib read.
+The buffer costs 2,056 bytes per opening session. It is released when
+the handshake finishes and buffered bytes have drained, or on cleanup.
+If allocation fails, the session uses the original direct callback.
+Pinned sessions keep their own I/O policy.
+
+In a separate profiled run the [network phase](network.csv) went from
+14 calls to 3 for full handshakes and from 10 to 3 for resumptions.
+These counts include sends. They depend on how the server flight is
+split. The [unprofiled means](round-4/comparison.csv) moved from 126
+to 125.5 ms cold, 61 to 61 ms warm and 41.5 to 41 ms resumed.
+
+To check network calls, use `library/bench/run-handshake.py` with
+`--anchors 8 --mips 100 --runs 1 --port 26453` and an OpenSSL configuration
+selecting `TLS_CHACHA20_POLY1305_SHA256`. Use the same initialized TX
+session, port and fixture for both revisions (`--reuse-fixture` on
+the second). Compare phase 0 network calls only. Post-handshake I/O
+is separate. The 30 opens per build and the hostname, invalid CA,
+purge, cancellation, cooperative isolation and TLS 1.2 checks passed.
