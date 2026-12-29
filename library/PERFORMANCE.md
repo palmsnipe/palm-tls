@@ -1,5 +1,20 @@
 # PalmTLS performance review
 
+## Five ARM optimizations after 0.1.17 on the PXA270
+
+On the Palm TX emulator, mean cold TLS 1.3 opens fell from 142 to
+136.25 ms, warm full opens from 68 to 64.5 ms and resumed opens from
+46.5 to 43.5 ms. Both versions used local builds and the same eight
+roots per issuer fixture. Each mean covers 40 opens with AES-256-GCM
+at 100 MIPS. Six of eight cold launch pairs improved. The changes in
+the means are smaller than the 10 ms guest clock tick.
+
+Native instruction counts fell 20.3% for decoding 32 LF-delimited PEM
+roots, 15.6% for AES-256 key preparation, 5.8% for four SHA-384 blocks,
+2.3% for sealing a 37-byte ChaCha20-Poly1305 record and 2.1% for P-256
+key generation. The four ARM profiles grew by 608 bytes each.
+[Per-round measurements, samples and reproduction](bench/baselines/pxa270-after-0.1.17/)
+
 ## ARM release comparison from 0.1.16 to 0.1.17
 
 With eight trust anchors and AES-256-GCM, mean cold TLS 1.3 open

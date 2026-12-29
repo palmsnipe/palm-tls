@@ -1,0 +1,5 @@
+board,operation,baseline_ms,candidate_ms,change_percent,faster,tied,slower
+e2,p256_keygen,3.242188,3.242188,+0.00,7,2,1
+e2,p256_fixed_affine,3.242188,3.085938,-4.82,8,1,1
+tx,p256_keygen,3.789062,3.671875,-3.09,6,3,1
+tx,p256_fixed_affine,3.671875,3.593750,-2.13,5,4,1

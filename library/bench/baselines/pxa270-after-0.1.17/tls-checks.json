@@ -1,0 +1,113 @@
+{
+  "builds": {
+    "baseline": {
+      "armc_sha256": "e56245e18d6561d2a63b9585f442ceb9a4c5449aae54d833463c5cbdfe1b59dd",
+      "prc_sha256": "e2c5673103eca164968d19a8eaf35649da3c0a84f70a02cc6b3d17988dd5d0c6"
+    },
+    "candidate": {
+      "armc_sha256": "9d5417c8cf228439f14ae07250bd3232151137913f122c2cfc0197caa3375f6a",
+      "prc_sha256": "d86ae9658a266fa41c4dfb69ea24a581bf2f874c7f3a850a34be3489a3b5a5e8"
+    }
+  },
+  "cipher": "TLS_AES_256_GCM_SHA384",
+  "device": "Palm TX",
+  "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+  "fixtures": {
+    "mixed": {
+      "clients": {
+        "baseline": "8ac0a877759858ff95862a0663cbc5f08185195d099a80792647e869e6923154",
+        "candidate": "250622c8633352ccbc3947a28579fb43e37814d1b07660ac93870cf15a24d322"
+      },
+      "leaf_sha256": "112b35c25090b8229086296f4210e38f0a951862a50830008da8dc4a443938ce",
+      "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+      "port": 24443,
+      "runs": {
+        "tx-baseline-1": {
+          "results_sha256": "eb9b6e40105132b743e52290c6361361b14d53f112dfab4d91861832e6a7e2cd",
+          "server_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "tx-baseline-2": {
+          "results_sha256": "cd38023bfc050970e836ee52ed21759743c22fa45df3476373871cd7a82a26ff",
+          "server_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "tx-baseline-3": {
+          "results_sha256": "14564a6f964f12bc6226670c40d3e3a8f29c4d6414966efcdfc56ccd979089da",
+          "server_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "tx-baseline-4": {
+          "results_sha256": "d45d9f21345ea6a6d8f1441b18a8f44875d197837ff9dd7272e939ad092183c8",
+          "server_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "tx-candidate-1": {
+          "results_sha256": "9e41ee33157e8c69201a0832d12a2845519bdaaabd2e5629e84b7b53e2662e30",
+          "server_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "tx-candidate-2": {
+          "results_sha256": "a80bd1cbe3efb1d4b305c2c03a4cc05610e999fe8822dc8ecd20336425844776",
+          "server_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "tx-candidate-3": {
+          "results_sha256": "f6f57f72617f6e37215aa6eee36b453863c90d8caca8c9fd3e1745f6d4bff9df",
+          "server_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "tx-candidate-4": {
+          "results_sha256": "9a9b490d7e5febd2049585a29cf90cf5bfddbafffe4759a31bbe35b6aee899f8",
+          "server_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        }
+      },
+      "tls13_group": "p256",
+      "trust_anchor_count": 8,
+      "trust_bytes": 5097,
+      "trust_sha256": "52ae03fa449719a0edc4ce020100570455b6ecffa49d5a813471a76c0de50ff6"
+    },
+    "p256": {
+      "clients": {
+        "baseline": "8abb762d9e9afd4b1c3d948806c85d660bc31c15d64b181d6cde44fee1f901f1",
+        "candidate": "7e5f2f2918e6c2dee4e99cb7ce26d213e7f3a3a00b106faeaa77d7e3c1d751cc"
+      },
+      "leaf_sha256": "2634784303e8444740e498a10ac361c3fd246fb27515afbdebf0e0d34ffacfbf",
+      "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+      "port": 24443,
+      "runs": {
+        "tx-baseline-1": {
+          "results_sha256": "8c2f9faeb1a7a2fd9eea3c3b9877fc9135379ebe5b42f334f768173316ebfdc3",
+          "server_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "tx-baseline-2": {
+          "results_sha256": "8c2f9faeb1a7a2fd9eea3c3b9877fc9135379ebe5b42f334f768173316ebfdc3",
+          "server_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "tx-baseline-3": {
+          "results_sha256": "6331ed96b960be4fe412bb51b628f2fe988337e0d87b33f3bf8c688dd8831d29",
+          "server_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "tx-baseline-4": {
+          "results_sha256": "c90a70b935d5ff03b3f480f4fda2bf20cef6f44d4bd591c4a19bf76025c7488b",
+          "server_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "tx-candidate-1": {
+          "results_sha256": "796f53f12c62ae0557a1190703c695f23fd2436e0d8e44fd304281730d95cf4f",
+          "server_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "tx-candidate-2": {
+          "results_sha256": "83609eb2c79e2ae3639cdd207a05b2c5635de4c0302adbed9204c1c9a18f3e33",
+          "server_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "tx-candidate-3": {
+          "results_sha256": "c4b770bf072531e2f283b9c8731501ffb334749131e4a8efa50944dfdc8de84e",
+          "server_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        },
+        "tx-candidate-4": {
+          "results_sha256": "43caaa8ef1e47c76fe65bf000df57fdc60c83435a12a5209b1a516fcc99181fa",
+          "server_sha256": "02336b231fbc12f82fbfb63af677dc52cd21e465b18446db025fe346123e944d"
+        }
+      },
+      "tls13_group": "p256",
+      "trust_anchor_count": 8,
+      "trust_bytes": 4560,
+      "trust_sha256": "e6e5b84af1181f115f74de5fb9c48afc58795a1ed1a0ed08cdd46b671e3c3a2e"
+    }
+  },
+  "mips": 100,
+  "session_sha256": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374"
+}

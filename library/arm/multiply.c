@@ -3501,10 +3501,8 @@ void PalmTlsArmletTestDoublingField(const u8 *inputP, u8 *outputP,
  * row count. Load every word from the same addresses. Each working
  * register is overwritten exactly once, when its row matches. */
 #if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
-#define P256_SELECT_PAIR(low, high) \
-    "ldmia r1!, {r0, lr}\n\t" \
-    "moveq " #low ", r0\n\t" \
-    "moveq " #high ", lr\n\t"
+_Static_assert(P256_COMB_DIGITS == 32 && P256_WINDOW_ROWS == 16 &&
+               sizeof(Fe256) == 32, "four-row P-256 scan layout");
 
 __attribute__((naked, noinline))
 static void SelectPrivateCoordinate(Fe256 *resultP, const volatile Fe256 *firstP,
@@ -3513,14 +3511,30 @@ static void SelectPrivateCoordinate(Fe256 *resultP, const volatile Fe256 *firstP
     __asm__ volatile(
         "push {r0, r4-r11, lr}\n\t"
         "ldr r12, [sp, #40]\n\t"
-        "rsb r2, r2, r12\n\t"
+        /* Pack the public row count below the skip after each 32-byte
+         * coordinate. This frees r12 for three-word loads. */
         "sub r3, r3, #32\n\t"
+        "orr r3, r12, r3, lsl #8\n\t"
+        "add r2, r2, #1\n\t"
         "1:\n\t"
-        "cmp r2, r12\n\t"
-        P256_SELECT_PAIR(r4, r5) P256_SELECT_PAIR(r6, r7)
-        P256_SELECT_PAIR(r8, r9) P256_SELECT_PAIR(r10, r11)
-        "add r1, r1, r3\n\t"
-        "subs r12, r12, #1\n\t"
+        ".rept 4\n\t"
+        /* Only register moves depend on the selected row. */
+        "subs r2, r2, #1\n\t"
+        "ldmia r1!, {r0, r12, lr}\n\t"
+        "moveq r4, r0\n\t"
+        "moveq r5, r12\n\t"
+        "moveq r6, lr\n\t"
+        "ldmia r1!, {r0, r12, lr}\n\t"
+        "moveq r7, r0\n\t"
+        "moveq r8, r12\n\t"
+        "moveq r9, lr\n\t"
+        "ldmia r1!, {r0, lr}\n\t"
+        "moveq r10, r0\n\t"
+        "moveq r11, lr\n\t"
+        "add r1, r1, r3, lsr #8\n\t"
+        ".endr\n\t"
+        "sub r3, r3, #4\n\t"
+        "tst r3, #255\n\t"
         "bne 1b\n\t"
         "ldr r0, [sp], #4\n\t"
         "stmia r0, {r4-r11}\n\t"
@@ -3528,7 +3542,6 @@ static void SelectPrivateCoordinate(Fe256 *resultP, const volatile Fe256 *firstP
         "bx lr\n\t"
     );
 }
-#undef P256_SELECT_PAIR
 #else
 static u32 EqualSmall(u32 left, u32 right)
 {
