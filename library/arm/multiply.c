@@ -5034,11 +5034,16 @@ static u32 TrustClock(const volatile u8 *tm, TrustTime *now)
     return 1;
 }
 
-/* Return a value outside every field's range for a malformed pair. */
+/* The public date digits map to 128..137, all other bytes to zero.
+ * A pair of digits gives 1408..1507. Even the largest malformed
+ * pair (137, 0) is below 1408, so unsigned subtraction sends it
+ * outside every valid field range. The caller checks each bound. */
 static __inline__ __attribute__((always_inline)) u32 TrustPair(const u8 *digits)
 {
-    u32 a = digits[0] - '0', b = digits[1] - '0';
-    return a > 9 || b > 9 ? 100 : a * 10 + b;
+    static const u8 value[256] = {
+        ['0'] = 128, 129, 130, 131, 132, 133, 134, 135, 136, 137
+    };
+    return 10U * value[digits[0]] + value[digits[1]] - 11U * 128U;
 }
 
 /* Only handle exact, seconds-precision Zulu encodings. A false result,
