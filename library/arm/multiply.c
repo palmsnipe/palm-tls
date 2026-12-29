@@ -354,6 +354,34 @@ static u32 RsaAtLeast(const u32 *a, const u32 *b, u32 words)
     return !words || a[words - 1] > b[words - 1];
 }
 
+#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
+/* All callers use widths of 12, 64, 96 or 128 words. Test the loop
+ * counter with an unshifted TEQ so the last borrow feeds the next
+ * group of four words. Return one on underflow. */
+__attribute__((naked, noinline))
+static u32 RsaSubtract(u32 *a, const u32 *m, u32 words)
+{
+    __asm__ volatile(
+        "push {r4-r9}\n\t"
+        "cmp r2, #0\n\t"
+        "1:\n\t"
+        "ldmia r0, {r3-r6}\n\t"
+        "ldmia r1!, {r7-r9, r12}\n\t"
+        "sbcs r3, r3, r7\n\t"
+        "sbcs r4, r4, r8\n\t"
+        "sbcs r5, r5, r9\n\t"
+        "sbcs r6, r6, r12\n\t"
+        "stmia r0!, {r3-r6}\n\t"
+        "sub r2, r2, #4\n\t"
+        "teq r2, #0\n\t"
+        "bne 1b\n\t"
+        "sbc r0, r2, r2\n\t"
+        "rsb r0, r0, #0\n\t"
+        "pop {r4-r9}\n\t"
+        "bx lr\n\t"
+    );
+}
+#else
 static u32 RsaSubtract(u32 *a, const u32 *m, u32 words)
 {
     u32 borrow = 0;
@@ -364,6 +392,7 @@ static u32 RsaSubtract(u32 *a, const u32 *m, u32 words)
     }
     return borrow;
 }
+#endif
 
 static u32 RsaInverse(u32 low)
 {
@@ -433,11 +462,11 @@ static void RsaSquareWords(u32 *product, const u32 *v, u32 words)
     }
 }
 
-/* Both operands are below m. The accumulator can also be the multiplier. */
+/* Both operands are below m. The accumulator can also be the multiplier.
+ * The low half of product is zero on entry and on success. */
 static u32 RsaMontgomeryMultiply(u32 *v, const u32 *b, const u32 *m,
                                  u32 words, u32 inverse, u32 *product)
 {
-    for (u32 i = 0; i < words; i++) product[i] = 0;
     if (v == b) {
         RsaSquareWords(product, v, words);
     } else {
@@ -445,7 +474,23 @@ static u32 RsaMontgomeryMultiply(u32 *v, const u32 *b, const u32 *m,
             product[i + words] = AddProduct(product + i, b, words, v[i]);
     }
     if (!RsaReduceWords(product, m, words, inverse)) return 0;
+#if defined(__clang__) && defined(__arm__) && !defined(__thumb__)
+    /* The exponentiation widths are all multiples of 16 words. */
+    const u32 *from = product + words;
+    __asm__ volatile(
+        "1:\n\t"
+        ".rept 4\n\t"
+        "ldmia %[from]!, {r4-r7}\n\t"
+        "stmia %[to]!, {r4-r7}\n\t"
+        ".endr\n\t"
+        "subs %[left], %[left], #16\n\t"
+        "bne 1b\n\t"
+        : [from] "+&r"(from), [to] "+&r"(v), [left] "+&r"(words)
+        :
+        : "r4", "r5", "r6", "r7", "memory", "cc");
+#else
     for (u32 i = 0; i < words; i++) v[i] = product[i + words];
+#endif
     return 1;
 }
 
@@ -500,7 +545,13 @@ RSA_SCOPE void PalmTlsArmletRsaToMontgomery(u32 *v, const u32 *base,
         while (high || RsaAtLeast(x, m, words))
             high -= RsaSubtract(x, m, words);
     }
-    for (u32 i = 0; i < words; i++) v[i] = x[i];
+    /* x now points at the start of product. Zero its low half once
+     * for the first square. Every successful reduction cancels those
+     * words again and the next product overwrites the upper half. */
+    for (u32 i = 0; i < words; i++) {
+        v[i] = x[i];
+        x[i] = 0;
+    }
 }
 
 /* Variable-time RSA verification, never for private exponents. */

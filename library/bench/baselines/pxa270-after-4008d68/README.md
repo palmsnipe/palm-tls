@@ -78,3 +78,38 @@ python3 "$base/2026-12-11-arm-p256-keygen/trace-keygen.py" "$after"
 python3.12 -B "$base/2026-12-11-arm-p256-public-inverse/paired.py" \
     "$work/points" "$a/PalmTLSArm.prc" "$b/PalmTLSArm.prc"
 ```
+
+## 3. RSA public verification
+
+Process four words per subtraction with the borrow carried between
+groups. Copy reduced results in groups of 16 words for the supported
+64, 96 and 128 word exponentiation widths. After setup, every
+successful Montgomery reduction has already zeroed the low product
+words needed by the next square or multiply. The one-time clear
+moves to setup. The ARM image shrank by 64 bytes.
+
+All 144 public exponentiation cases across both models used fewer
+instructions. The probe also checked invalid inputs. Representative
+aligned PXA270 counts for exponent 65537 follow.
+
+| Modulus | [Before](rsa-2.csv) | [After](rsa-3.csv) | Fewer instructions |
+| --- | ---: | ---: | ---: |
+| 2048 bits | 524,684 | 515,001 | 1.85% |
+| 3072 bits | 1,104,654 | 1,092,265 | 1.12% |
+| 4096 bits | 1,902,136 | 1,884,649 | 0.92% |
+
+[Stack use before](rsa-2-stack.csv) and [after](rsa-3-stack.csv)
+matched. [Component tests](rsa-components.csv) also measured the
+standalone reduction path with [unchanged stack use](rsa-components-stack.csv).
+
+```sh
+for image in "$before" "$after"
+do
+    probe=$base/2026-12-10-arm-rsa65537/count-rsa65537.py
+    python3 "$probe" "$image"
+    python3 "$probe" "$image" --stack
+done
+probe=$base/2026-12-10-arm-rsa/count-rsa.py
+python3 "$probe" "$before" "$after"
+python3 "$probe" "$before" "$after" --stack
+```
