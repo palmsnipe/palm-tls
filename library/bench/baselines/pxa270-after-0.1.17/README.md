@@ -30,3 +30,19 @@ The image shrank by 40 bytes and measured stack usage was unchanged.
 ```sh
 python3 "$base/2026-12-14-arm/count-gcm.py" "$before" "$after"
 ```
+
+## 2. Short ChaCha20-Poly1305 records
+
+Reuse the aligned tag buffer for the length block, finish Poly1305
+into local words, process four tag elements per loop and wipe the
+combined workspace. The client still checks every tag byte before
+decrypting. All 100 [PXA270 cases](chacha.csv) saved 60–72 instructions.
+A 37-byte aligned seal fell from 2,586 to 2,526 instructions. An aligned
+63-byte open fell from 2,733 to 2,673. [Stack usage](chacha-stack.csv)
+was unchanged and the image grew by eight bytes.
+
+```sh
+probe=$base/2026-12-14-arm/short-records.py
+python3 "$probe" "$before" "$after"
+python3 "$probe" "$before" "$after" --stack
+```

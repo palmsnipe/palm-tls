@@ -2325,7 +2325,18 @@ static void PolyPadded(Poly1305 *polyP, const u8 *dataP, u32 length)
 }
 #endif
 
-static void PolyFinish(Poly1305 *polyP, u8 *tagP)
+/* The local tag and length blocks are aligned words. Store them in
+ * little-endian order before exposing either block as a byte string. */
+static __inline__ u32 PolyLittleWord(u32 value)
+{
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+    return __builtin_bswap32(value);
+#else
+    return value;
+#endif
+}
+
+static void PolyFinish(Poly1305 *polyP, u32 *tagP)
 {
     u32 h0 = polyP->h[0], h1 = polyP->h[1], h2 = polyP->h[2];
     u32 h3 = polyP->h[3], h4 = polyP->h[4];
@@ -2343,10 +2354,10 @@ static void PolyFinish(Poly1305 *polyP, u8 *tagP)
     f = (u64)h1 + polyP->pad[1] + (f >> 32); h1 = (u32)f;
     f = (u64)h2 + polyP->pad[2] + (f >> 32); h2 = (u32)f;
     f = (u64)h3 + polyP->pad[3] + (f >> 32); h3 = (u32)f;
-    StoreLittle32(tagP, h0);
-    StoreLittle32(tagP + 4, h1);
-    StoreLittle32(tagP + 8, h2);
-    StoreLittle32(tagP + 12, h3);
+    tagP[0] = PolyLittleWord(h0);
+    tagP[1] = PolyLittleWord(h1);
+    tagP[2] = PolyLittleWord(h2);
+    tagP[3] = PolyLittleWord(h3);
 }
 
 #ifdef PALM_ARMLET_HOST_TEST
@@ -2356,9 +2367,12 @@ void PalmTlsArmletTestPolyPadded(const u32 *keyP, const u8 *dataP,
                                  u32 length, u8 *tagP)
 {
     Poly1305 poly;
+    u32 tag[4];
     PolyInit(&poly, keyP);
     PolyPadded(&poly, dataP, length);
-    PolyFinish(&poly, tagP);
+    PolyFinish(&poly, tag);
+    for (u32 i = 0; i < sizeof(tag); i++) tagP[i] = ((u8 *)tag)[i];
+    ClearSecret(tag, sizeof(tag));
     ClearSecret(&poly, sizeof(poly));
 }
 #endif
@@ -2366,18 +2380,19 @@ void PalmTlsArmletTestPolyPadded(const u32 *keyP, const u8 *dataP,
 /* The RFC 8439 AEAD tag over AAD and ciphertext. */
 static void ChaChaPolyTag(const u32 *polyKeyP, const u8 *aadP,
                           u32 aadLength, const u8 *cipherP, u32 length,
-                          u8 *tagP)
+                          u32 *tagP)
 {
     Poly1305 poly;
-    u8 lengths[16] __attribute__((aligned(4)));
+
     PolyInit(&poly, polyKeyP);
     PolyPadded(&poly, aadP, aadLength);
     PolyPadded(&poly, cipherP, length);
-    StoreLittle32(lengths, aadLength);
-    StoreLittle32(lengths + 4, 0);
-    StoreLittle32(lengths + 8, length);
-    StoreLittle32(lengths + 12, 0);
-    PolyPadded(&poly, lengths, 16);
+    /* The tag buffer is still free for the two 64-bit byte counts. */
+    tagP[0] = PolyLittleWord(aadLength);
+    tagP[1] = 0;
+    tagP[2] = PolyLittleWord(length);
+    tagP[3] = 0;
+    PolyPadded(&poly, (const u8 *)tagP, 16);
     PolyFinish(&poly, tagP);
     ClearSecret(&poly, sizeof(poly));
 }
@@ -2386,8 +2401,10 @@ static void ChaChaPolyTag(const u32 *polyKeyP, const u8 *aadP,
  * wolfSSL does, so a forged record leaves the output untouched. */
 static u32 ChaChaPoly(volatile u8 *fieldsP)
 {
-    u32 state[16], polyKey[16];
-    u32 tag[4];
+    struct {
+        u32 state[16], polyKey[16], tag[4];
+    } work;
+    u32 *state = work.state, *polyKey = work.polyKey, *tag = work.tag;
     u32 decrypt = fieldsP[PALM_TLS_ARMLET_CHACHA_DECRYPT_OFFSET];
     u32 length = Load32(fieldsP + PALM_TLS_ARMLET_CHACHA_LENGTH_OFFSET);
     u32 aadLength = Load32(fieldsP + PALM_TLS_ARMLET_CHACHA_AAD_LENGTH_OFFSET);
@@ -2414,11 +2431,17 @@ static u32 ChaChaPoly(volatile u8 *fieldsP)
     state[12] = 0;
     ChaChaBlock(state, polyKey);
     if (decrypt) {
-        ChaChaPolyTag(polyKey, aadP, aadLength, inputP, length, (u8 *)tag);
+        ChaChaPolyTag(polyKey, aadP, aadLength, inputP, length, tag);
         if (ARMLET_ALIGNED(tagFieldP)) {
+#if defined(__clang__)
+#pragma clang loop unroll_count(4)
+#endif
             for (index = 0; index < 4; index++)
                 difference |= tag[index] ^ ((const volatile AliasU32 *)tagFieldP)[index];
         } else {
+#if defined(__clang__)
+#pragma clang loop unroll_count(4)
+#endif
             for (index = 0; index < 16; index++)
                 difference |= (u32)(((const u8 *)tag)[index] ^ tagFieldP[index]);
         }
@@ -2429,18 +2452,22 @@ static u32 ChaChaPoly(volatile u8 *fieldsP)
         ChaChaCrypt(state, inputP, outputP, length);
     } else {
         ChaChaCrypt(state, inputP, outputP, length);
-        ChaChaPolyTag(polyKey, aadP, aadLength, outputP, length, (u8 *)tag);
+        ChaChaPolyTag(polyKey, aadP, aadLength, outputP, length, tag);
         if (ARMLET_ALIGNED(tagFieldP)) {
+#if defined(__clang__)
+#pragma clang loop unroll_count(4)
+#endif
             for (index = 0; index < 4; index++)
                 ((volatile AliasU32 *)tagFieldP)[index] = tag[index];
         } else {
+#if defined(__clang__)
+#pragma clang loop unroll_count(4)
+#endif
             for (index = 0; index < 16; index++) tagFieldP[index] = ((const u8 *)tag)[index];
         }
     }
 cleanup:
-    ClearSecret(state, sizeof(state));
-    ClearSecret(polyKey, sizeof(polyKey));
-    ClearSecret(tag, sizeof(tag));
+    ClearSecret(&work, sizeof(work));
     return status;
 }
 
