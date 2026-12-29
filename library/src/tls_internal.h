@@ -147,6 +147,9 @@ typedef struct PalmTlsLibraryState {
     Boolean triedHostSeed;
     Boolean hostSeedActive;
     Boolean triedBrowserStylusSeed, browserStylusSeedActive;
+#ifdef PALM_TLS_ARM_RESIDENT
+    UInt32 installedProtocols;
+#endif
 } PalmTlsLibraryState;
 
 UInt16 PalmTlsExecute(PalmTlsLibraryState *stateP,

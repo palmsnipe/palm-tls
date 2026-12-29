@@ -134,9 +134,8 @@ static UInt32 InstalledProtocolCapabilities(void)
     return capabilities;
 }
 
-static Boolean ProtocolAvailable(UInt16 protocol)
+static Boolean SupportsProtocol(UInt32 capabilities, UInt16 protocol)
 {
-    UInt32 capabilities = InstalledProtocolCapabilities();
     if (protocol == palmTlsProtocolTls11)
         return (capabilities & PALM_TLS_CAP_TLS_1_1) != 0;
     if (protocol == palmTlsProtocolTls12)
@@ -147,6 +146,24 @@ static Boolean ProtocolAvailable(UInt16 protocol)
         return (capabilities & PALM_TLS_CAP_MODERN) != 0;
     return false;
 }
+
+static Boolean ProtocolAvailable(UInt16 protocol)
+{
+    return SupportsProtocol(InstalledProtocolCapabilities(), protocol);
+}
+
+#ifdef PALM_TLS_ARM_RESIDENT
+/* The resident PRC stays installed across engine purges. Reuse only
+ * positive resource checks while the library is open. Never cache random
+ * readiness or a failed lookup. LoadEngine still checks every resource. */
+static Boolean ResidentProtocolAvailable(PalmTlsLibraryState *stateP, UInt16 protocol)
+{
+    if (stateP->engine.loaded && stateP->engine.protocol == protocol) return true;
+    if (!SupportsProtocol(stateP->installedProtocols, protocol))
+        stateP->installedProtocols = InstalledProtocolCapabilities();
+    return SupportsProtocol(stateP->installedProtocols, protocol);
+}
+#endif
 
 #ifndef PALM_TLS_INSECURE_TEST_RANDOM
 /* A Feature Manager chunk outlives library unloads, but is discarded on
@@ -329,10 +346,9 @@ static void LoadTestSeed(PalmTlsDrbg *drbgP)
 }
 #endif
 
-/* Keep the original argument list on standalone 68K. Only OS 5 can use
- * the loaded engine here to avoid a trip through the database manager. */
+/* Keep the original argument list on standalone 68K. */
 #ifdef PALM_TLS_ARM_RESIDENT
-static Boolean ValidCommonForState(const PalmTlsLibraryState *stateP,
+static Boolean ValidCommonForState(PalmTlsLibraryState *stateP,
 #else
 #define ValidCommonForState(stateP, ...) ValidCommon(__VA_ARGS__)
 static Boolean ValidCommon(
@@ -348,8 +364,7 @@ static Boolean ValidCommon(
         hostnameP[0] != '\0' && StrLen(hostnameP) <= 255 &&
         requestP != 0 && requestLength != 0 && timeoutTicks > 0 &&
 #ifdef PALM_TLS_ARM_RESIDENT
-        ((stateP->engine.loaded && stateP->engine.protocol == protocol) ||
-         ProtocolAvailable(protocol)) &&
+        ResidentProtocolAvailable(stateP, protocol) &&
 #else
         ProtocolAvailable(protocol) &&
 #endif
@@ -434,8 +449,11 @@ Err PalmTlsLibGetCapabilities(UInt16 refNum, UInt32 *capabilitiesP)
     LocalID databaseId;
     DmOpenRef databaseP = 0;
     if (capabilitiesP == 0) return sysErrParamErr;
-    *capabilitiesP = InstalledProtocolCapabilities() |
-        PALM_TLS_CAP_EXACT_PEER | PALM_TLS_CAP_UNVERIFIED |
+    *capabilitiesP = InstalledProtocolCapabilities();
+#ifdef PALM_TLS_ARM_RESIDENT
+    if (stateP) stateP->installedProtocols = *capabilitiesP;
+#endif
+    *capabilitiesP |= PALM_TLS_CAP_EXACT_PEER | PALM_TLS_CAP_UNVERIFIED |
         PALM_TLS_CAP_CA_STORE | PALM_TLS_CAP_STREAMING |
         PALM_TLS_CAP_TIMINGS | PALM_TLS_CAP_SESSIONS |
         PALM_TLS_CAP_ENGINE_CACHE | PALM_TLS_CAP_RESUMPTION |
