@@ -486,6 +486,8 @@ and 12 multiplications. Its schedule is independent of the field value
 and is shared by all ARM CPUs. It also handles the final map after
 private scalar multiplication.
 The ARMv4T multiplier keeps eight running product words in registers.
+It stages the second operand in the high half of the product buffer,
+then replaces it with the high product words after the last row.
 Squaring accumulates each of the 28 off-diagonal products once, doubles
 their sum and adds the eight diagonal squares. Both operations reduce the
 full 512-bit product using the sparse P-256 prime, support in-place results

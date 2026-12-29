@@ -1,0 +1,4 @@
+cpu,draws,basic_blocks,data_accesses,stack_access_bytes,control_and_address_sha256
+ti925t,8,8179,176195,784,59f4cf0a2aa96d8c96c35276fca64cede5c56e4fb82a9ef4e023292a6a5db0f8
+pxa255,8,8179,176195,784,59f4cf0a2aa96d8c96c35276fca64cede5c56e4fb82a9ef4e023292a6a5db0f8
+pxa270,8,8179,176195,784,59f4cf0a2aa96d8c96c35276fca64cede5c56e4fb82a9ef4e023292a6a5db0f8

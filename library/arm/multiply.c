@@ -2817,9 +2817,8 @@ static void FeReduceWide(Fe256 *resultP, u32 *accumulatorP)
     "umlal " #word ", " #high ", " #src ", r2\n\t"
 
 #define FE_PRODUCT_ROW(offset, t0, t1, t2, t3, t4, t5, t6, t7) \
-    "ldr r2, [sp, #32]\n\t" \
+    "ldr r2, [sp, #(32 + " #offset ")]\n\t" \
     "sub r1, r1, #32\n\t" \
-    "ldr r2, [r2, #" #offset "]\n\t" \
     "ldmia r1!, {r3, r12}\n\t" \
     "mov r0, #0\n\t" \
     "umlal " #t0 ", r0, r3, r2\n\t" \
@@ -2839,9 +2838,12 @@ static void FeMultiply(Fe256 *resultP, const Fe256 *leftP, const Fe256 *rightP)
 {
     __asm__ volatile(
         "push {r0, r4-r11, lr}\n\t"
-        "sub sp, sp, #64\n\t"
-        "str r2, [sp, #32]\n\t"
-        "ldr r2, [r2]\n\t"
+        /* Stage the multiplier in the unused high half of the product.
+         * Each row then loads its word directly. The final store replaces
+         * all eight words before the existing scratch wipe. */
+        "ldmia r2, {r2-r9}\n\t"
+        "push {r2-r9}\n\t"
+        "sub sp, sp, #32\n\t"
         /* The first row has a single carry chain. Load four limbs
          * at a time before the running product fills the registers. */
         "ldmia r1!, {r3, r9-r11}\n\t"

@@ -42,3 +42,39 @@ python3.12 "$base/2026-12-11-arm-pem/trust.py" "$work/trust" prepare "$a/PalmTLS
 python3 -B "$study/count-trust.py" "$a" "$b" "$(command -v m68k-none-elf-nm)" \
     "$work/trust/fixture/trust.pem"
 ```
+
+## 2. P-256 field multiplication
+
+Stage the right operand in the existing high half of the product
+buffer. Each subsequent row loads its word directly. This adds seven
+word stores and removes seven instructions per product. All 64 bytes
+are still erased. The image shrank by 32 bytes and the
+[stack measurements](p256-stack.csv) were unchanged.
+
+[Aligned PXA270 counts](p256.csv) fell from 43,112 to 42,216 for
+128 products, 975,510 to 964,401 for affine peer multiplication
+(1.14%), and 966,071 to 952,890 for a valid ECDSA check (1.36%).
+[Key generation](keygen.csv) fell from 295,390 to 292,590.
+The product probe checked aliases, guards, registers and scratch
+clearing. The [window checks](windows.csv) and
+[key generation traces](keygen-traces.csv) passed on all three models.
+
+[Paired TX timings](points/paired-summary.csv) at 100 MIPS averaged
+12.344 to 12.266 ms per peer multiplication over ten pairs of 64
+operations. Four pairs were faster, four tied and two were slower.
+The unchanged order control moved by 1.64%, more than the observed
+0.63% gain. Treat this timing as inconclusive.
+
+```sh
+probe=$base/2026-12-08-arm-p256/count-p256.py
+python3 "$probe" "$before" "$after"
+python3 "$probe" "$before" "$after" --stack
+python3 "$probe" "$before" "$after" --traces
+python3 "$base/2026-12-08-arm-p256/check-products.py" "$after" "$b/armlet.o"
+python3 "$base/2026-12-11-arm-p256-comb/count-keygen.py" "$before" "$after"
+python3 "$base/2026-12-11-arm-p256-window/check-windows.py" "$after" "$b/armlet.o"
+python3 "$base/2026-12-11-arm-p256-keygen/trace-keygen.py" "$after"
+# Export CP_UARM, E2_SESSION and TX_SESSION and choose a private work directory.
+python3.12 -B "$base/2026-12-11-arm-p256-public-inverse/paired.py" \
+    "$work/points" "$a/PalmTLSArm.prc" "$b/PalmTLSArm.prc"
+```
