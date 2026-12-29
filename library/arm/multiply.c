@@ -1094,19 +1094,25 @@ static void AesExpand(const volatile u8 *keyP, AliasU32 *words,
     static const u8 rcon[10] = {1,2,4,8,16,32,64,128,27,54};
     u32 keyWords = keyLength / 4U;
     u32 totalWords = 4U * (rounds + 1U);
-    u32 index, position = 0, roundConstant = 0;
+    u32 index, roundConstant = 0;
     for (index = 0; index < keyWords; index++)
         words[index] = ReadBigEndian32(keyP + index * 4U);
-    for (index = keyWords; index < totalWords; index++) {
+    /* The ARMlet accepts only AES-128 and AES-256. Expand a complete
+     * round key at a time. AES-256 omits RotWord and Rcon on alternate
+     * groups, but still applies SubWord to the preceding word. */
+    for (index = keyWords; index < totalWords; index += 4) {
+        const AliasU32 *previous = words + (index - keyWords);
         u32 temp = words[index - 1U];
-        if (position == 0U) {
-            temp = (temp << 8) | (temp >> 24);
-            temp = AesSubWord(temp) ^ ((u32)rcon[roundConstant++] << 24);
-        } else if (keyWords > 6U && position == 4U) {
-            temp = AesSubWord(temp);
-        }
-        words[index] = words[index - keyWords] ^ temp;
-        if (++position == keyWords) position = 0;
+        temp = AesSubWord(temp);
+        if (keyWords == 4 || (index & 4U) == 0)
+            temp = RotateRight(temp, 24) ^ ((u32)rcon[roundConstant++] << 24);
+        temp ^= previous[0];
+        words[index] = temp;
+        temp ^= previous[1];
+        words[index + 1] = temp;
+        temp ^= previous[2];
+        words[index + 2] = temp;
+        words[index + 3] = temp ^ previous[3];
     }
 }
 
