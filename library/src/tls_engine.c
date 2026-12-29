@@ -583,6 +583,11 @@ static void SaveResumeSession(PalmTlsEngineControl *controlP)
     if (controlP->contextTrustLength) {
 #ifdef PALM_WOLFSSL_PARSED_CA_CACHE
         trustP = RetainTrust(controlP->contextTrustP);
+#elif PALM_TLS_ENGINE_PROTOCOL == 12
+        /* CloseSession always destroys a dedicated TLS 1.2 context. Move
+         * its private copy of the caller's trust bytes to the saved session. */
+        trustP = controlP->contextTrustP;
+        controlP->contextTrustP = NULL;
 #else
         trustP = WolfPalmMalloc(controlP->contextTrustLength);
         if (!trustP) { wolfSSL_SESSION_free(savedP); return; }
@@ -593,6 +598,9 @@ static void SaveResumeSession(PalmTlsEngineControl *controlP)
     controlP->resumeSessionP = savedP;
     controlP->resumeTrustP = trustP;
     controlP->resumeTrustLength = controlP->contextTrustLength;
+#if PALM_TLS_ENGINE_PROTOCOL == 12
+    controlP->contextTrustLength = 0;
+#endif
     controlP->resumeVerifyMode = controlP->contextVerifyMode;
     StrNCopy(controlP->resumeHostname, controlP->activeHostname,
         sizeof(controlP->resumeHostname));

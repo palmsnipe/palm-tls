@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check ARM TLS 1.3 trust ownership across context, ticket and cache changes."""
+"""Check trust ownership across context, ticket and cache changes."""
 import os
 from pathlib import Path
 import shlex
@@ -11,14 +11,12 @@ lifecycle = engine[engine.index('/* Serialized engine calls share immutable trus
                    engine.index('static void CloseSession(')]
 cache = engine[engine.index('typedef struct PalmParsedTrust'):
                engine.index('/* A per-slot context is reusable')]
-test = r'''
+common = r'''
 #include <assert.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#define PALM_TLS_ENGINE_PROTOCOL 13
-#define PALM_WOLFSSL_PARSED_CA_CACHE
 #define WOLFSSL_SUCCESS 1
 typedef uint32_t UInt32;
 typedef uint16_t UInt16;
@@ -38,7 +36,13 @@ typedef struct {
     char contextHostname[32], resumeHostname[32], activeHostname[32];
     struct { struct { int ticketReady; } result; } profiler;
 } PalmTlsEngineControl;
+'''
+test = common + r'''
+#define PALM_TLS_ENGINE_PROTOCOL 13
+#define PALM_WOLFSSL_PARSED_CA_CACHE
 static int allocations, comparisons, copies, checks, loads, fail, stale;
+'''
+memory = r'''
 static void *WolfPalmMalloc(size_t size) {
     if (fail) return NULL;
     ++allocations;
@@ -52,6 +56,8 @@ static int MemCmp(const void *a, const void *b, size_t len) {
 #define MemPtrFree(p) (--allocations, free(p))
 #define StrNCopy strncpy
 #define wolfSSL_CTX_free(p) ((void)(p))
+'''
+test += memory + r'''
 #define wolfSSL_get1_session(p) malloc(sizeof(WOLFSSL_SESSION))
 #define wolfSSL_SESSION_free free
 #define PalmTlsWolfSessionHasTicket(p) 1
@@ -140,11 +146,58 @@ int main(void) {
     return 0;
 }
 '''
+test12 = common + r'''
+#define PALM_TLS_ENGINE_PROTOCOL 12
+static int allocations, comparisons, copies, fail;
+''' + memory + r'''
+#define wolfSSL_get1_session(p) (fail ? NULL : malloc(sizeof(WOLFSSL_SESSION)))
+#define wolfSSL_SESSION_free free
+#ifdef PALM_WOLFSSL_PARSED_CA_CACHE
+''' + lifecycle + r'''
+int main(void) {
+    UInt8 caller[] = {1, 2, 3};
+    PalmTlsEngineParams request = {palmTlsVerifyCaStore, caller, 3};
+    PalmTlsEngineControl slot = {0};
+    slot.sessionP = &slot;
+    slot.allowResume = true;
+    strcpy(slot.activeHostname, "localhost");
+    for (int n = 0; n < 2; ++n) {
+        void *owned = WolfPalmMalloc(3);
+        MemMove(owned, caller, 3);
+        slot.contextTrustP = owned;
+        slot.contextTrustLength = 3;
+        slot.contextVerifyMode = request.verifyMode;
+        /* A failed save must leave the old session and new context intact. */
+        fail = 1;
+        SaveResumeSession(&slot);
+        assert(slot.contextTrustP == owned && slot.contextTrustLength == 3);
+        assert((slot.resumeSessionP != NULL) == (n != 0));
+        fail = 0;
+        SaveResumeSession(&slot);
+        assert(slot.resumeTrustP == owned && slot.resumeTrustLength == 3);
+        assert(!slot.contextTrustP && !slot.contextTrustLength);
+        FreeContext(&slot);
+        assert(allocations == 1 && copies == n + 1);
+        assert(!strcmp(slot.resumeHostname, "localhost"));
+        assert(SameResumeTrust(&slot, &request));
+        request.verifyMode = palmTlsVerifyExactPeer;
+        assert(!SameResumeTrust(&slot, &request));
+        request.verifyMode = palmTlsVerifyCaStore;
+        ++caller[2];
+        assert(!SameResumeTrust(&slot, &request));
+    }
+    FreeResume(&slot);
+    assert(!allocations);
+    return 0;
+}
+'''
+
 with tempfile.TemporaryDirectory() as directory:
     path = Path(directory)
     unit, binary = path / 'test.c', path / 'test'
-    unit.write_text(test)
-    subprocess.run(shlex.split(os.environ.get('CC', 'cc')) + [
-        '-std=c17', '-Wall', '-Wextra', '-Werror', str(unit), '-o', str(binary)], check=True)
-    subprocess.run([str(binary)], check=True)
-print('ARM TLS 1.3 trust snapshots, cache eviction and ticket lifetime passed')
+    for source in (test12, test):
+        unit.write_text(source)
+        subprocess.run(shlex.split(os.environ.get('CC', 'cc')) + [
+            '-std=c17', '-Wall', '-Wextra', '-Werror', str(unit), '-o', str(binary)], check=True)
+        subprocess.run([str(binary)], check=True)
+print('TLS 1.2 trust transfer and ARM TLS 1.3 snapshot, cache and ticket lifetime passed')

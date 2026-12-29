@@ -216,8 +216,10 @@ The [TX IMAP diagnostic](tests/tx-imap) shows the individual calls.
 `PALM_TLS_SESSION_ALLOW_RESUME` enables a one-entry TLS resumption cache in
 each of the two session slots. A later session in that slot can reuse it only
 when the protocol engine, hostname, verification mode, and exact trust bytes
-match. The library owns a copy of the cached trust bytes; equality is checked
-by length and contents, rather than a hash or caller pointer. Inspect
+match. PalmTLS compares the length and contents of its own copy with the
+caller's bytes. On normal close the dedicated TLS 1.2 engines transfer the
+context's trust copy to the saved session without allocating another buffer.
+Inspect
 `PalmTlsSessionOpenResult.sessionReused` rather than assuming reuse.
 
 TLS 1.3 resumption is available in `PalmTLSArm.prc`. The 68K TLS 1.3 engine
@@ -261,9 +263,10 @@ is controlled separately. TLS 1.1/1.2 continue to create a fresh context per
 connection. A hostname change or leaving CA-store mode clears the slot's
 TLS 1.2 signature entries. Cancellation and terminal handshake failures
 discard the slot's context, signature entries and resumption state. Normal
-close retains the TLS 1.3 context, parsed CAs, and owned trust copy, plus a
-separate trust copy when a resumption entry is saved. Up to two slots can retain
-these allocations while idle. Use purge or library close to release them.
+close retains the TLS 1.3 context, parsed CAs and owned trust copy. The
+dedicated ARM TLS 1.3 engine shares its trust copy with the saved ticket.
+Up to two slots can retain these allocations while idle. Use purge or
+library close to release them.
 
 The selected protocol engine remains relocated and initialized after a request,
 avoiding repeated resource copy, relocation, and wolfSSL initialization. A
