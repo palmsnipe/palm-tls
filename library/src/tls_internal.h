@@ -45,6 +45,9 @@ typedef struct PalmTlsEngineControl {
     void *resumeSessionP;
     UInt32 sessionId;
     UInt32 handshakeStartTicks;
+    UInt32 stepStartTicks;
+    Boolean stepRead;
+    Boolean stepWrote;
     UInt32 armSelfTestTicks;
     UInt16 resumeVerifyMode;
     UInt16 activeVerifyMode;

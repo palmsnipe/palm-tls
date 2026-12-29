@@ -369,35 +369,67 @@ static void RunOfflineSelfTest(PalmTlsEngineControl *controlP,
         ? palmTlsStatusOk : palmTlsStatusSelfTestFailed;
 }
 
-static int TlsReceive(WOLFSSL *sslP, char *bufferP, int length, void *contextP)
+/* A cooperative call shares one clock budget across both directions.
+ * After the first send or receive, poll that direction for immediately
+ * available progress. This also bounds waiting when the NetLib driver
+ * doesn't advance Palm ticks during a blocking call. */
+static Int32 NetworkWait(PalmTlsEngineControl *controlP, Boolean *usedP)
 {
-    PalmTlsEngineControl *controlP = (PalmTlsEngineControl *)contextP;
+    if (!controlP->opening || !controlP->cooperative)
+        return controlP->timeoutTicks;
+    UInt32 elapsed = TimGetTicks() - controlP->stepStartTicks;
+    if (elapsed >= (UInt32)controlP->timeoutTicks) {
+        controlP->lastError = netErrTimeout;
+        return -1;
+    }
+    if (*usedP) return 0;
+    *usedP = true;
+    return controlP->timeoutTicks - (Int32)elapsed;
+}
+
+static int NetworkIO(PalmTlsEngineControl *controlP, char *bufferP, int length,
+                     Boolean writing)
+{
     UInt16 chunk = (UInt16)(length > PALM_TLS_IO_CHUNK
         ? PALM_TLS_IO_CHUNK : length);
-    Int16 received;
-    (void)sslP;
+    int retry = writing ? WOLFSSL_CBIO_ERR_WANT_WRITE : WOLFSSL_CBIO_ERR_WANT_READ;
+    Int32 wait = NetworkWait(controlP, writing ? &controlP->stepWrote : &controlP->stepRead);
+    if (wait < 0) return retry;
     controlP->lastError = errNone;
     PalmTlsHandshakeProfileEnter(palmTlsHsNetwork);
     if (!controlP->cooperative) EvtResetAutoOffTimer();
-    received = (Int16)PalmTlsReceive(controlP->netRefNum, controlP->socket,
-        bufferP, chunk, controlP->timeoutTicks, &controlP->lastError);
+    Int16 count = (Int16)(writing ?
+        PalmTlsSend(controlP->netRefNum, controlP->socket,
+            bufferP, chunk, wait, &controlP->lastError) :
+        PalmTlsReceive(controlP->netRefNum, controlP->socket,
+            bufferP, chunk, wait, &controlP->lastError));
     PalmTlsHandshakeProfileLeave();
-    if (received > 0) return received;
-    if (received == 0) return WOLFSSL_CBIO_ERR_CONN_CLOSE;
-    /* Physical NetLib implementations use several errno-style results for a
-       cooperative operation that has not completed yet.  The native emulator
-       bridge normally reports timeout, which hides these differences. */
+    if (count > 0) return count;
+    if (!writing && count == 0) return WOLFSSL_CBIO_ERR_CONN_CLOSE;
+    /* Physical NetLib drivers report several retryable errors. */
     if (controlP->lastError == errNone ||
         controlP->lastError == netErrTimeout ||
         controlP->lastError == netErrWouldBlock ||
         controlP->lastError == netErrSocketBusy ||
         controlP->lastError == netErrAlreadyInProgress ||
         controlP->lastError == netErrCmdNotDone)
-        return WOLFSSL_CBIO_ERR_WANT_READ;
-    if (controlP->lastError == netErrSocketClosedByRemote ||
-        controlP->lastError == netErrSocketInputShutdown)
+        return retry;
+    if (!writing && (controlP->lastError == netErrSocketClosedByRemote ||
+        controlP->lastError == netErrSocketInputShutdown))
         return WOLFSSL_CBIO_ERR_CONN_CLOSE;
     return WOLFSSL_CBIO_ERR_GENERAL;
+}
+
+static int TlsReceive(WOLFSSL *sslP, char *bufferP, int length, void *contextP)
+{
+    (void)sslP;
+    return NetworkIO(contextP, bufferP, length, false);
+}
+
+static int TlsSend(WOLFSSL *sslP, char *bufferP, int length, void *contextP)
+{
+    (void)sslP;
+    return NetworkIO(contextP, bufferP, length, true);
 }
 
 #if defined(PALM_WOLFSSL_ENABLE_ARMLET_MATH) && defined(WOLFSSL_NO_TLS12)
@@ -461,30 +493,6 @@ static void StartFlight(PalmTlsEngineControl *controlP)
     wolfSSL_SSLSetIORecv(sessionP, ReceiveFlight);
 }
 #endif
-
-static int TlsSend(WOLFSSL *sslP, char *bufferP, int length, void *contextP)
-{
-    PalmTlsEngineControl *controlP = (PalmTlsEngineControl *)contextP;
-    UInt16 chunk = (UInt16)(length > PALM_TLS_IO_CHUNK
-        ? PALM_TLS_IO_CHUNK : length);
-    Int16 sent;
-    (void)sslP;
-    controlP->lastError = errNone;
-    PalmTlsHandshakeProfileEnter(palmTlsHsNetwork);
-    if (!controlP->cooperative) EvtResetAutoOffTimer();
-    sent = (Int16)PalmTlsSend(controlP->netRefNum, controlP->socket,
-        bufferP, chunk, controlP->timeoutTicks, &controlP->lastError);
-    PalmTlsHandshakeProfileLeave();
-    if (sent > 0) return sent;
-    if (controlP->lastError == errNone ||
-        controlP->lastError == netErrTimeout ||
-        controlP->lastError == netErrWouldBlock ||
-        controlP->lastError == netErrSocketBusy ||
-        controlP->lastError == netErrAlreadyInProgress ||
-        controlP->lastError == netErrCmdNotDone)
-        return WOLFSSL_CBIO_ERR_WANT_WRITE;
-    return WOLFSSL_CBIO_ERR_GENERAL;
-}
 
 #ifdef PALM_WOLFSSL_PARSED_CA_CACHE
 /* Serialized engine calls share immutable trust bytes only. The cache and

@@ -197,12 +197,18 @@ Open with `PALM_TLS_SESSION_COOPERATIVE`. If `SessionOpen` reports
 set `PALM_TLS_IO_COOPERATIVE`; an expired short step timeout then returns
 `WouldBlock` rather than converting the wait to a terminal failure.
 
-During a handshake, `timeoutTicks` applies to each NetLib send or receive.
-One `SessionOpen` or `SessionHandshake` call can perform several of these
-operations plus synchronous cryptography, so it can take longer than that
-interval. Use short positive timeouts, process events between retries and
-check an application-level deadline whenever control returns. If a pending
-handshake exceeds that deadline, call `PalmTlsLibSessionCancel`.
+Each cooperative `SessionOpen` or `SessionHandshake` call gets a fresh
+`timeoutTicks` budget. Elapsed Palm ticks, including engine loading and
+certificate work, reduce the time left for network waits. After the first
+send or receive, further calls in that direction only poll. Once the budget
+expires, the next network operation yields `palmTlsStatusWouldBlock`.
+The caller can see either WANT_READ or WANT_WRITE, even before ClientHello.
+
+Synchronous computation and a running NetLib trap can still take longer than
+the interval. Process events between retries and enforce a separate total
+deadline. Use `PalmTlsLibSessionCancel` to abandon a pending handshake.
+Blocking handshakes and application reads and writes retain their previous
+per-operation timeouts.
 The [TX IMAP diagnostic](tests/tx-imap) shows the individual calls.
 
 ## Session reuse and engine cache

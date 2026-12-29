@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the production ARM handshake callbacks with scripted NetLib reads."""
+"""Exercise cooperative budgets, retries and ARM handshake buffering."""
 import os
 from pathlib import Path
 import shlex
@@ -7,7 +7,8 @@ import subprocess
 import tempfile
 
 source = (Path(__file__).resolve().parents[1] / 'src/tls_engine.c').read_text()
-callbacks = source[source.index('static int TlsReceive('):source.index('static int TlsSend(')]
+start = source.index('static Int32 NetworkWait(')
+callbacks = source[start:source.index('#ifdef PALM_WOLFSSL_PARSED_CA_CACHE', start)]
 chunk = next(line for line in source.splitlines() if line.startswith('#define PALM_TLS_IO_CHUNK '))
 test = r'''
 #include <assert.h>
@@ -19,13 +20,15 @@ test = r'''
 #define WOLFSSL_NO_TLS12
 #define PALM_WOLFSSL_ENABLE_ARMLET_MATH
 typedef int16_t Int16;
+typedef int32_t Int32;
+typedef uint32_t UInt32;
 typedef uint16_t UInt16;
 typedef bool Boolean;
 enum { errNone, netErrTimeout, netErrWouldBlock, netErrSocketBusy,
        netErrAlreadyInProgress, netErrCmdNotDone, netErrSocketClosedByRemote,
        netErrSocketInputShutdown, netErrOther };
 enum { WOLFSSL_CBIO_ERR_GENERAL = -1, WOLFSSL_CBIO_ERR_WANT_READ = -2,
-       WOLFSSL_CBIO_ERR_CONN_CLOSE = -3 };
+       WOLFSSL_CBIO_ERR_CONN_CLOSE = -3, WOLFSSL_CBIO_ERR_WANT_WRITE = -4 };
 
 typedef struct WOLFSSL WOLFSSL;
 struct WOLFSSL {
@@ -36,7 +39,11 @@ typedef struct {
     WOLFSSL *sessionP;
     int netRefNum, socket, timeoutTicks, lastError;
     bool cooperative, opening;
+    UInt32 stepStartTicks;
+    bool stepRead, stepWrote;
 } PalmTlsEngineControl;
+static UInt32 now;
+static UInt32 TimGetTicks(void) { return now; }
 
 #define wolfSSL_GetIOReadCtx(s) ((s)->read)
 #define wolfSSL_SetIOReadCtx(s, p) ((s)->read = (p))
@@ -69,6 +76,12 @@ static int PalmTlsReceive(int net, int socket, char *p, int n, int ticks, int *e
     available -= n;
     return n;
 }
+static int PalmTlsSend(int net, int socket, const char *p, int n, int ticks, int *err) {
+    assert(net == 3 && socket == 4 && ticks == timeout && depth == 1 && p);
+    ++calls;
+    *err = error;
+    return error ? -1 : n;
+}
 ''' + chunk + '\n' + callbacks + r'''
 static void take(WOLFSSL *s, int len, int result, int expected) {
     char buffer[4096];
@@ -78,10 +91,64 @@ static void take(WOLFSSL *s, int len, int result, int expected) {
     if (n > 0) assert(memcmp(buffer, wire + expected, n) == 0);
     assert(buffer[n > 0 ? n : 0] == '!');
 }
+static void budget(void) {
+    WOLFSSL ssl;
+    PalmTlsEngineControl a = {&ssl, 3, 4, 10, 0, true, true, UINT32_MAX - 3, false, false};
+    PalmTlsEngineControl b = a;
+    char data[8];
+    ssl.read = &a;
+    ssl.recv = TlsReceive;
+    StartFlight(&a);
+    /* Rollover, partial server flight and elapsed setup time. */
+    now = 0;
+    timeout = 6;
+    assert(TlsSend(&ssl, data, 1, &a) == 1);
+    now = 3;
+    timeout = 3;
+    available = 8;
+    take(&ssl, 5, 5, 0);
+    timeout = 0;
+    assert(TlsSend(&ssl, data, 1, &a) == 1);
+    /* A different session has independent read/write allowances. */
+    timeout = 3;
+    assert(TlsSend(&ssl, data, 1, &b) == 1);
+    timeout = 0;
+    take(&ssl, 3, 3, 5);
+    available = 5;
+    take(&ssl, 2, 2, 8);
+    assert(calls == 5);
+    now = 6;
+    /* Buffered bytes remain consumable, but no further NetLib call. */
+    take(&ssl, 3, 3, 10);
+    take(&ssl, 1, WOLFSSL_CBIO_ERR_WANT_READ, 0);
+    assert(a.lastError == netErrTimeout);
+    assert(TlsSend(&ssl, data, 1, &a) == WOLFSSL_CBIO_ERR_WANT_WRITE);
+    assert(a.lastError == netErrTimeout && calls == 5 && depth == 0);
+    a.stepStartTicks = now;
+    a.stepRead = a.stepWrote = false;
+    timeout = 10;
+    available = 1;
+    take(&ssl, 1, 1, 13);
+    error = netErrWouldBlock;
+    assert(TlsSend(&ssl, data, 1, &a) == WOLFSSL_CBIO_ERR_WANT_WRITE);
+    error = netErrOther;
+    timeout = 0;
+    assert(TlsSend(&ssl, data, 1, &a) == WOLFSSL_CBIO_ERR_GENERAL);
+    FinishFlight(&a, true);
+    now += 100;
+    a.opening = false;
+    timeout = 10;
+    error = 0;
+    assert(TlsSend(&ssl, data, 1, &a) == 1);
+    assert(!depth && !allocated && !resets);
+    now = offset = calls = 0;
+}
 int main(void) {
     for (int i = 0; i < 4096; ++i) wire[i] = (char)(i * 13);
+    budget();
     WOLFSSL ssl;
-    PalmTlsEngineControl slot = {&ssl, 3, 4, 0, errNone, true, true};
+    PalmTlsEngineControl slot = {&ssl, 3, 4, 1, errNone, true, true, 0, false, false};
+    timeout = 1;
     ssl.read = &slot;
     ssl.recv = TlsReceive;
     StartFlight(&slot);
@@ -99,6 +166,7 @@ int main(void) {
     assert(calls == 2 && available == 57);
 
     slot.opening = true;
+    timeout = 0;
     StartFlight(&slot);
     available = 2;
     take(&ssl, 5, 2, 28);
@@ -146,4 +214,4 @@ with tempfile.TemporaryDirectory() as directory:
     subprocess.run(shlex.split(os.environ.get('CC', 'cc')) + [
         '-std=c17', '-Wall', '-Wextra', '-Werror', str(unit), '-o', str(binary)], check=True)
     subprocess.run([str(binary)], check=True)
-print('ARM handshake receive buffering, partial reads, timeouts and cleanup passed')
+print('Handshake budgets, clock rollover, slot isolation, buffering and cleanup passed')

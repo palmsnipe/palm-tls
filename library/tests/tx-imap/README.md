@@ -71,6 +71,18 @@ completed. A loopback build with a silent server also confirmed that
 **Stop** cancelled a pending handshake and closed the socket.
 
 [ContinueHandshake and the NetLib callbacks](../../src/tls_engine.c)
-allow multiple reads per call. Each receives the full timeout. This
-explains a temporary stall when bytes arrive slowly. It does not establish
-the cause of the reported hardware freeze or reset.
+in the tested releases allowed multiple reads per call, each with the full
+timeout. This explains a temporary stall when bytes arrive slowly. It does
+not establish the cause of the reported hardware freeze or reset.
+
+## Cooperative budget retest
+
+With the cumulative budget and the same 40-piece loopback test at 15 ticks,
+the initial call returned in 49 ms and the longest call took 135 ms. The
+app regained control 38 times before the handshake completed. The total
+still reflected the server's three-second delay. A one-tick run completed
+after 189 returns. The clock limits further network waits and cannot
+preempt a running driver or cryptographic operation.
+
+Live IMAP completed with 1 and 15 ticks. A separate one-tick check with
+GTS Root R1 and hostname verification also passed.

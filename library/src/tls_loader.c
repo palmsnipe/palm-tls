@@ -659,6 +659,12 @@ UInt16 PalmTlsExecute(PalmTlsLibraryState *stateP,
 #endif
     resultP->status = palmTlsStatusBadParameter;
     if (stateP == 0 || paramsP == 0) return resultP->status;
+    /* Include cold loading, trust setup and key generation in the open
+     * budget. The slot is only known after loading the protocol engine. */
+    Boolean budget = (paramsP->command == palmTlsEngineSessionOpen ||
+                      paramsP->command == palmTlsEngineSessionHandshake) &&
+                     (paramsP->options & PALM_TLS_SESSION_COOPERATIVE);
+    UInt32 start = budget ? TimGetTicks() : 0;
     if (stateP->engine.loaded &&
         stateP->engine.protocol != paramsP->protocol) {
         if (EngineHasActiveSessions(&stateP->engine)) {
@@ -725,6 +731,11 @@ UInt16 PalmTlsExecute(PalmTlsLibraryState *stateP,
             break;
         default:
             break;
+    }
+    if (budget) {
+        params.controlP->stepStartTicks = start;
+        params.controlP->stepRead = false;
+        params.controlP->stepWrote = false;
     }
     if (params.protocol == palmTlsProtocolModern) {
         Boolean stylus = params.command == palmTlsEngineSessionOpen ?
