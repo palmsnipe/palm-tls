@@ -592,7 +592,9 @@ static void FreeContext(PalmTlsEngineControl *controlP)
     if (controlP->contextTrustP) ReleaseTrust(controlP->contextTrustP);
     controlP->contextP = controlP->contextTrustP = 0;
     controlP->contextTrustLength = 0;
+#ifndef PALM_WOLFSSL_SLOT_CERT_CACHE
     controlP->contextHostname[0] = '\0';
+#endif
 }
 
 static void SaveResumeSession(PalmTlsEngineControl *controlP)
@@ -634,7 +636,7 @@ static void SaveResumeSession(PalmTlsEngineControl *controlP)
     controlP->contextTrustLength = 0;
 #endif
     controlP->resumeVerifyMode = controlP->contextVerifyMode;
-    StrNCopy(controlP->resumeHostname, controlP->activeHostname,
+    StrNCopy(controlP->resumeHostname, controlP->contextHostname,
         sizeof(controlP->resumeHostname));
     controlP->resumeHostname[sizeof(controlP->resumeHostname) - 1] = '\0';
 }
@@ -1007,12 +1009,13 @@ static int ConfigureContext(const PalmTlsEngineParams *paramsP)
     PalmTlsHandshakeProfileLeave();
     if (ret != WOLFSSL_SUCCESS) { FreeContext(controlP); return ret; }
 #ifdef PALM_WOLFSSL_SLOT_CERT_CACHE
-    /* TLS 1.2 always builds a new context. Attach only after loading this
+    /* Keep the previous hostname through FreeContext for the slot cache.
+     * TLS 1.2 always builds a new context. Attach only after loading this
      * open's trust store. wolfSSL must find the issuer again before it can
      * match the signed bytes, issuer key and signature in this slot. */
     Boolean cacheSignatures = paramsP->verifyMode == palmTlsVerifyCaStore &&
         !(paramsP->options & PALM_TLS_SESSION_NO_CONTEXT_REUSE);
-    if (!cacheSignatures || StrCompare(controlP->activeHostname, paramsP->hostnameP))
+    if (!cacheSignatures || StrCompare(controlP->contextHostname, paramsP->hostnameP))
         MemSet(&controlP->certCache, sizeof(controlP->certCache), 0);
     if (cacheSignatures)
         PalmTlsBindCertCache(wolfSSL_CTX_GetCertManager(contextP), &controlP->certCache);
@@ -1252,9 +1255,6 @@ static void OpenSession(const PalmTlsEngineParams *paramsP,
     controlP->browserStylusRandom =
         (paramsP->options & PALM_TLS_SESSION_REQUIRE_STYLUS_RANDOM) != 0;
     controlP->activeVerifyMode = paramsP->verifyMode;
-    StrNCopy(controlP->activeHostname, paramsP->hostnameP,
-        sizeof(controlP->activeHostname));
-    controlP->activeHostname[sizeof(controlP->activeHostname) - 1] = '\0';
 #ifdef PALM_TLS_BUFFER_FLIGHTS
     StartFlight(controlP);
 #endif

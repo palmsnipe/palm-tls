@@ -63,7 +63,6 @@ typedef struct PalmTlsEngineControl {
     Int32 timeoutTicks;
     Err lastError;
     Char resumeHostname[256];
-    Char activeHostname[256];
     UInt8 peerFingerprint[PALM_TLS_FINGERPRINT_SIZE];
     /* Pinned TLS 1.3 and the dedicated TLS 1.2 engine are mutually
      * exclusive. Unloading an engine clears every slot before reuse. */

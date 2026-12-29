@@ -35,7 +35,7 @@ typedef struct {
     void *contextP, *contextTrustP, *resumeTrustP, *sessionP, *resumeSessionP;
     UInt32 contextTrustLength, resumeTrustLength;
     UInt16 resumeVerifyMode, contextVerifyMode, allowResume, negotiatedProtocol;
-    char contextHostname[32], resumeHostname[32], activeHostname[32];
+    char contextHostname[32], resumeHostname[32];
     struct { struct { int ticketReady; } result; } profiler;
 } PalmTlsEngineControl;
 '''
@@ -206,8 +206,8 @@ int main(void) {
     PalmTlsEngineControl slot = {0};
     slot.sessionP = &slot;
     slot.allowResume = true;
-    strcpy(slot.activeHostname, "localhost");
     for (int n = 0; n < 2; ++n) {
+        strcpy(slot.contextHostname, "localhost");
         void *owned = WolfPalmMalloc(3);
         MemMove(owned, caller, 3);
         slot.contextTrustP = owned;
