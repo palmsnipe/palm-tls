@@ -82,6 +82,11 @@ static u16 AddWord(Field *out, u32 carry)
 #endif
 }
 
+#ifdef __m68k__
+/* Keep the full-width adjustment independently callable by the linked
+ * instruction tests even when the comb is its only remaining caller. */
+__attribute__((noipa))
+#endif
 static u16 SubtractWord(Field *out, u16 borrow)
 {
 #ifdef __m68k__
@@ -101,8 +106,22 @@ static u16 SubtractWord(Field *out, u16 borrow)
 #endif
 }
 
-#undef ADJUST_FIELD_WORDS
-
+#ifdef __m68k__
+/* PalmAddWords16 and PalmSubtractWords16 already return masks. Apply
+ * 38 directly, keeping the final mask from the adjustment in a register.
+ * If the correction itself wraps, the low limb is below 38 for addition
+ * or at least 2^16-38 for subtraction. One more word always suffices. */
+#define FOLD_MASK(op, mask) \
+    do { \
+        u16 final; \
+        __asm__ volatile(ADJUST_FIELD_WORDS(op) "\n\t" \
+            "and.w #38,%[final]\n\t" \
+            op ".w %[final],(%[out])" \
+            : [final] "=&d"(final) \
+            : [out] "a"(out->limb), [adjust] "d"((u32)((mask) & 38U)), [zero] "d"((u32)0) \
+            : "d0", "d1", "d2", "d3", "cc", "memory"); \
+    } while (0)
+#else
 static void FoldCarry(Field *out, u16 carry)
 {
     /* carry <= 38. If adding 38*carry wraps, the residue is below 1444,
@@ -110,11 +129,13 @@ static void FoldCarry(Field *out, u16 carry)
     carry = AddWord(out, 38U * carry);
     out->limb[0] += 38U * carry;
 }
+#endif
 
 static void FieldAdd(Field *out, const Field *left, const Field *right)
 {
 #ifdef __m68k__
-    u16 carry = PalmAddWords16(out->limb, left->limb, right->limb) & 1U;
+    u16 carry = PalmAddWords16(out->limb, left->limb, right->limb);
+    FOLD_MASK("add", carry);
 #else
     u32 carry = 0;
     for (unsigned i = 0; i < LIMBS; i++) {
@@ -122,14 +143,15 @@ static void FieldAdd(Field *out, const Field *left, const Field *right)
         out->limb[i] = (u16)word;
         carry = word >> 16;
     }
-#endif
     FoldCarry(out, (u16)carry);
+#endif
 }
 
 static void FieldSubtract(Field *out, const Field *left, const Field *right)
 {
 #ifdef __m68k__
-    u16 borrow = PalmSubtractWords16(out->limb, left->limb, right->limb) & 1U;
+    u16 borrow = PalmSubtractWords16(out->limb, left->limb, right->limb);
+    FOLD_MASK("sub", borrow);
 #else
     u32 borrow = 0;
     for (unsigned i = 0; i < LIMBS; i++) {
@@ -137,11 +159,14 @@ static void FieldSubtract(Field *out, const Field *left, const Field *right)
         out->limb[i] = (u16)word;
         borrow = word >> 31;
     }
-#endif
     borrow = SubtractWord(out, 38U * borrow);
     /* On underflow the low limb is at least 2^16 - 38. */
     out->limb[0] -= 38U * borrow;
+#endif
 }
+
+#undef FOLD_MASK
+#undef ADJUST_FIELD_WORDS
 
 static void ReduceProduct(Field *out, const u16 product[2 * LIMBS])
 {
