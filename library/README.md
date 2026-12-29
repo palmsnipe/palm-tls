@@ -10,9 +10,7 @@ PalmTLS is distributed as mutually exclusive Palm OS system-library PRCs for
   ARMlet through `PceNativeCall`.
 - The Browser profile is available as a source build. It negotiates TLS 1.2 or 1.3
   for a CA-verified client provisioned with host randomness. Its broader
-  certificate support includes SHA-384, P-384 and RSA-4096. Both Browser and
-  the ARM TLS 1.3 engine use one native call for public RSA exponentiation
-  with exponent 65537 and 2048-, 3072- or 4096-bit moduli.
+  certificate support includes SHA-384, P-384 and RSA-4096.
 
 The ARMlet uses a shared ARMv4T integer baseline for older TI925/ARM925T and
 newer ARM926/XScale cores. CPU models are checked before native execution;
@@ -32,7 +30,12 @@ explicitly unverified diagnostic mode. It intentionally does not implement
 DNS, TCP connection setup, HTTP parsing, or a built-in root store.
 
 The modern profile offers ECDHE/ECDSA and ECDHE/RSA TLS 1.2 suites with
-P-256 and AES-128-GCM/SHA-256. The 68K TLS 1.3 client sends an X25519
+P-256 and AES-128-GCM/SHA-256. The Full and Modern ARM TLS 1.2 engine
+verifies RSA/SHA-256 certificate signatures with issuer keys up to 4096 bits.
+For example, an application can trust GTS Root R1 and verify a server-supplied
+WR2 intermediate without adding WR2 to its CA store.
+
+The 68K TLS 1.3 client sends an X25519
 initial key share and supports P-256 when the server requests it.
 TLS 1.3 offers AES-128-GCM/SHA-256. On ARM, TLS 1.3 sends a P-256 key share,
 offers ChaCha20-Poly1305 first, and verifies certificate chains that use

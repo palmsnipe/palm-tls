@@ -218,7 +218,7 @@ with tempfile.TemporaryDirectory() as directory:
     unit.write_text(preamble +
                     section('typedef struct PalmTlsArmletMultiplyRequest', 'typedef char PalmTlsArmletDigit') +
                     runtime + section('#ifdef PALM_WOLFSSL_BROWSER\n#define PALM_TLS_RSA_BRIDGE',
-                                      '/* The variable-width'))
+                                      '#endif /* PALM_WOLFSSL_RSA4096'))
     binary = unit.with_suffix('.so')
     subprocess.run(shlex.split(os.environ.get('CC', 'cc')) + [
         '-std=c17', '-O2', '-shared', '-fPIC', '-Wall', '-Wextra', '-Werror',

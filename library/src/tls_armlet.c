@@ -27,6 +27,10 @@ typedef struct PalmTlsArmletMultiplyRequest {
 typedef char PalmTlsArmletDigitSizeAssert[sizeof(fp_digit) == 2 ? 1 : -1];
 _Static_assert(FP_SIZE >= PALM_TLS_ARMLET_MAX_DIGITS,
     "wolfSSL digit capacity must cover the ARMlet request");
+#ifdef PALM_WOLFSSL_RSA4096
+_Static_assert(FP_SIZE >= 2 * PALM_TLS_ARMLET_RSA_MAX_DIGITS,
+    "wolfSSL must be able to verify the same RSA keys in software");
+#endif
 
 static DmOpenRef gArmletDatabaseP;
 static MemHandle gArmletHandle;
@@ -43,7 +47,7 @@ static Boolean gAesGcmPrepareEnabled;
 #ifdef PALM_WOLFSSL_WIDE_CERTS
 static Boolean gSha512Enabled;
 #endif
-#if defined(PALM_WOLFSSL_WIDE_CERTS) && defined(WOLFSSL_RSA_VERIFY_ONLY)
+#if defined(PALM_WOLFSSL_RSA4096) && defined(WOLFSSL_RSA_VERIFY_ONLY)
 static UInt8 gRsa65537Status;
 #endif
 /* ChaCha20-Poly1305 is only offered when its own known answer passes. */
@@ -817,7 +821,7 @@ void PalmTlsArmletShutdown(void)
     gArmletDatabaseP = 0;
     gArmletChecked = false;
     gArmletEnabled = false;
-#if defined(PALM_WOLFSSL_WIDE_CERTS) && defined(WOLFSSL_RSA_VERIFY_ONLY)
+#if defined(PALM_WOLFSSL_RSA4096) && defined(WOLFSSL_RSA_VERIFY_ONLY)
     gRsa65537Status = 0;
 #endif
 #if defined(PALM_WOLFSSL_WIDE_CERTS) && !defined(PALM_WOLFSSL_BROWSER)
@@ -1155,7 +1159,7 @@ void PalmTlsArmletDisable(void)
     gRawP256PointP = 0;
 }
 
-#if defined(PALM_WOLFSSL_WIDE_CERTS) && defined(WOLFSSL_RSA_VERIFY_ONLY)
+#if defined(PALM_WOLFSSL_RSA4096) && defined(WOLFSSL_RSA_VERIFY_ONLY)
 #ifdef PALM_WOLFSSL_BROWSER
 #define PALM_TLS_RSA_BRIDGE __attribute__((section(".rsa_armlet"), noinline))
 #else
@@ -1224,6 +1228,9 @@ int PalmTlsArmletRsaPublic65537(mp_int *valueP, const mp_int *exponentP,
     return FP_OKAY;
 }
 
+#endif /* PALM_WOLFSSL_RSA4096 && WOLFSSL_RSA_VERIFY_ONLY */
+
+#if defined(PALM_WOLFSSL_WIDE_CERTS) && defined(WOLFSSL_RSA_VERIFY_ONLY)
 /* The variable-width reduction is used only for public verification. */
 static Boolean gVerifyP384;
 

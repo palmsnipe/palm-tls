@@ -69,16 +69,16 @@ COMMON_OBJECTS := $(PALM_BUILD)/tls_verify_profile.o $(PALM_BUILD)/tls_handshake
 COMMON_OBJECTS_68K := $(PALM_BUILD)/palm_library.o $(PALM_BUILD)/tls_loader.o \
 	$(COMMON_OBJECTS) $(PALM_BUILD)/tls_armlet_68k.o
 ARM_RESIDENT := $(PALM_ARM_BUILD)/palm_library.o $(PALM_ARM_BUILD)/tls_loader.o
-COMMON_OBJECTS_ARM := $(ARM_RESIDENT) $(COMMON_OBJECTS) $(PALM_BUILD)/tls_armlet.o
+COMMON_OBJECTS_ARM := $(ARM_RESIDENT) $(COMMON_OBJECTS)
 LEGACY_RANDOM := $(PALM_BUILD)/tls_palm.o
 OBJECTS_12_68K := $(COMMON_OBJECTS_68K) $(LEGACY_RANDOM) $(PALM_BUILD)/tls_engine_12_68k.o $(P256_FIXED_68K) $(COMBA_68K)
 OBJECTS_13_68K := $(COMMON_OBJECTS_68K) $(PALM_BUILD)/tls_palm_13.o $(PALM_BUILD)/tls_drbg.o $(PALM_BUILD)/tls_engine_13.o \
 	$(P256_FIXED_68K) $(COMBA_68K) $(X25519_68K)
 OBJECTS_11_68K := $(COMMON_OBJECTS_68K) $(LEGACY_RANDOM) $(PALM_BUILD)/tls_engine_11.o
-OBJECTS_12_ARM := $(COMMON_OBJECTS_ARM) $(LEGACY_RANDOM) $(PALM_BUILD)/tls_engine_12.o
+OBJECTS_12_ARM := $(COMMON_OBJECTS_ARM) $(PALM_BUILD)/tls_armlet_12.o $(LEGACY_RANDOM) $(PALM_BUILD)/tls_engine_12.o
 OBJECTS_13_ARM := $(ARM_RESIDENT) $(COMMON_OBJECTS) $(PALM_BUILD)/tls_armlet_wide.o \
 	$(PALM_BUILD)/tls_palm_13_arm.o $(PALM_BUILD)/tls_drbg.o $(PALM_BUILD)/tls_engine_13_arm.o
-OBJECTS_11_ARM := $(COMMON_OBJECTS_ARM) $(LEGACY_RANDOM) $(PALM_BUILD)/tls_engine_11.o
+OBJECTS_11_ARM := $(COMMON_OBJECTS_ARM) $(PALM_BUILD)/tls_armlet.o $(LEGACY_RANDOM) $(PALM_BUILD)/tls_engine_11.o
 OBJECTS_browser_ARM := $(ARM_RESIDENT) $(COMMON_OBJECTS) $(PALM_BUILD)/tls_armlet_browser.o $(PALM_BUILD)/tls_palm_browser.o \
 	$(PALM_BUILD)/tls_drbg_browser.o $(PALM_BUILD)/tls_engine_browser.o
 SDK_INCLUDES := -isystem$(SDK) -isystem$(SDK)/Core -isystem$(SDK)/Core/Hardware \
@@ -165,11 +165,11 @@ $(PALM_BUILD)/tls_loader.o $(PALM_ARM_BUILD)/tls_loader.o: src/tls_loader.c \
 # The offline self-test allocates Aes locally. Match the ARM wolfSSL
 # archives' alignment settings so both sides agree on its layout.
 $(PALM_BUILD)/tls_engine_12.o $(PALM_BUILD)/tls_engine_13_arm.o $(PALM_BUILD)/tls_engine_browser.o: Makefile
-$(PALM_BUILD)/tls_engine_12.o: TLS12_ENGINE_FLAGS := -DPALM_WOLFSSL_ENABLE_ARMLET_MATH
-$(PALM_BUILD)/tls_engine_12_68k.o: TLS12_ENGINE_FLAGS := -DPALM_WOLFSSL_SLOT_CERT_CACHE
+$(PALM_BUILD)/tls_engine_12.o $(PALM_BUILD)/tls_armlet_12.o: TLS12_ENGINE_FLAGS := -DPALM_WOLFSSL_TLS12_ONLY -DPALM_WOLFSSL_ENABLE_ARMLET_MATH
+$(PALM_BUILD)/tls_engine_12_68k.o: TLS12_ENGINE_FLAGS := -DPALM_WOLFSSL_TLS12_ONLY -DPALM_WOLFSSL_SLOT_CERT_CACHE
 $(PALM_BUILD)/tls_engine_12.o $(PALM_BUILD)/tls_engine_12_68k.o: src/tls_engine.c include/palm_tls.h src/tls_palm.h $(ENGINE_CONTROL_HEADERS) src/tls_drbg.h src/tls_handshake_profile.h src/tls_verify_profile.h $(WOLFSSL_SETTINGS) | $(PALM_BUILD)
 	$(CC) $(filter-out -mpcrel -fpic,$(COMMON_FLAGS)) -DPALM_TLS_ENGINE_PROTOCOL=12 \
-		-DPALM_WOLFSSL_TLS12_ONLY $(TLS12_ENGINE_FLAGS) -c $< -o $@
+		$(TLS12_ENGINE_FLAGS) -c $< -o $@
 $(PALM_BUILD)/tls_engine_13.o: TLS13_ENGINE_FLAGS := -DPALM_WOLFSSL_68K_X25519 $(P256_KEYSHARE_FLAG)
 $(PALM_BUILD)/tls_engine_13_arm.o: TLS13_ENGINE_FLAGS := -DPALM_WOLFSSL_ENABLE_ARMLET_MATH -DPALM_WOLFSSL_PARSED_CA_CACHE -DPALM_WOLFSSL_WIDE_CERTS
 $(PALM_BUILD)/tls_engine_13.o $(PALM_BUILD)/tls_engine_13_arm.o: src/tls_engine.c include/palm_tls.h src/tls_palm.h $(ENGINE_CONTROL_HEADERS) src/tls_drbg.h src/tls_handshake_profile.h src/tls_verify_profile.h $(WOLFSSL_SETTINGS) | $(PALM_BUILD)
@@ -199,8 +199,9 @@ $(PALM_BUILD)/tls_verify_profile.o: src/tls_verify_profile.c src/tls_verify_prof
 	$(CC) $(filter-out -mpcrel -fpic,$(COMMON_FLAGS)) -c $< -o $@
 $(PALM_BUILD)/tls_handshake_profile.o: src/tls_handshake_profile.c src/tls_handshake_profile.h include/palm_tls.h | $(PALM_BUILD)
 	$(CC) $(filter-out -mpcrel -fpic,$(COMMON_FLAGS)) -c $< -o $@
-$(PALM_BUILD)/tls_armlet.o: src/tls_armlet.c src/tls_armlet.h src/tls_arm_compat.h src/tls_palm.h src/tls_verify_profile.h arm/armlet_abi.h include/palm_tls.h $(WOLFSSL_SETTINGS) | $(PALM_BUILD)
-	$(CC) $(filter-out -mpcrel -fpic,$(COMMON_FLAGS)) -c $< -o $@
+# The TLS 1.2 bridge and its wolfSSL archive must agree on fp_int and ecc_point.
+$(PALM_BUILD)/tls_armlet.o $(PALM_BUILD)/tls_armlet_12.o: src/tls_armlet.c src/tls_armlet.h src/tls_arm_compat.h src/tls_palm.h src/tls_verify_profile.h arm/armlet_abi.h include/palm_tls.h $(WOLFSSL_SETTINGS) Makefile | $(PALM_BUILD)
+	$(CC) $(filter-out -mpcrel -fpic,$(COMMON_FLAGS)) $(TLS12_ENGINE_FLAGS) -c $< -o $@
 $(PALM_BUILD)/tls_armlet_wide.o: src/tls_armlet.c src/tls_armlet.h src/tls_arm_compat.h src/tls_palm.h src/tls_verify_profile.h arm/armlet_abi.h include/palm_tls.h $(WOLFSSL_SETTINGS) | $(PALM_BUILD)
 	$(CC) $(filter-out -mpcrel -fpic,$(COMMON_FLAGS)) -DPALM_WOLFSSL_WIDE_CERTS -c $< -o $@
 $(PALM_BUILD)/tls_armlet_browser.o: src/tls_armlet.c src/tls_armlet.h src/tls_arm_compat.h src/tls_palm.h src/tls_verify_profile.h arm/armlet_abi.h include/palm_tls.h $(WOLFSSL_SETTINGS) | $(PALM_BUILD)

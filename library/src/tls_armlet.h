@@ -10,7 +10,7 @@ void PalmTlsArmletShutdown(void);
 UInt16 PalmTlsArmletGetStatus(void);
 void PalmTlsArmletDisable(void);
 int PalmTlsArmletMultiply(fp_int *leftP, fp_int *rightP, fp_int *outputP);
-#if defined(PALM_WOLFSSL_WIDE_CERTS) && defined(WOLFSSL_RSA_VERIFY_ONLY)
+#if defined(PALM_WOLFSSL_RSA4096) && defined(WOLFSSL_RSA_VERIFY_ONLY)
 int PalmTlsArmletRsaPublic65537(mp_int *valueP, const mp_int *exponentP,
     const mp_int *modulusP);
 #endif

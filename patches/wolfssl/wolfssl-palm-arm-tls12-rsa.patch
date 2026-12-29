@@ -1,0 +1,11 @@
+diff --git a/wolfcrypt/src/rsa.c b/wolfcrypt/src/rsa.c
+--- a/wolfcrypt/src/rsa.c
++++ b/wolfcrypt/src/rsa.c
+@@ -3233,6 +3233,6 @@
+         case RSA_PUBLIC_ENCRYPT:
+         case RSA_PUBLIC_DECRYPT:
+-#if defined(PALM_WOLFSSL_ARMLET_MATH) && defined(PALM_WOLFSSL_WIDE_CERTS) && \
++#if defined(PALM_WOLFSSL_ARMLET_MATH) && defined(PALM_WOLFSSL_RSA4096) && \
+     defined(WOLFSSL_RSA_VERIFY_ONLY)
+             if (type == RSA_PUBLIC_DECRYPT) {
+                 extern int PalmTlsArmletRsaPublic65537(mp_int* value,

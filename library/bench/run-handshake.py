@@ -20,8 +20,10 @@ def main():
     p.add_argument('--output',type=Path,required=True,help='new directory, includes development-only fixture keys')
     p.add_argument('--server-python',default=sys.executable,help='Python with TLS 1.3 / OpenSSL support')
     p.add_argument('--port',type=int,default=19443)
-    p.add_argument('--reuse-fixture',type=Path,help='copy an existing fixture unchanged; requires the same port')
+    p.add_argument('--reuse-fixture',type=Path,help='copy a fixture with the same port, anchor count and chain mode')
     p.add_argument('--anchors',type=int,default=8)
+    p.add_argument('--rsa-chain',action='store_true',
+                   help='use an RSA-4096 root, RSA-2048 intermediate and P-256 server certificate')
     p.add_argument('--mips',type=int,default=100)
     p.add_argument('--dragonball-overclock',type=int,choices=range(1,129),metavar='1-128',
                    help='run the full-handshake workload on the DragonBall CLI with the 68K library')
@@ -42,11 +44,15 @@ def main():
         previous=json.loads((args.reuse_fixture/'server.json').read_text())
         if previous['port']!=args.port or previous['trust_anchor_count']!=args.anchors:
             p.error('reused fixture must have the same port and anchor count')
+        if previous.get('rsa_chain', False) != args.rsa_chain:
+            p.error('reused fixture must have the same --rsa-chain setting')
         shutil.copytree(args.reuse_fixture,fixture)
         # Each invocation needs a fresh log and readiness marker.
         (fixture/'connections.jsonl').unlink(missing_ok=True)
         (fixture/'ready').unlink(missing_ok=True)
         server_options=['--reuse-fixtures']
+    if args.rsa_chain:
+        server_options.append('--rsa-chain')
     log=(output/'server.log').open('w')
     process=subprocess.Popen([args.server_python,str(root/'library/bench/handshake-server.py'),
         '--directory',str(fixture),'--port',str(args.port),'--anchors',str(args.anchors),

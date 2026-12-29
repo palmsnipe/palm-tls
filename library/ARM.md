@@ -549,12 +549,21 @@ and 4096-bit moduli. The dedicated P-256 routines are unchanged.
 
 ### RSA signature verification
 
-The ARM TLS 1.3 and Browser engines can replace wolfSSL's public
+The ARM TLS 1.2, TLS 1.3 and Browser engines can replace wolfSSL's public
 `mp_exptmod_nct` with command 20 for exponent 65537. The command accepts
 odd moduli of exactly 2048, 3072 or 4096 bits and an unsigned representative
 below the modulus. It is variable-time and restricted to verification.
 wolfSSL still handles input checks, fixed-width output, PKCS#1 v1.5 and PSS
 verification. TLS 1.1 key exchange and 68K builds retain their existing paths.
+
+The dedicated TLS 1.2 engine needs to verify RSA-4096 issuer signatures
+even with a P-256 server key. A 4096-bit TFM workspace previously limited
+RSA verification to 2048 bits, causing `ASN_SIG_CONFIRM_E` (`-155`) on
+chains such as Gmail's WR2 intermediate signed by GTS Root R1. The engine,
+wolfSSL archive and ARMlet bridge now use an 8192-bit workspace. They
+share the same `fp_int` and `ecc_point` layouts. TLS 1.2 omits the unused
+private RSA fields to keep the public key small. Its P-256 and SHA-256
+configuration is unchanged.
 
 The bridge uses the shared request buffer and runs a known-answer test once
 per engine on the first eligible signature. A failed test disables this

@@ -199,6 +199,14 @@ a delayed TLS 1.3 endpoint for cooperative tests, and a TLS 1.2 regression
 endpoint. No external server or DNS is involved. Fixture certificates cover
 2020–2040 to accommodate the supplied Palm clock without changing it.
 
+To check ARM TLS 1.2 with a large RSA trust anchor, add
+`--rsa-chain --anchors 1 --runs 1` to the command above. Only the RSA-4096
+root goes into the CA store. The server sends a P-256 leaf and an RSA-2048
+intermediate, both signed with RSA/SHA-256. Check for
+`# regression,tls12_full_and_resumed,passed` in `run/results.csv`.
+This mode also uses that chain for the TLS 1.3 samples. Pass `--rsa-chain`
+again when reusing this fixture.
+
 Each run contains five samples of six cases: cold full, warm full, and resumed
 handshakes, each with context reuse disabled/enabled. Both modes use the same
 PRC and opt-in profiling. Cold cases purge the engine/cache first; warm full

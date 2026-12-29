@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 
-def fixtures(directory, port, anchors):
+def fixtures(directory, port, anchors, rsa_chain=False):
     directory.mkdir(parents=True, exist_ok=True)
     (directory / 'index').write_text('')
     (directory / 'serial').write_text('1000\n')
@@ -32,6 +32,11 @@ commonName=supplied
 basicConstraints=critical,CA:TRUE
 keyUsage=critical,keyCertSign,cRLSign
 subjectKeyIdentifier=hash
+[intermediate]
+basicConstraints=critical,CA:TRUE,pathlen:0
+keyUsage=critical,keyCertSign,cRLSign
+subjectKeyIdentifier=hash
+authorityKeyIdentifier=keyid
 [leaf]
 basicConstraints=critical,CA:FALSE
 keyUsage=critical,digitalSignature,keyAgreement
@@ -42,8 +47,12 @@ authorityKeyIdentifier=keyid,issuer
 ''')
     def run(*args):
         subprocess.run(['openssl', *map(str, args)], check=True, capture_output=True)
-    def request(name, subject):
-        run('ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', directory / f'{name}.key')
+    def request(name, subject, rsa_bits=None):
+        if rsa_bits:
+            run('genpkey', '-algorithm', 'RSA', '-pkeyopt', f'rsa_keygen_bits:{rsa_bits}',
+                '-out', directory / f'{name}.key')
+        else:
+            run('ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', directory / f'{name}.key')
         run('req', '-new', '-key', directory / f'{name}.key', '-subj', '/CN=' + subject,
             '-out', directory / f'{name}.csr')
     def sign(name, ca, extension, selfsign=False):
@@ -54,13 +63,20 @@ authorityKeyIdentifier=keyid,issuer
         else: args += ['-cert',directory/f'{ca}.pem']
         run(*args)
     for i in range(anchors + 1):
-        request(f'root{i}', f'PalmTLS Benchmark Root {i}')
+        request(f'root{i}', f'PalmTLS Benchmark Root {i}', 4096 if rsa_chain and i == 0 else None)
         sign(f'root{i}', f'root{i}', 'root', True)
+    if rsa_chain:
+        request('intermediate', 'PalmTLS Benchmark Intermediate', 2048)
+        sign('intermediate', 'root0', 'intermediate')
     request('server', 'localhost')
-    sign('server','root0','leaf')
+    sign('server', 'intermediate' if rsa_chain else 'root0', 'leaf')
     bundle=b''.join((directory/f'root{i}.pem').read_bytes() for i in range(anchors))
     (directory/'trust.pem').write_bytes(bundle)
     run('x509','-in',directory/'server.pem','-outform','DER','-out',directory/'server.der')
+    if rsa_chain:
+        # Send the intermediate on the wire. Keep trust roots-only and pin just the leaf.
+        with (directory/'server.pem').open('ab') as chain:
+            chain.write((directory/'intermediate.pem').read_bytes())
     def array(name, data):
         return f'static const unsigned char {name}[] = {{'+','.join(map(str,data))+'};\n'
     header=f'#define HANDSHAKE_PORT {port}\n#define HANDSHAKE_SLOW_PORT {port + 1}\n#define HANDSHAKE_TLS12_PORT {port + 2}\n'
@@ -68,7 +84,7 @@ authorityKeyIdentifier=keyid,issuer
     header+=array('kHandshakeWrongTrust',(directory/f'root{anchors}.pem').read_bytes())
     header+=array('kHandshakeLeaf',(directory/'server.der').read_bytes())
     (directory/'handshake_vectors.inc').write_text(header)
-    return {'trust_anchor_count':anchors,'trust_bytes':len(bundle),
+    return {'rsa_chain':rsa_chain,'trust_anchor_count':anchors,'trust_bytes':len(bundle),
             'trust_sha256':hashlib.sha256(bundle).hexdigest(),
             'leaf_sha256':hashlib.sha256((directory/'server.der').read_bytes()).hexdigest()}
 
@@ -103,10 +119,12 @@ def serve(args):
     directory=args.directory.resolve()
     if args.reuse_fixtures:
         metadata=json.loads((directory/'server.json').read_text())
+        if metadata.get('rsa_chain', False) != args.rsa_chain:
+            raise ValueError('reused fixture has a different certificate chain mode')
         if hashlib.sha256((directory/'trust.pem').read_bytes()).hexdigest()!=metadata['trust_sha256']:
             raise ValueError('fixture trust hash mismatch')
     else:
-        metadata=fixtures(directory,args.port,args.anchors)
+        metadata=fixtures(directory,args.port,args.anchors,args.rsa_chain)
     def make_context(version):
         context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.minimum_version=context.maximum_version=version
@@ -169,6 +187,8 @@ if __name__=='__main__':
     p.add_argument('--directory',type=Path,required=True)
     p.add_argument('--port',type=int,default=18443)
     p.add_argument('--anchors',type=int,default=8)
+    p.add_argument('--rsa-chain',action='store_true',
+                   help='use an RSA-4096 root, RSA-2048 intermediate and P-256 server certificate')
     p.add_argument('--group',choices=GROUPS,default='p256')
     p.add_argument('--reuse-fixtures',action='store_true')
     if not ssl.HAS_TLSv1_3:

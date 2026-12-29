@@ -30,6 +30,7 @@ typedef void *DmOpenRef, *MemHandle;
 #define BAD_STATE_E (-256)
 #define AES_GCM_AUTH_E (-180)
 #define PALM_WOLFSSL_WIDE_CERTS
+#define PALM_WOLFSSL_RSA4096
 #define PALM_TLS_MAX_CONCURRENT_SESSIONS 2
 enum { palmTlsArmUnavailable, palmTlsArmSelfTestFailed };
 #define MemMove memmove
@@ -342,7 +343,7 @@ with tempfile.TemporaryDirectory() as directory:
                     section('static DmOpenRef', 'static void SetRequestDigit') + runtime +
                     section('static void PutRequest32', 'static Boolean RunAesGcmKnownAnswer') +
                     section('void PalmTlsArmletAesGcmSetKey', 'int PalmTlsArmletChaChaPolyEnabled') +
-                    section('void PalmTlsArmletDisable', '#if defined(PALM_WOLFSSL_WIDE_CERTS) && defined(WOLFSSL_RSA_VERIFY_ONLY)') +
+                    section('void PalmTlsArmletDisable', '#if defined(PALM_WOLFSSL_RSA4096) && defined(WOLFSSL_RSA_VERIFY_ONLY)') +
                     section('void PalmTlsArmletShutdown', 'UInt16 PalmTlsArmletGetStatus') + cases)
     binary = build / 'bridge'
     subprocess.run(shlex.split(os.environ.get('CC', 'cc')) + [

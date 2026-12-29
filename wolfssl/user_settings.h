@@ -164,7 +164,12 @@ extern int PalmTlsArmletExpandLabel(unsigned short, unsigned char *, unsigned lo
 #define HAVE_ECC384
 #define TFM_ECC384
 #define WOLFSSL_SHA384
-/* TFM requires space for products twice the modulus size. */
+#endif
+/* TFM needs twice the modulus width. ARM TLS 1.2 also needs RSA-4096
+ * for issuer signatures, independently of P-384 and SHA-384. */
+#if defined(PALM_WOLFSSL_WIDE_CERTS) || \
+    (defined(PALM_WOLFSSL_TLS12_ONLY) && defined(PALM_WOLFSSL_ENABLE_ARMLET_MATH))
+#define PALM_WOLFSSL_RSA4096
 #define FP_MAX_BITS 8192
 #endif
 /* The native P-256 bridge precedes the Shamir fallback for P-384. */
@@ -199,6 +204,10 @@ extern int PalmTlsArmletExpandLabel(unsigned short, unsigned char *, unsigned lo
 #define WOLFSSL_STATIC_RSA
 #else
 #define WOLFSSL_RSA_VERIFY_ONLY
+#if defined(PALM_WOLFSSL_TLS12_ONLY) && defined(PALM_WOLFSSL_RSA4096)
+/* Omit the six unused private-key integers from the larger RSA key. */
+#define WOLFSSL_RSA_PUBLIC_ONLY
+#endif
 #endif
 #define NO_DH
 #ifndef PALM_WOLFSSL_TLS11_ONLY
