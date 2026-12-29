@@ -30,6 +30,13 @@ for flags, enabled in [
     assert ('#define PALM_WOLFSSL_ARM_PEM' in macros) == enabled, flags
     if 'TLS12_ONLY' in flags:
         assert '#define PALM_WOLFSSL_PARSED_CA_CACHE' not in macros
+        # SHA-384 issuer support in the dedicated ARM build must keep the
+        # TLS 1.2 group and cipher suite selection narrow.
+        assert ('#define WOLFSSL_SHA384' in macros) == ('ENABLE_ARMLET_MATH' in flags)
+        assert '#define HAVE_ECC384' not in macros
+        if 'ENABLE_ARMLET_MATH' in flags:
+            assert '#define NO_AES_256' in macros
+            assert '#define WOLFSSL_PALM_16BIT_INT64' in macros
 source = (vendor / 'wolfcrypt/src/coding.c').read_text()
 body = source[source.index('static WC_INLINE byte Base64_Char2Val_CT('):
               source.index('#endif /* WOLFSSL_BASE64_DECODE */')]

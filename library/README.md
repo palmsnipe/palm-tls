@@ -31,7 +31,9 @@ DNS, TCP connection setup, HTTP parsing, or a built-in root store.
 
 The modern profile offers ECDHE/ECDSA and ECDHE/RSA TLS 1.2 suites with
 P-256 and AES-128-GCM/SHA-256. The Full and Modern ARM TLS 1.2 engine
-verifies RSA/SHA-256 certificate signatures with issuer keys up to 4096 bits.
+verifies RSA/SHA-256 and RSA/SHA-384 certificate signatures with issuer
+keys up to 4096 bits. SHA-384 certificate verification uses the same
+AES-128-GCM/SHA-256 cipher suites.
 For example, an application can trust GTS Root R1 and verify a server-supplied
 WR2 intermediate without adding WR2 to its CA store.
 

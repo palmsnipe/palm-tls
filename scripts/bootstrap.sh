@@ -87,6 +87,7 @@ patches=(
   wolfssl-palm-arm-peer-lookup.patch
   wolfssl-palm-arm-pem-prefix.patch
   wolfssl-palm-arm-tls12-pem.patch
+  wolfssl-palm-arm-tls12-sha384.patch
   wolfssl-palm-arm-x509.patch
   wolfssl-palm-arm-transcript-hash.patch
   wolfssl-palm-arm-gcm-key.patch
@@ -140,7 +141,8 @@ build_variant() {
   if [[ "$defines" == *-DWOLFSSL_NO_TLS12* || "$defines" == *-DPALM_WOLFSSL_BROWSER* ]]; then
     sha512=--enable-sha512
   fi
-  if [[ "$defines" == *-DPALM_WOLFSSL_BROWSER* || "$defines" == *-DPALM_WOLFSSL_WIDE_CERTS* ]]; then
+  if [[ "$defines" == *-DPALM_WOLFSSL_BROWSER* || "$defines" == *-DPALM_WOLFSSL_WIDE_CERTS* ||
+        "$name" == wolfssl-palm-armlet ]]; then
     sha384=--enable-sha384
   fi
   rm -rf "$build_dir"

@@ -171,12 +171,18 @@ extern int PalmTlsArmletExpandLabel(unsigned short, unsigned char *, unsigned lo
 #ifdef PALM_WOLFSSL_WIDE_CERTS
 #define HAVE_ECC384
 #define TFM_ECC384
-#define WOLFSSL_SHA384
+#elif defined(PALM_WOLFSSL_TLS12_ONLY) && defined(PALM_WOLFSSL_ENABLE_ARMLET_MATH)
+/* Allow SHA-384 issuer signatures with the existing P-256/AES-128
+ * handshake. The 16-bit host needs word64 for the SHA-384 fallback. */
+#define WOLFSSL_PALM_16BIT_INT64
+#define USE_SLOW_SHA512
+#define NO_AES_256
 #endif
 /* TFM needs twice the modulus width. ARM TLS 1.2 also needs RSA-4096
- * for issuer signatures, independently of P-384 and SHA-384. */
+ * and SHA-384 for issuer signatures, independently of P-384. */
 #if defined(PALM_WOLFSSL_WIDE_CERTS) || \
     (defined(PALM_WOLFSSL_TLS12_ONLY) && defined(PALM_WOLFSSL_ENABLE_ARMLET_MATH))
+#define WOLFSSL_SHA384
 #define PALM_WOLFSSL_RSA4096
 #define FP_MAX_BITS 8192
 #endif

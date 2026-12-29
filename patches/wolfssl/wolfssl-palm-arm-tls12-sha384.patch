@@ -1,0 +1,10 @@
+diff --git a/wolfcrypt/src/sha512.c b/wolfcrypt/src/sha512.c
+--- a/wolfcrypt/src/sha512.c
++++ b/wolfcrypt/src/sha512.c
+@@ -2004,5 +2004,5 @@
+-#if defined(PALM_WOLFSSL_WIDE_CERTS) && defined(PALM_WOLFSSL_ARMLET_MATH) && \
++#if defined(WOLFSSL_SHA384) && defined(PALM_WOLFSSL_ARMLET_MATH) && \
+     defined(BIG_ENDIAN_ORDER)
+ extern int PalmTlsArmletSha512Transform(word64* digest, const byte* blocks,
+                                        word32 count);
+ #define PALM_SHA512_ARMLET

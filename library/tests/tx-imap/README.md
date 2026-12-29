@@ -86,3 +86,12 @@ preempt a running driver or cryptographic operation.
 
 Live IMAP completed with 1 and 15 ticks. A separate one-tick check with
 GTS Root R1 and hostname verification also passed.
+
+After the five certificate changes, the 15-tick loopback run returned
+from open in 69 ms, yielded 36 times and completed in 3.18 seconds. The
+longest call was 13 Palm ticks, or 165 ms between host trace events. The
+two clocks can diverge under emulation. The one-tick run yielded 157 times.
+Full and Modern also received Gmail's IMAP greeting on port 993 with only
+GTS Root R1 and hostname verification, over both TLS 1.2 and TLS 1.3.
+These are emulator observations. A persistent freeze on hardware remains
+unconfirmed.

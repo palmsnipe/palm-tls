@@ -2,7 +2,7 @@
 import unittest
 from handshake_results import (
     CASES, CASES_68K, ECDHE_PHASES, LOAD_PHASES, PHASES, REGRESSIONS,
-    REGRESSIONS_68K, TRUST_PHASES, load,
+    REGRESSIONS_68K, TRUST_PHASES, load, tls12_samples,
 )
 
 
@@ -27,6 +27,16 @@ def fixture(dragonball=False):
 
 
 class HandshakeResultsTests(unittest.TestCase):
+    def test_tls12_signature_timings(self):
+        rows = [f'# tls12_full,{mode},{i},14,100'
+                for mode in ('disabled','enabled') for i in range(5)]
+        self.assertEqual(tls12_samples(fixture()), {})
+        samples = tls12_samples('\n'.join(rows))
+        self.assertEqual(samples['enabled',4], 140)
+        for invalid in (rows[:-1], rows+[rows[0]], rows[:-1]+['# tls12_full,enabled,4,14,0']):
+            with self.assertRaises(ValueError):
+                tls12_samples('\n'.join(invalid))
+
     def test_complete(self):
         rows,phases=load(fixture())
         self.assertEqual(len(rows),30)

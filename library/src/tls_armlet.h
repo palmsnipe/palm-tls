@@ -37,7 +37,7 @@ int PalmTlsArmletP256Multiply2Add(const ecc_point *leftPointP,
 #endif
 int PalmTlsArmletSha256Transform(word32 *digestP, const byte *blockP,
                                 word32 blockCount);
-#ifdef PALM_WOLFSSL_WIDE_CERTS
+#ifdef WOLFSSL_SHA384
 int PalmTlsArmletSha512Transform(word64 *digestP, const byte *blockP,
                                 word32 blockCount);
 #endif

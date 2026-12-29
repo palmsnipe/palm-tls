@@ -12,7 +12,10 @@ import time
 from pathlib import Path
 
 
-def fixtures(directory, port, anchors, rsa_chain=False):
+def fixtures(directory, port, anchors, rsa_chain=False, issuer_hash='sha256'):
+    # Before the root size was selectable, True meant RSA-4096.
+    if rsa_chain is True:
+        rsa_chain = 4096
     directory.mkdir(parents=True, exist_ok=True)
     (directory / 'index').write_text('')
     (directory / 'serial').write_text('1000\n')
@@ -59,11 +62,12 @@ authorityKeyIdentifier=keyid,issuer
         args=['ca','-batch','-notext','-config',config,'-keyfile',directory/f'{ca}.key',
               '-startdate','20200101000000Z','-enddate','20400101000000Z',
               '-extensions',extension,'-in',directory/f'{name}.csr','-out',directory/f'{name}.pem']
+        if extension == 'intermediate': args += ['-md', issuer_hash]
         if selfsign: args += ['-selfsign']
         else: args += ['-cert',directory/f'{ca}.pem']
         run(*args)
     for i in range(anchors + 1):
-        request(f'root{i}', f'PalmTLS Benchmark Root {i}', 4096 if rsa_chain and i == 0 else None)
+        request(f'root{i}', f'PalmTLS Benchmark Root {i}', rsa_chain if i == 0 else None)
         sign(f'root{i}', f'root{i}', 'root', True)
     if rsa_chain:
         request('intermediate', 'PalmTLS Benchmark Intermediate', 2048)
@@ -84,7 +88,8 @@ authorityKeyIdentifier=keyid,issuer
     header+=array('kHandshakeWrongTrust',(directory/f'root{anchors}.pem').read_bytes())
     header+=array('kHandshakeLeaf',(directory/'server.der').read_bytes())
     (directory/'handshake_vectors.inc').write_text(header)
-    return {'rsa_chain':rsa_chain,'trust_anchor_count':anchors,'trust_bytes':len(bundle),
+    return {'rsa_chain':bool(rsa_chain),'rsa_root_bits':rsa_chain or None,
+            'issuer_hash':issuer_hash,'trust_anchor_count':anchors,'trust_bytes':len(bundle),
             'trust_sha256':hashlib.sha256(bundle).hexdigest(),
             'leaf_sha256':hashlib.sha256((directory/'server.der').read_bytes()).hexdigest()}
 
@@ -119,12 +124,13 @@ def serve(args):
     directory=args.directory.resolve()
     if args.reuse_fixtures:
         metadata=json.loads((directory/'server.json').read_text())
-        if metadata.get('rsa_chain', False) != args.rsa_chain:
+        root_bits = metadata.get('rsa_root_bits',4096) if metadata.get('rsa_chain') else None
+        if root_bits != args.rsa_chain or metadata.get('issuer_hash','sha256') != args.issuer_hash:
             raise ValueError('reused fixture has a different certificate chain mode')
         if hashlib.sha256((directory/'trust.pem').read_bytes()).hexdigest()!=metadata['trust_sha256']:
             raise ValueError('fixture trust hash mismatch')
     else:
-        metadata=fixtures(directory,args.port,args.anchors,args.rsa_chain)
+        metadata=fixtures(directory,args.port,args.anchors,args.rsa_chain,args.issuer_hash)
     def make_context(version):
         context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.minimum_version=context.maximum_version=version
@@ -187,10 +193,15 @@ if __name__=='__main__':
     p.add_argument('--directory',type=Path,required=True)
     p.add_argument('--port',type=int,default=18443)
     p.add_argument('--anchors',type=int,default=8)
-    p.add_argument('--rsa-chain',action='store_true',
-                   help='use an RSA-4096 root, RSA-2048 intermediate and P-256 server certificate')
+    p.add_argument('--issuer-hash',choices=('sha256','sha384'),default='sha256',
+                   help='hash for the signature on the RSA intermediate')
+    p.add_argument('--rsa-chain',nargs='?',type=int,choices=(2048,3072,4096),const=4096,
+                   help='RSA root bits (default 4096) with an RSA-2048 intermediate and P-256 server')
     p.add_argument('--group',choices=GROUPS,default='p256')
     p.add_argument('--reuse-fixtures',action='store_true')
     if not ssl.HAS_TLSv1_3:
         p.error('requires a Python build with TLS 1.3 support (OpenSSL 1.1.1+)')
-    serve(p.parse_args())
+    args=p.parse_args()
+    if not args.rsa_chain and args.issuer_hash!='sha256':
+        p.error('--issuer-hash sha384 requires --rsa-chain')
+    serve(args)

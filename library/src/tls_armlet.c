@@ -44,7 +44,7 @@ static Boolean gHmacSha256Enabled;
 static Boolean gHmacSha384Enabled;
 static Boolean gAesGcmPrepareEnabled;
 #endif
-#ifdef PALM_WOLFSSL_WIDE_CERTS
+#ifdef WOLFSSL_SHA384
 static Boolean gSha512Enabled;
 #endif
 #if defined(PALM_WOLFSSL_RSA4096) && defined(WOLFSSL_RSA_VERIFY_ONLY)
@@ -213,7 +213,7 @@ static Boolean RunSha256KnownAnswer(void)
     return true;
 }
 
-#ifdef PALM_WOLFSSL_WIDE_CERTS
+#ifdef WOLFSSL_SHA384
 #ifdef PALM_WOLFSSL_BROWSER
 #define PALM_TLS_SHA512_BRIDGE __attribute__((section(".sha512_armlet"), noinline))
 #else
@@ -761,7 +761,7 @@ void PalmTlsArmletInitialize(DmOpenRef *libraryDbRefP)
     gHmacSha384Enabled = false;
     gAesGcmPrepareEnabled = false;
 #endif
-#ifdef PALM_WOLFSSL_WIDE_CERTS
+#ifdef WOLFSSL_SHA384
     gSha512Enabled = false;
 #endif
     gChaChaPolyEnabled = false;
@@ -784,7 +784,7 @@ void PalmTlsArmletInitialize(DmOpenRef *libraryDbRefP)
                 RunShaBlocksKnownAnswer(32) &&
                 RunAesGcmKnownAnswer(false) && RunAesGcmKnownAnswer(true) &&
                 RunOrderKnownAnswer();
-#ifdef PALM_WOLFSSL_WIDE_CERTS
+#ifdef WOLFSSL_SHA384
             gSha512Enabled = gArmletEnabled && RunSha384KnownAnswer() &&
                 RunShaBlocksKnownAnswer(64);
 #endif
@@ -832,7 +832,7 @@ void PalmTlsArmletShutdown(void)
     gHmacSha384Enabled = false;
     gAesGcmPrepareEnabled = false;
 #endif
-#ifdef PALM_WOLFSSL_WIDE_CERTS
+#ifdef WOLFSSL_SHA384
     gSha512Enabled = false;
 #endif
     gChaChaPolyEnabled = false;
@@ -856,7 +856,7 @@ int PalmTlsArmletSha256Transform(word32 *digestP, const byte *blockP,
     return CallShaBlocks(digestP, blockP, 32, (UInt8)blockCount) ? 0 : -1;
 }
 
-#ifdef PALM_WOLFSSL_WIDE_CERTS
+#ifdef WOLFSSL_SHA384
 PALM_TLS_SHA512_BRIDGE
 int PalmTlsArmletSha512Transform(word64 *digestP, const byte *blockP,
                                 word32 blockCount)
@@ -1154,7 +1154,7 @@ void PalmTlsArmletDisable(void)
     gHmacSha384Enabled = false;
     gAesGcmPrepareEnabled = false;
 #endif
-#ifdef PALM_WOLFSSL_WIDE_CERTS
+#ifdef WOLFSSL_SHA384
     gSha512Enabled = false;
 #endif
     gChaChaPolyEnabled = false;

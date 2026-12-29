@@ -569,8 +569,14 @@ RSA verification to 2048 bits, causing `ASN_SIG_CONFIRM_E` (`-155`) on
 chains such as Gmail's WR2 intermediate signed by GTS Root R1. The engine,
 wolfSSL archive and ARMlet bridge now use an 8192-bit workspace. They
 share the same `fp_int` and `ecc_point` layouts. TLS 1.2 omits the unused
-private RSA fields to keep the public key small. Its P-256 and SHA-256
-configuration is unchanged.
+private RSA fields to keep the public key small.
+
+Full and Modern also enable SHA-384 for the dedicated TLS 1.2 engine.
+A P-256 server can present an RSA intermediate signed with SHA-384.
+Previously this returned `HASH_TYPE_E` (`-232`). The same ARM SHA-384
+compression and known-answer check used by TLS 1.3 cover this path.
+SHA-384 signatures always go through the verifier. The signature cache
+only accepts SHA-256. The TLS 1.2 engine keeps P-256 and AES-128-GCM.
 
 The bridge uses the shared request buffer and runs a known-answer test once
 per engine on the first eligible signature. A failed test disables this

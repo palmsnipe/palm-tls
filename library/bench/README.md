@@ -199,13 +199,16 @@ a delayed TLS 1.3 endpoint for cooperative tests, and a TLS 1.2 regression
 endpoint. No external server or DNS is involved. Fixture certificates cover
 2020–2040 to accommodate the supplied Palm clock without changing it.
 
-To check ARM TLS 1.2 with a large RSA trust anchor, add
-`--rsa-chain --anchors 1 --runs 1` to the command above. Only the RSA-4096
-root goes into the CA store. The server sends a P-256 leaf and an RSA-2048
-intermediate, both signed with RSA/SHA-256. Check for
-`# regression,tls12_full_and_resumed,passed` in `run/results.csv`.
-This mode also uses that chain for the TLS 1.3 samples. Pass `--rsa-chain`
-again when reusing this fixture.
+To check TLS 1.2 with only an RSA root in the ARM client's CA store, add
+`--anchors 1 --runs 1` and repeat the command with `--rsa-chain 2048`,
+`--rsa-chain 3072` and `--rsa-chain 4096`, using a fresh output directory
+for each. Bare `--rsa-chain` selects 4096 for compatibility. The server
+sends a P-256 leaf and an RSA-2048 intermediate, both signed with
+RSA/SHA-256 by default. Add `--issuer-hash sha384` to sign just the
+intermediate with RSA/SHA-384, keeping the leaf signature and TLS 1.2
+cipher suite unchanged. The TLS 1.3 samples use the same chain. Check each
+`run/results.csv` for `# regression,tls12_full_and_resumed,passed`.
+When reusing a fixture, match the chain mode, root size and issuer hash.
 
 Each run contains five samples of six cases: cold full, warm full, and resumed
 handshakes, each with context reuse disabled/enabled. Both modes use the same
@@ -234,6 +237,7 @@ then one untimed connection primes the slot for five enabled samples.
 The guest checks rejection of a different CA and a wrong hostname after
 successful opens. The server log confirms 13 full and one resumed TLS 1.2
 connection, including the original full/resumed pair.
+[TX certificate measurements against 0.1.19](baselines/2026-12-29-tx-certificates/)
 
 ```sh
 python3 library/bench/handshake_results.py \

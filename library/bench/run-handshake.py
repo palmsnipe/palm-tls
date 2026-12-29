@@ -22,8 +22,10 @@ def main():
     p.add_argument('--port',type=int,default=19443)
     p.add_argument('--reuse-fixture',type=Path,help='copy a fixture with the same port, anchor count and chain mode')
     p.add_argument('--anchors',type=int,default=8)
-    p.add_argument('--rsa-chain',action='store_true',
-                   help='use an RSA-4096 root, RSA-2048 intermediate and P-256 server certificate')
+    p.add_argument('--issuer-hash',choices=('sha256','sha384'),default='sha256',
+                   help='hash for the signature on the RSA intermediate')
+    p.add_argument('--rsa-chain',nargs='?',type=int,choices=(2048,3072,4096),const=4096,
+                   help='RSA root bits (default 4096) with an RSA-2048 intermediate and P-256 server')
     p.add_argument('--mips',type=int,default=100)
     p.add_argument('--dragonball-overclock',type=int,choices=range(1,129),metavar='1-128',
                    help='run the full-handshake workload on the DragonBall CLI with the 68K library')
@@ -31,6 +33,8 @@ def main():
     p.add_argument('--server-group',choices=('p256','x25519'),help='override the server group to test retry')
     p.add_argument('--runs',type=int,default=2)
     args=p.parse_args()
+    if not args.rsa_chain and args.issuer_hash!='sha256':
+        p.error('--issuer-hash sha384 requires --rsa-chain')
     if not (0<args.port<65533 and 0<args.anchors<33 and 0<args.runs<6 and args.mips>0):
         p.error('invalid port, anchors, runs or MIPS')
     group=args.group or ('x25519' if args.dragonball_overclock else 'p256')
@@ -44,15 +48,16 @@ def main():
         previous=json.loads((args.reuse_fixture/'server.json').read_text())
         if previous['port']!=args.port or previous['trust_anchor_count']!=args.anchors:
             p.error('reused fixture must have the same port and anchor count')
-        if previous.get('rsa_chain', False) != args.rsa_chain:
-            p.error('reused fixture must have the same --rsa-chain setting')
+        root_bits = previous.get('rsa_root_bits',4096) if previous.get('rsa_chain') else None
+        if root_bits != args.rsa_chain or previous.get('issuer_hash','sha256') != args.issuer_hash:
+            p.error('reused fixture must have the same --rsa-chain and --issuer-hash settings')
         shutil.copytree(args.reuse_fixture,fixture)
         # Each invocation needs a fresh log and readiness marker.
         (fixture/'connections.jsonl').unlink(missing_ok=True)
         (fixture/'ready').unlink(missing_ok=True)
         server_options=['--reuse-fixtures']
     if args.rsa_chain:
-        server_options.append('--rsa-chain')
+        server_options.extend(['--rsa-chain',str(args.rsa_chain),'--issuer-hash',args.issuer_hash])
     log=(output/'server.log').open('w')
     process=subprocess.Popen([args.server_python,str(root/'library/bench/handshake-server.py'),
         '--directory',str(fixture),'--port',str(args.port),'--anchors',str(args.anchors),
