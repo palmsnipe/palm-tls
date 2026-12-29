@@ -75,9 +75,12 @@ extern unsigned long PalmTlsArmletBase64Prefix(const unsigned char *, unsigned l
 
 /* Client-only TLS. The toolchain builds compact per-protocol archives. */
 #define NO_WOLFSSL_SERVER
-#if !defined(WOLFSSL_NO_TLS12) && !defined(PALM_WOLFSSL_BROWSER)
+/* TLS 1.2 must send an empty Certificate when the server requests one
+ * and we have no client identity (RFC 5246 section 7.4.6). */
+#ifdef PALM_WOLFSSL_TLS11_ONLY
 #define WOLFSSL_NO_CLIENT_AUTH
-#else
+#endif
+#if defined(WOLFSSL_NO_TLS12) || defined(PALM_WOLFSSL_BROWSER)
 #define HAVE_ALPN
 #define WOLFSSL_TLS_READ_AHEAD
 /* Palm's wolfSSL build uses 16-bit int. Keep speculative reads below INT_MAX. */
