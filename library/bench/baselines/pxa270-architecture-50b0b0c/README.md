@@ -38,3 +38,27 @@ Random readiness stays dynamic. The loader still checks resources.
 The resident test exercises cold starts, switching and lookup failure.
 [Mean cold, warm and resumed opens](round-1/comparison.csv) went from
 128 to 127.5 ms, 61.5 to 61.5 ms and 41.5 to 41.5 ms.
+
+## 2. Group relocations by source bank
+
+The [packaged loader probe](banks.csv) traced the Full TLS 1.3 cold load
+on PXA270 through engine entry. Including the startup check, native
+transitions fell from 26 to 6. Guest instructions fell from 2,804 to
+1,751 and ARM instructions from 94,207 to 92,616. The guest stack grew
+from 690 to 714 bytes and native stack fell from 160 to 120 bytes.
+Peak scratch remained 64,633 bytes. Every relocated image matched.
+The probe covers four profiles on three CPU models and tests unavailable
+acceleration, incorrect self-test output, storage fallback and an error
+after a partial write.
+
+Set `a` and `b` to directories holding the four ARM PRCs from rounds
+one and two. Run in the Unicorn test environment.
+
+```sh
+python3 -B library/bench/baselines/pxa270-architecture-50b0b0c/count-banks.py "$a" "$b"
+```
+
+[Paired TX opens](round-2/comparison.csv) averaged 129.5 to 129 ms
+cold, 63.5 to 61.5 ms warm and 42.5 to 42 ms resumed. Only cold opens
+run this loader. The larger movement in the warm control illustrates
+the uncertainty in such small differences.

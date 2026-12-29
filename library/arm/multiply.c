@@ -4760,23 +4760,44 @@ u32 PalmTlsBase64Prefix(const u8 *input, u32 length, u8 *out, u32 capacity,
 /* Each V2 relocation group names one target bank. Load just the low
  * halfword of each linked address. The Palm buffers need only two-byte
  * alignment, so use the byte helpers even for a four-byte result. */
-static u32 RelocateGroup(const volatile u8 *requestP)
+static u32 RelocateBank(const volatile u8 *requestP)
 {
     u32 scratch = ReadBigEndian32(requestP + 4);
     u32 size = ReadBigEndian32(requestP + 8);
     u32 offsets = ReadBigEndian32(requestP + 12);
-    u32 count = ReadBigEndian32(requestP + 16);
-    u32 base = ReadBigEndian32(requestP + 20);
-    if (requestP[1] || requestP[2] || !scratch || !offsets || !base ||
-        size < 4 || size > 65536U || !count || count > 65535U)
+    u32 remaining = ReadBigEndian32(requestP + 16);
+    u32 target = ReadBigEndian32(requestP + 20);
+    u32 mode = requestP[1];
+    if ((mode && mode != PALM_TLS_ARMLET_RELOC_BANK) || requestP[2] || !target ||
+        size < 4 || size > 65536U || !remaining || remaining > 65535U ||
+        !AddressRangeValid(scratch, size) || !AddressRangeValid(offsets, 2U * remaining) ||
+        (mode && !AddressRangeValid(target, 4U * PALM_TLS_ARMLET_RELOC_BANKS)))
         return PALM_TLS_ARMLET_ERROR;
     u8 *bankP = ARMLET_POINTER(scratch);
     const u8 *listP = ARMLET_POINTER(offsets);
-    for (u32 i = 0; i < count; i++) {
-        u32 pos = 2U * ReadDigit(listP, i);
-        if (pos > size - 4U)
-            return PALM_TLS_ARMLET_ERROR;
-        WriteBigEndian32(bankP + pos, base + ReadDigit(bankP + pos, 1));
+    while (remaining) {
+        /* Mode zero is the original single-group request. For a whole
+         * source bank validate each target before reading its offsets. */
+        u32 base = target, count = remaining;
+        if (mode) {
+            if (remaining < 2) return PALM_TLS_ARMLET_ERROR;
+            u32 index = ReadDigit(listP, 0);
+            count = ReadDigit(listP, 1);
+            listP += 4;
+            remaining -= 2;
+            if (index >= PALM_TLS_ARMLET_RELOC_BANKS || !count || count > remaining)
+                return PALM_TLS_ARMLET_ERROR;
+            base = ReadBigEndian32(ARMLET_POINTER(target) + 4U * index);
+            if (!base) return PALM_TLS_ARMLET_ERROR;
+        }
+        remaining -= count;
+        for (u32 i = 0; i < count; i++) {
+            u32 pos = 2U * ReadDigit(listP, i);
+            if (pos > size - 4U)
+                return PALM_TLS_ARMLET_ERROR;
+            WriteBigEndian32(bankP + pos, base + ReadDigit(bankP + pos, 1));
+        }
+        listP += 2U * count;
     }
     return PALM_TLS_ARMLET_SUCCESS;
 }
@@ -5106,7 +5127,7 @@ u32 PalmTlsArmletEntry(const void *emulStateP, void *userDataP,
     if (requestP == (void *)0 || requestP[0] != PALM_TLS_ARMLET_VERSION)
         return PALM_TLS_ARMLET_ERROR;
     if (requestP[3] == PALM_TLS_ARMLET_COMMAND_RELOCATE)
-        return RelocateGroup(requestP);
+        return RelocateBank(requestP);
     leftP = requestP + PALM_TLS_ARMLET_LEFT_OFFSET;
     rightP = requestP + PALM_TLS_ARMLET_RIGHT_OFFSET;
     outputP = requestP + PALM_TLS_ARMLET_OUTPUT_OFFSET;

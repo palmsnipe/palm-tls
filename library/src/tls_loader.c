@@ -131,25 +131,29 @@ static const UInt8 *RelocateLegacyRun(const UInt8 *cursorP, const UInt8 *endP,
 }
 
 #ifdef PALM_TLS_ARM_RESIDENT
-static UInt32 RelocateGroupNative(NativeFuncType *entryP, UInt8 *scratchP,
-    UInt32 size, const UInt16 *offsetsP, UInt32 count, UInt32 base)
+static UInt32 RelocateBankNative(NativeFuncType *entryP, UInt8 *scratchP,
+    UInt32 size, const UInt16 *groupsP, UInt32 words, UInt8 **segments)
 {
     struct {
-        UInt8 version, reserved1, reserved2, command;
+        UInt8 version, mode, reserved, command;
         UInt8 *scratchP;
         UInt32 size;
-        const UInt16 *offsetsP;
-        UInt32 count, base;
+        const UInt16 *groupsP;
+        UInt32 words;
+        UInt8 **segments;
     } request;
-    _Static_assert(sizeof(request) == 24, "native relocation request layout");
+    _Static_assert(sizeof(request) == 24 &&
+        PALM_TLS_SEGMENT_COUNT == PALM_TLS_ARMLET_RELOC_BANKS,
+        "native relocation request layout");
     request.version = PALM_TLS_ARMLET_VERSION;
-    request.reserved1 = request.reserved2 = 0;
+    request.mode = PALM_TLS_ARMLET_RELOC_BANK;
+    request.reserved = 0;
     request.command = PALM_TLS_ARMLET_COMMAND_RELOCATE;
     request.scratchP = scratchP;
     request.size = size;
-    request.offsetsP = offsetsP;
-    request.count = count;
-    request.base = base;
+    request.groupsP = groupsP;
+    request.words = words;
+    request.segments = segments;
     return PceNativeCall(entryP, &request);
 }
 
@@ -157,19 +161,23 @@ static UInt32 RelocateGroupNative(NativeFuncType *entryP, UInt8 *scratchP,
  * loader command independently before giving it any executable bytes. */
 static Boolean CheckRelocator(NativeFuncType *entryP)
 {
-    UInt16 offsets[2];
+    UInt16 groups[6];
     UInt16 words[5];
-    offsets[0] = 0;
-    offsets[1] = 3;
+    UInt8 *segments[PALM_TLS_SEGMENT_COUNT];
+    segments[0] = (UInt8 *)0x12340004UL;
+    segments[1] = segments[2] = segments[3] = NULL;
+    segments[4] = (UInt8 *)0x23450004UL;
+    groups[0] = 0; groups[1] = 1; groups[2] = 0;
+    groups[3] = 4; groups[4] = 1; groups[5] = 3;
     words[0] = 0x1100;
     words[1] = 0xfffe;
     words[2] = 0x5678;
-    words[3] = 0x1100;
+    words[3] = 0x1500;
     words[4] = 2;
-    return RelocateGroupNative(entryP, (UInt8 *)words, sizeof(words), offsets,
-        2, 0x12340004UL) == PALM_TLS_ARMLET_SUCCESS &&
+    return RelocateBankNative(entryP, (UInt8 *)words, sizeof(words), groups,
+        6, segments) == PALM_TLS_ARMLET_SUCCESS &&
         words[0] == 0x1235 && words[1] == 2 && words[2] == 0x5678 &&
-        words[3] == 0x1234 && words[4] == 6;
+        words[3] == 0x2345 && words[4] == 6;
 }
 #endif
 
@@ -186,6 +194,16 @@ static const UInt8 *RelocateBank(const UInt8 *cursorP, const UInt8 *endP,
     if (!words || 2UL * words > (UInt32)(endP - cursorP - 4)) return 0;
     const UInt16 *groupP = blockP + 2;
     const UInt16 *blockEndP = groupP + words;
+#ifdef PALM_TLS_ARM_RESIDENT
+    if (entryP) {
+        /* Cross PACE once per source bank. Never retry a failed native
+         * call on a partially modified scratch copy. */
+        if (RelocateBankNative(entryP, scratchP, size, groupP, words,
+                               segments) != PALM_TLS_ARMLET_SUCCESS)
+            return 0;
+        return (const UInt8 *)blockEndP;
+    }
+#endif
     UInt32 lastHalfword = (size - sizeof(UInt32)) / 2;
     while (groupP < blockEndP) {
         if (blockEndP - groupP < 2) return 0;
@@ -194,17 +212,6 @@ static const UInt8 *RelocateBank(const UInt8 *cursorP, const UInt8 *endP,
         if (target >= PALM_TLS_SEGMENT_COUNT || !segments[target] ||
             !count || count > blockEndP - groupP) return 0;
         UInt32 base = (UInt32)segments[target];
-#ifdef PALM_TLS_ARM_RESIDENT
-        if (entryP) {
-            /* A failed group may have partially updated the scratch copy.
-             * Abort the load before DmWrite or engine entry. */
-            if (RelocateGroupNative(entryP, scratchP, size, groupP, count,
-                                    base) != PALM_TLS_ARMLET_SUCCESS)
-                return 0;
-            groupP += count;
-            continue;
-        }
-#endif
         do {
             UInt16 offset = *groupP++;
             if (offset > lastHalfword) return 0;

@@ -1,0 +1,34 @@
+{
+  "emulator_sha256": "7e20be937c2b3ae5818751de5219234d6cb4cb7241197936016eaeacc6ff00c7",
+  "fixtures": {
+    "mixed": {
+      "leaf_sha256": "07099b4e0883479e9c32cfb743cc6109d4a674615e509b396a47e7f62b32ba62",
+      "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+      "tls13_group": "p256",
+      "trust_anchor_count": 8,
+      "trust_sha256": "4e8ca8759297f67381ee3e8fde6b168245dac23ca51fbd6e4e0aeb0758d1926d"
+    },
+    "p256": {
+      "leaf_sha256": "38cf36258d6e825a09fa63f71cb2a174a76226f97a96f4a51a634f005bdcde2a",
+      "openssl": "OpenSSL 3.5.10 1 Dec 2026",
+      "tls13_group": "p256",
+      "trust_anchor_count": 8,
+      "trust_sha256": "895b9f4f1d804cc3af8a2e1fae469c09af5942b3e01169e7ddfa60ba7b5023cf"
+    }
+  },
+  "mips": 100,
+  "other_emulators": 0,
+  "parent": "73c7cf49dd5cf81c8df7e966dd5c5c08d57f21a0",
+  "prcs": {
+    "baseline": {
+      "bytes": 720099,
+      "sha256": "2b53a7b21270f5974072480cfebc0689e1cc6d15dc63601eca543054d2d99c8d"
+    },
+    "candidate": {
+      "bytes": 720257,
+      "sha256": "f5474b88c3e371f8b13d6fcf9247483f646c38f139f54bb2b623afee06402b07"
+    }
+  },
+  "round": 2,
+  "session_sha256": "e24cacfa7fc3d2fb2bc43d9370a7e2e8e40c698dd0b626879abc1419e40c1374"
+}

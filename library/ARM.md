@@ -36,16 +36,19 @@ the native-code benefit and fragment Palm's dynamic heap. Palm OS serializes
 system-library trap calls, so the buffer remains private to one TLS step even
 when two session state machines are interleaved.
 
-The OS 5 resident code checks each relocation group and sends its halfword
-offsets and target bank address in one native call. The ARMlet checks each
-offset before updating the writable copy. A failure during a group aborts
-the load and discards the partially relocated engine. The loader writes
-each completed storage bank once. No relocation buffer survives the load.
+The OS 5 resident code checks each V2 source bank and calls the ARMlet
+once with its relocation groups and the runtime bank addresses. The
+ARMlet checks each group, target and offset before applying it. A failure
+during relocation aborts the load and discards the partial copy. The
+loader writes each completed storage bank once. No relocation buffer
+survives the load.
 
 Resident session calls use Palm OS memory traps to clear results and copy
-parameters. Opening the same protocol as the loaded engine skips a database
-scan. Cold opens, protocol switches and opens after purge still check the
-installed resources. See the [loader and session benchmarks](bench/baselines/2026-12-11-arm-relocate).
+parameters. The resident library remembers positive protocol lookups
+across engine purges and protocol switches. A miss retries resource
+discovery and the last close releases the cache. Loading still validates
+the actual resources.
+[Loader and session benchmarks](bench/baselines/pxa270-architecture-50b0b0c/)
 
 AES-GCM acceleration tracks one wolfSSL `Aes` object per direction for each
 of the two session slots. The dedicated ARM TLS 1.3 engine allocates 759

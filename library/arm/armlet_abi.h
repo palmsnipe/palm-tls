@@ -77,8 +77,13 @@
 #define PALM_TLS_ARMLET_COMMAND_PEM_PREFIX 22
 /* Loader only. The four-byte header is followed by five big-endian words:
  * writable scratch address, size, halfword offset list, count, target base.
- * Only scratch is modified. Discard it on error. */
+ * With header byte 1 set to RELOC_BANK, the last three words instead
+ * name a complete V2 group list, its halfword length and the address of
+ * the five 32-bit segment pointers (zero for absent segments). Byte 2
+ * stays zero. Only scratch is modified. Discard it on error. */
 #define PALM_TLS_ARMLET_COMMAND_RELOCATE 23
+#define PALM_TLS_ARMLET_RELOC_BANK 2
+#define PALM_TLS_ARMLET_RELOC_BANKS 5
 /* Header byte 1 is the key length (16 or 32), byte 2 is reserved.
  * The first 32 bytes of left hold the raw key and are erased on return.
  * A native cache starts at the next aligned address after those bytes.

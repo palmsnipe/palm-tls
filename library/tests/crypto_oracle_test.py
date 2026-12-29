@@ -425,6 +425,41 @@ def relocation_groups(backend):
     check(full, (0xffff,))
     check(bank, (0,) * 65535, target=1)
 
+    # Bank mode takes all target groups and the engine's segment table.
+    # Even when a later group fails, only the preceding scratch writes
+    # are allowed. Check the complete memory image around all three spans.
+    def check_bank(groups, done, valid, skew, invalid=None):
+        nonlocal cases
+        start, table, targets = 16 + skew, 48 + skew, 96 + skew
+        memory = bytearray(b'\xa5' * 144)
+        memory[start:start + len(bank)] = bank
+        struct.pack_into(f'>{len(groups)}H', memory, table, *groups)
+        addresses = (0x12340004, 0, 0x34560008, 0, 0x23450004)
+        struct.pack_into('>5I', memory, targets, *addresses)
+        fields = [base + start, len(bank), base + table, len(groups), base + targets]
+        if invalid:
+            index, value = invalid
+            fields[index] = value
+        data = bytearray(struct.pack('>4B5I', 1, 2, 0, 23, *fields))
+        before, expected = data.copy(), memory.copy()
+        for target, offset in done:
+            pos = start + offset * 2
+            linked = struct.unpack_from('>I', expected, pos)[0]
+            struct.pack_into('>I', expected, pos, addresses[target] + (linked & 0xffff))
+        assert invoke_with_memory(backend, data, skew, memory) == (SUCCESS if valid else ERROR)
+        assert data == before and memory == expected, (groups, skew)
+        cases += 1
+
+    for skew in range(4):
+        first = (0, 1, 0)
+        check_bank(first + (4, 2, 3, 5), [(0, 0), (4, 3), (4, 5)], True, skew)
+        check_bank((2, 1, 0), [(2, 0)], True, skew)
+        check_bank((), [], False, skew)
+        for tail in ((0,), (0, 0), (1, 1, 3), (5, 1, 3), (0, 2, 3), (0, 1, 6)):
+            check_bank(first + tail, [(0, 0)], False, skew)
+        for field in ((0, 0xffffffff), (2, 0xfffffffc), (4, 0), (4, 0xfffffff0)):
+            check_bank(first, [], False, skew, field)
+
     if isinstance(backend, Arm):
         # Put each external span against the unmapped page in turn.
         end = backend.DATA + 0x40000
