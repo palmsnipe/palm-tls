@@ -37,11 +37,17 @@ time_t WolfPalmTime(time_t *timerP)
     }
 #endif
     UInt32 palmSeconds = TimGetSeconds();
-    UInt32 romVersion = 0;
     Int32 utcSeconds;
 
+    /* Only the dedicated ARM TLS 1.3 engine enables the parsed CA cache.
+     * Its minimum system is Palm OS 5. Keep sampling both preferences
+     * for each new clock, even within a single Palm second. */
+#ifndef PALM_WOLFSSL_PARSED_CA_CACHE
+    UInt32 romVersion = 0;
     FtrGet(sysFtrCreator, sysFtrNumROMVersion, &romVersion);
-    if (romVersion >= sysMakeROMVersion(4, 0, 0, sysROMStageRelease, 0)) {
+    if (romVersion >= sysMakeROMVersion(4, 0, 0, sysROMStageRelease, 0))
+#endif
+    {
         Int32 offsetMinutes = (Int16)PrefGetPreference(prefTimeZone) +
             (Int16)PrefGetPreference(prefDaylightSavingAdjustment);
         Int32 offsetSeconds = offsetMinutes * 60L;
@@ -73,7 +79,15 @@ void WolfPalmTrustClockEnd(void)
 
 struct tm *WolfPalmGmtime(const time_t *timerP, struct tm *resultP)
 {
+#ifdef PALM_WOLFSSL_PARSED_CA_CACHE
+    /* Serialized calls can reuse the calendar conversion of an identical
+     * UTC second. The caller still obtains fresh time and checks dates.
+     * A valid nonnegative Palm time_t maps to a nonzero Palm epoch value. */
+    static DateTimeType dateTime;
+    static UInt32 convertedSeconds;
+#else
     DateTimeType dateTime;
+#endif
     UInt32 palmSeconds;
 
     if (timerP == 0 || resultP == 0 || *timerP < 0) return 0;
@@ -84,7 +98,14 @@ struct tm *WolfPalmGmtime(const time_t *timerP, struct tm *resultP)
     }
 #endif
     palmSeconds = (UInt32)*timerP + PALM_UNIX_EPOCH_OFFSET;
+#ifdef PALM_WOLFSSL_PARSED_CA_CACHE
+    if (convertedSeconds != palmSeconds) {
+        TimSecondsToDateTime(palmSeconds, &dateTime);
+        convertedSeconds = palmSeconds;
+    }
+#else
     TimSecondsToDateTime(palmSeconds, &dateTime);
+#endif
     resultP->tm_sec = dateTime.second;
     resultP->tm_min = dateTime.minute;
     resultP->tm_hour = dateTime.hour;
