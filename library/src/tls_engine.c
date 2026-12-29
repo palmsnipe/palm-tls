@@ -495,10 +495,14 @@ static void StartFlight(PalmTlsEngineControl *controlP)
 #endif
 
 #ifdef PALM_WOLFSSL_PARSED_CA_CACHE
-/* Serialized engine calls share immutable trust bytes only. The cache and
+extern void PalmTlsWolfFreeAnchorDates(void *);
+extern int PalmTlsWolfCheckAnchorDates(const void *);
+
+/* Serialized engine calls share immutable trust bytes and anchor dates. The cache and
  * each slot's context and ticket own at most one reference each. */
 typedef struct PalmTrustBytes {
     UInt32 references;
+    void *datesP; /* Outlive the parsed manager when another slot changes trust. */
     UInt8 data[];
 } PalmTrustBytes;
 
@@ -510,7 +514,20 @@ static PalmTrustBytes *RetainTrust(PalmTrustBytes *ownedP)
 
 static void ReleaseTrust(PalmTrustBytes *ownedP)
 {
-    if (--ownedP->references == 0) MemPtrFree(ownedP);
+    if (--ownedP->references == 0) {
+        PalmTlsWolfFreeAnchorDates(ownedP->datesP);
+        MemPtrFree(ownedP);
+    }
+}
+
+static Boolean AnchorDatesCurrent(const PalmTrustBytes *ownedP)
+{
+    PalmTlsTrustClock clock;
+    if (!ownedP || !ownedP->datesP) return false;
+    WolfPalmTrustClockBegin(&clock);
+    int valid = PalmTlsWolfCheckAnchorDates(ownedP->datesP);
+    WolfPalmTrustClockEnd();
+    return valid != 0;
 }
 
 static const UInt8 *TrustData(const PalmTrustBytes *ownedP)
@@ -546,12 +563,20 @@ static Boolean SameResumeTrust(const PalmTlsEngineControl *controlP,
 #ifdef PALM_WOLFSSL_PARSED_CA_CACHE
     /* ConfigureContext already matched the owned context to this open.
      * Only skip a second comparison for the very same owned snapshot. */
-    if (controlP->resumeTrustP && controlP->resumeTrustP == controlP->contextTrustP)
+    const PalmTrustBytes *resumeP = controlP->resumeTrustP;
+    if (resumeP && resumeP == controlP->contextTrustP)
         return controlP->resumeVerifyMode == paramsP->verifyMode &&
-            controlP->resumeTrustLength == paramsP->trustedPeerLength;
+            controlP->resumeTrustLength == paramsP->trustedPeerLength &&
+            (paramsP->verifyMode != palmTlsVerifyCaStore || resumeP->datesP);
 #endif
-    return SameTrust(controlP->resumeVerifyMode, controlP->resumeTrustLength,
-                     controlP->resumeTrustP, paramsP);
+    if (!SameTrust(controlP->resumeVerifyMode, controlP->resumeTrustLength,
+                   controlP->resumeTrustP, paramsP)) return false;
+#ifdef PALM_WOLFSSL_PARSED_CA_CACHE
+    /* Equal bytes can refer to different generations of the anchor cache. */
+    if (paramsP->verifyMode == palmTlsVerifyCaStore)
+        return AnchorDatesCurrent(resumeP);
+#endif
+    return true;
 }
 
 static void FreeContext(PalmTlsEngineControl *controlP)
@@ -778,16 +803,13 @@ static int VerifyPinnedLeaf(int preverified, WOLFSSL_X509_STORE_CTX *storeP)
 #endif
 
 #ifdef PALM_WOLFSSL_PARSED_CA_CACHE
-extern void PalmTlsWolfFreeAnchorDates(void *);
 extern int PalmTlsWolfLoadAnchorDates(WOLFSSL_CTX *, const unsigned char *,
                                     long, int, void **);
-extern int PalmTlsWolfCheckAnchorDates(const void *);
 extern int PalmTlsWolfCloneAnchors(WOLFSSL_CERT_MANAGER *,
                                  const WOLFSSL_CERT_MANAGER *);
 
 typedef struct PalmParsedTrust {
     WOLFSSL_CERT_MANAGER *anchorsP;
-    void *datesP;
     PalmTrustBytes *ownedP;
     UInt32 size;
 } PalmParsedTrust;
@@ -806,6 +828,7 @@ static PalmTrustBytes *AcquireTrust(const PalmTlsEngineParams *paramsP, UInt32 l
     PalmTrustBytes *ownedP = WolfPalmMalloc(sizeof(*ownedP) + length);
     if (ownedP) {
         ownedP->references = 1;
+        ownedP->datesP = NULL;
         MemMove(ownedP->data, paramsP->trustedPeerP, length);
     }
     return ownedP;
@@ -814,11 +837,10 @@ static PalmTrustBytes *AcquireTrust(const PalmTlsEngineParams *paramsP, UInt32 l
 static void FreeParsedTrust(void)
 {
     wolfSSL_CertManagerFree(parsedTrust.anchorsP);
-    PalmTlsWolfFreeAnchorDates(parsedTrust.datesP);
     if (parsedTrust.ownedP)
         ReleaseTrust(parsedTrust.ownedP);
     parsedTrust.anchorsP = NULL;
-    parsedTrust.datesP = parsedTrust.ownedP = NULL;
+    parsedTrust.ownedP = NULL;
     parsedTrust.size = 0;
 }
 
@@ -830,13 +852,21 @@ static int LoadParsedTrust(WOLFSSL_CTX *contextP, PalmTrustBytes *ownedP,
     if (parsedTrust.anchorsP && parsedTrust.size == size &&
         parsedTrust.ownedP == ownedP) {
         PalmTlsTrustProfileEnter(palmTlsTrustCache);
-        WolfPalmTrustClockBegin(&clock);
-        int valid = PalmTlsWolfCheckAnchorDates(parsedTrust.datesP);
-        WolfPalmTrustClockEnd();
+        int valid = AnchorDatesCurrent(ownedP);
         int ret = valid ? PalmTlsWolfCloneAnchors(destP, parsedTrust.anchorsP) : 0;
         PalmTlsTrustProfileLeave();
         if (ret == WOLFSSL_SUCCESS)
             return ret;
+        /* wolfSSL may still accept a subset of a mixed PEM bundle. Do not
+         * let fresh dates authorize an older context or ticket. This open
+         * uses the ordinary import and the next one can rebuild the cache. */
+        FreeParsedTrust();
+        PalmTlsWolfFreeAnchorDates(ownedP->datesP);
+        ownedP->datesP = NULL;
+        WolfPalmTrustClockBegin(&clock);
+        ret = wolfSSL_CTX_load_verify_buffer(contextP, ownedP->data, size, format);
+        WolfPalmTrustClockEnd();
+        return ret;
     }
     FreeParsedTrust();
     void *datesP = NULL;
@@ -846,15 +876,14 @@ static int LoadParsedTrust(WOLFSSL_CTX *contextP, PalmTrustBytes *ownedP,
     if (ret != WOLFSSL_SUCCESS || !datesP)
         return ret;
 
+    ownedP->datesP = datesP;
     WOLFSSL_CERT_MANAGER *anchorsP = wolfSSL_CertManagerNew();
     if (anchorsP && PalmTlsWolfCloneAnchors(anchorsP, destP) == WOLFSSL_SUCCESS) {
         parsedTrust.anchorsP = anchorsP;
-        parsedTrust.datesP = datesP;
         parsedTrust.ownedP = RetainTrust(ownedP);
         parsedTrust.size = size;
     } else {
         wolfSSL_CertManagerFree(anchorsP);
-        PalmTlsWolfFreeAnchorDates(datesP);
     }
     return ret;
 }
@@ -876,7 +905,12 @@ static int ConfigureContext(const PalmTlsEngineParams *paramsP)
     if (controlP->contextReusable && controlP->contextP &&
         StrCompare(controlP->contextHostname, paramsP->hostnameP) == 0 &&
         SameTrust(controlP->contextVerifyMode, controlP->contextTrustLength,
-                  controlP->contextTrustP, paramsP)) {
+                  controlP->contextTrustP, paramsP)
+#ifdef PALM_WOLFSSL_PARSED_CA_CACHE
+        && (paramsP->verifyMode != palmTlsVerifyCaStore ||
+            AnchorDatesCurrent(controlP->contextTrustP))
+#endif
+        ) {
         controlP->profiler.result.contextReused = true;
         return WOLFSSL_SUCCESS;
     }

@@ -404,9 +404,13 @@ ending in `Z`. Two-digit years use the same 1950–2049 window as wolfSSL.
 
 On an exact parsed-trust cache hit, the engine samples the clock again.
 Command 29 walks up to 512 privately owned date pairs in one read-only
-call before the engine clones the signers. The clock expires at the
-end of the check. No previous validity decision is cached. The limit
-only applies to the native path.
+call before cloning signers or reusing a CA-store context. The engine
+keeps these dates with the owned trust bytes for as long as a slot or
+ticket needs them, even when another slot replaces the parsed manager.
+A ticket sharing the just-checked snapshot needs no second date walk.
+An older snapshot with matching bytes must pass its own date check.
+The clock expires at the end of each check. The 512-pair limit only
+applies to the native path.
 
 Both paths defer to wolfSSL for any unsupported date, out-of-range
 clock, failed call or unsuccessful comparison. This keeps the original

@@ -40,7 +40,7 @@ typedef struct {
 test = common + r'''
 #define PALM_TLS_ENGINE_PROTOCOL 13
 #define PALM_WOLFSSL_PARSED_CA_CACHE
-static int allocations, comparisons, copies, checks, loads, fail, stale;
+static int allocations, comparisons, copies, checks, loads, fail, stale, mixed, noDates;
 '''
 memory = r'''
 static void *WolfPalmMalloc(size_t size) {
@@ -81,7 +81,16 @@ static int PalmTlsWolfLoadAnchorDates(int *ctx, const UInt8 *data,
     assert(size == 3 && format == 2);
     if (stale) return -1;
     *ctx = data[2];
-    *dates = malloc(1);
+    *dates = noDates ? NULL : malloc(1);
+    return 1;
+}
+
+static int wolfSSL_CTX_load_verify_buffer(int *ctx, const UInt8 *data,
+                                          UInt32 size, int format) {
+    ++loads;
+    assert(size == 3 && format == 2);
+    if (stale && !mixed) return -1;
+    *ctx = data[2];
     return 1;
 }
 
@@ -128,6 +137,9 @@ int main(void) {
     caller[2] = 3;
     take(&a, &request);
     assert(a.contextTrustP != a.resumeTrustP && SameResumeTrust(&a, &request));
+    stale = 1;
+    assert(!SameResumeTrust(&a, &request)); /* Evicted snapshot still has dates. */
+    stale = 0;
     FreeResume(&a);
     FreeContext(&a);
     assert(allocations == 1);
@@ -136,9 +148,36 @@ int main(void) {
     caller[2] = 4;
     take(&b, &request);
     assert(LoadParsedTrust(&cb, b.contextTrustP, 3, 2) < 0);
-    assert(checks == 2 && loads == 3 && !parsedTrust.ownedP);
+    assert(checks == 4 && loads == 3 && !parsedTrust.ownedP);
     FreeContext(&b);
     FreeParsedTrust();
+    assert(!allocations);
+    /* A previous context and ticket must not borrow dates for the surviving
+     * subset when an anchor in their bundle expires. */
+    stale = 0;
+    take(&a, &request);
+    assert(LoadParsedTrust(&ca, a.contextTrustP, 3, 2) == 1);
+    SaveResumeSession(&a);
+    assert(AnchorDatesCurrent(a.contextTrustP) && SameResumeTrust(&a, &request));
+    stale = mixed = 1;
+    assert(!AnchorDatesCurrent(a.contextTrustP));
+    take(&b, &request);
+    assert(LoadParsedTrust(&cb, b.contextTrustP, 3, 2) == 1);
+    assert(!parsedTrust.ownedP && !SameResumeTrust(&a, &request));
+    stale = mixed = 0;
+    assert(!AnchorDatesCurrent(a.contextTrustP));
+    FreeResume(&a);
+    FreeContext(&a);
+    FreeContext(&b);
+
+    /* Failure to retain dates permits the fresh open only. */
+    noDates = 1;
+    take(&a, &request);
+    assert(LoadParsedTrust(&ca, a.contextTrustP, 3, 2) == 1);
+    SaveResumeSession(&a);
+    assert(!AnchorDatesCurrent(a.contextTrustP) && !SameResumeTrust(&a, &request));
+    FreeResume(&a);
+    FreeContext(&a);
     assert(!allocations);
     assert(!AcquireTrust(&request, UINT32_MAX));
     fail = 1;

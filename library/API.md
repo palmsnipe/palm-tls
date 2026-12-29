@@ -219,8 +219,7 @@ when the protocol engine, hostname, verification mode, and exact trust bytes
 match. PalmTLS compares the length and contents of its own copy with the
 caller's bytes. On normal close the dedicated TLS 1.2 engines transfer the
 context's trust copy to the saved session without allocating another buffer.
-Inspect
-`PalmTlsSessionOpenResult.sessionReused` rather than assuming reuse.
+Check `PalmTlsSessionOpenResult.sessionReused` to confirm resumption.
 
 TLS 1.3 resumption is available in `PalmTLSArm.prc`. The 68K TLS 1.3 engine
 intentionally consumes but does not retain post-handshake session tickets: the
@@ -231,7 +230,10 @@ apply to the ARM build or to the other 68K protocol engines.
 
 For TLS 1.3, each slot also retains its configured `WOLFSSL_CTX` and parsed
 trust store after normal close. Reuse requires the same hostname, verification
-mode, and exact trust bytes. This is independent of
+mode, and exact trust bytes. The dedicated ARM TLS 1.3 engine rechecks the
+stored CA dates against the Palm clock before reusing a CA-store context
+or offering a ticket. Stale or unavailable dates force a fresh trust import
+and prevent reuse of the affected snapshot. Context reuse is independent of
 `PALM_TLS_SESSION_ALLOW_RESUME`: a full handshake can reuse its context without
 offering a ticket. Every connection creates a fresh `WOLFSSL`, ephemeral
 key share, I/O bindings, SNI, and hostname check. The 68K TLS 1.3 engine
