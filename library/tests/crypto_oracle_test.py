@@ -641,6 +641,17 @@ def x509_dates(backend, certificate, layout):
     check((0x17, general[1]), late, False)
     check(early, (0x18, utc[1]), False)
 
+    # Neither the optional century nor any pair in the common suffix
+    # may contain a non-digit, even if the year alone would pass.
+    for bad in (b'/', b':', b'\xff'):
+        for tag, stamp in (early, late):
+            for i in range(len(stamp) - 1):
+                invalid = (tag, stamp[:i] + bad + stamp[i + 1:])
+                if tag == 0x17:
+                    check(invalid, late, False, skew=i % 4)
+                else:
+                    check(early, invalid, False, skew=i % 4)
+
     der, _ = certificate(0)
     layout(der[:-1], clock=now)
     good = tlv(*early), tlv(*late)

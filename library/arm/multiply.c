@@ -4900,6 +4900,13 @@ static u32 TrustClock(const volatile u8 *tm, TrustTime *now)
     return 1;
 }
 
+/* Return a value outside every field's range for a malformed pair. */
+static __inline__ __attribute__((always_inline)) u32 TrustPair(const u8 *digits)
+{
+    u32 a = digits[0] - '0', b = digits[1] - '0';
+    return a > 9 || b > 9 ? 100 : a * 10 + b;
+}
+
 /* Only handle exact, seconds-precision Zulu encodings. A false result,
  * including an expired or future anchor, requests the original checks. */
 static u32 TrustDate(const u8 *der, u32 size, const TrustTime *now, u32 before)
@@ -4907,20 +4914,25 @@ static u32 TrustDate(const u8 *der, u32 size, const TrustTime *now, u32 before)
     if (!((size == 15 && der[0] == 0x17) || (size == 17 && der[0] == 0x18)) ||
         der[1] != size - 2 || der[size - 1] != 'Z')
         return 0;
-    u32 fields[7];
-    u32 first = size == 15 ? 1 : 0;
-    const u8 *digits = der + 2;
-    for (u32 i = first; i < 7; i++, digits += 2) {
-        u32 a = digits[0] - '0', b = digits[1] - '0';
-        if (a > 9 || b > 9) return 0;
-        fields[i] = a * 10 + b;
+    /* Both encodings end in YYMMDDhhmmssZ. Decode in place and
+     * validate every field even when the year decides the comparison. */
+    const u8 *digits = der + (size - 13);
+    u32 year = TrustPair(digits);
+    if (year > 99) return 0;
+    if (size == 15) {
+        year += year >= 50 ? 1900 : 2000;
+    } else {
+        u32 century = TrustPair(der + 2);
+        if (century > 99) return 0;
+        year += century * 100;
     }
-    if (first) fields[0] = fields[1] >= 50 ? 19 : 20;
-    if (!fields[2] || fields[2] > 12 || !fields[3] || fields[3] > 31 ||
-        fields[4] > 23 || fields[5] > 59 || fields[6] > 59)
-        return 0;
-    u32 day = ((fields[0] * 100 + fields[1]) << 16) | (fields[2] << 8) | fields[3];
-    u32 time = (fields[4] << 16) | (fields[5] << 8) | fields[6];
+    u32 month = TrustPair(digits + 2), date = TrustPair(digits + 4);
+    if (!month || month > 12 || !date || date > 31) return 0;
+    u32 day = (year << 16) | (month << 8) | date;
+    u32 hour = TrustPair(digits + 6), minute = TrustPair(digits + 8);
+    u32 second = TrustPair(digits + 10);
+    if (hour > 23 || minute > 59 || second > 59) return 0;
+    u32 time = (hour << 16) | (minute << 8) | second;
     if (day != now->day) return before ? day < now->day : day > now->day;
     return before ? time <= now->time : time >= now->time;
 }
