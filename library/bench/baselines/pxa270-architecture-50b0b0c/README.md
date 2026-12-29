@@ -115,3 +115,27 @@ session, port and fixture for both revisions (`--reuse-fixture` on
 the second). Compare phase 0 network calls only. Post-handshake I/O
 is separate. The 30 opens per build and the hostname, invalid CA,
 purge, cancellation, cooperative isolation and TLS 1.2 checks passed.
+
+## 5. Share owned trust bytes
+
+The dedicated ARM TLS 1.3 engine shares immutable trust bytes between
+the parsed anchor cache, contexts and tickets. Caller bytes are still
+checked on each open. Mutable signer lists remain independent. Matching
+a ticket against the already checked snapshot avoids a second comparison.
+The lifecycle test covers same-length changes, independent slots,
+eviction, stale dates, allocation failure and release of all references.
+
+When a context, its ticket and the parsed cache hold the same N-byte
+bundle, their payload allocation falls from 3N to N + 4 bytes. For
+a 4,560-byte bundle this saves 9,116 bytes, excluding allocator metadata.
+A sole owner pays four extra bytes for the reference count.
+
+[Paired means](round-5/comparison.csv) went from 125.5 to 124 ms cold,
+62 to 61 ms warm and 41 to 40 ms resumed.
+
+All five rounds passed `make check` and `make -C library test-arm` on
+TI925T, PXA255 and PXA270. The Full ARM PRC grew from 720,045 to
+721,073 bytes. All three standalone 68K profiles retained identical
+resources. The measured reductions in trap counts and retained bytes
+are clearer than the timing changes. Every per-round mean difference
+was below one tick and no pooled median changed.

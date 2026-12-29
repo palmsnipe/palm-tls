@@ -1,0 +1,10 @@
+fixture,board,case,n_each,baseline_mean_ms,baseline_median_ms,baseline_p90_ms,candidate_mean_ms,candidate_median_ms,candidate_p90_ms,mean_saved_ms,mean_saved_pct
+p256,tx,cold_full,10,124,120.0,140,124,120.0,140,0,0.0
+p256,tx,warm_full,10,62,60.0,70,62,60.0,70,0,0.0
+p256,tx,resumed,10,42,40.0,50,40,40.0,40,2,4.76
+mixed,tx,cold_full,10,127,120.0,140,124,120.0,140,3,2.36
+mixed,tx,warm_full,10,62,60.0,70,60,60.0,60,2,3.23
+mixed,tx,resumed,10,40,40.0,40,40,40.0,40,0,0.0
+all,tx,cold_full,20,125.5,120.0,140,124,120.0,140,1.5,1.2
+all,tx,warm_full,20,62,60.0,70,61,60.0,60,1,1.61
+all,tx,resumed,20,41,40.0,40,40,40.0,40,1,2.44

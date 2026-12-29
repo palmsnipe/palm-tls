@@ -486,11 +486,39 @@ static int TlsSend(WOLFSSL *sslP, char *bufferP, int length, void *contextP)
     return WOLFSSL_CBIO_ERR_GENERAL;
 }
 
+#ifdef PALM_WOLFSSL_PARSED_CA_CACHE
+/* Serialized engine calls share immutable trust bytes only. The cache and
+ * each slot's context and ticket own at most one reference each. */
+typedef struct PalmTrustBytes {
+    UInt32 references;
+    UInt8 data[];
+} PalmTrustBytes;
+
+static PalmTrustBytes *RetainTrust(PalmTrustBytes *ownedP)
+{
+    ownedP->references++;
+    return ownedP;
+}
+
+static void ReleaseTrust(PalmTrustBytes *ownedP)
+{
+    if (--ownedP->references == 0) MemPtrFree(ownedP);
+}
+
+static const UInt8 *TrustData(const PalmTrustBytes *ownedP)
+{
+    return ownedP->data;
+}
+#else
+#define ReleaseTrust(p) MemPtrFree(p)
+#define TrustData(p) ((const UInt8 *)(p))
+#endif
+
 static void FreeResume(PalmTlsEngineControl *controlP)
 {
     if (controlP->resumeSessionP)
         wolfSSL_SESSION_free((WOLFSSL_SESSION *)controlP->resumeSessionP);
-    if (controlP->resumeTrustP) MemPtrFree(controlP->resumeTrustP);
+    if (controlP->resumeTrustP) ReleaseTrust(controlP->resumeTrustP);
     controlP->resumeSessionP = controlP->resumeTrustP = 0;
     controlP->resumeTrustLength = 0;
 }
@@ -501,13 +529,27 @@ static Boolean SameTrust(UInt16 mode, UInt32 length, const void *bytes,
     UInt32 requested = paramsP->verifyMode == palmTlsVerifyNone ? 0 :
         paramsP->trustedPeerLength;
     return mode == paramsP->verifyMode && length == requested &&
-        (!length || (bytes && MemCmp(bytes, paramsP->trustedPeerP, length) == 0));
+        (!length || (bytes && MemCmp(TrustData(bytes), paramsP->trustedPeerP, length) == 0));
+}
+
+static Boolean SameResumeTrust(const PalmTlsEngineControl *controlP,
+                               const PalmTlsEngineParams *paramsP)
+{
+#ifdef PALM_WOLFSSL_PARSED_CA_CACHE
+    /* ConfigureContext already matched the owned context to this open.
+     * Only skip a second comparison for the very same owned snapshot. */
+    if (controlP->resumeTrustP && controlP->resumeTrustP == controlP->contextTrustP)
+        return controlP->resumeVerifyMode == paramsP->verifyMode &&
+            controlP->resumeTrustLength == paramsP->trustedPeerLength;
+#endif
+    return SameTrust(controlP->resumeVerifyMode, controlP->resumeTrustLength,
+                     controlP->resumeTrustP, paramsP);
 }
 
 static void FreeContext(PalmTlsEngineControl *controlP)
 {
     if (controlP->contextP) wolfSSL_CTX_free((WOLFSSL_CTX *)controlP->contextP);
-    if (controlP->contextTrustP) MemPtrFree(controlP->contextTrustP);
+    if (controlP->contextTrustP) ReleaseTrust(controlP->contextTrustP);
     controlP->contextP = controlP->contextTrustP = 0;
     controlP->contextTrustLength = 0;
     controlP->contextHostname[0] = '\0';
@@ -531,9 +573,13 @@ static void SaveResumeSession(PalmTlsEngineControl *controlP)
     }
 #endif
     if (controlP->contextTrustLength) {
+#ifdef PALM_WOLFSSL_PARSED_CA_CACHE
+        trustP = RetainTrust(controlP->contextTrustP);
+#else
         trustP = WolfPalmMalloc(controlP->contextTrustLength);
         if (!trustP) { wolfSSL_SESSION_free(savedP); return; }
         MemMove(trustP, controlP->contextTrustP, controlP->contextTrustLength);
+#endif
     }
     FreeResume(controlP);
     controlP->resumeSessionP = savedP;
@@ -726,7 +772,7 @@ extern int PalmTlsWolfCloneAnchors(WOLFSSL_CERT_MANAGER *,
 typedef struct PalmParsedTrust {
     WOLFSSL_CERT_MANAGER *anchorsP;
     void *datesP;
-    void *bytesP;
+    PalmTrustBytes *ownedP;
     UInt32 size;
 } PalmParsedTrust;
 
@@ -734,24 +780,39 @@ typedef struct PalmParsedTrust {
  * Each context gets its own manager, which may learn peer intermediates. */
 static PalmParsedTrust parsedTrust;
 
+static PalmTrustBytes *AcquireTrust(const PalmTlsEngineParams *paramsP, UInt32 length)
+{
+    /* MemCmp and MemMove accept signed 32-bit lengths. */
+    if (length > 0x7fffffffUL) return NULL;
+    if (parsedTrust.ownedP && SameTrust(palmTlsVerifyCaStore, parsedTrust.size,
+                                        parsedTrust.ownedP, paramsP))
+        return RetainTrust(parsedTrust.ownedP);
+    PalmTrustBytes *ownedP = WolfPalmMalloc(sizeof(*ownedP) + length);
+    if (ownedP) {
+        ownedP->references = 1;
+        MemMove(ownedP->data, paramsP->trustedPeerP, length);
+    }
+    return ownedP;
+}
+
 static void FreeParsedTrust(void)
 {
     wolfSSL_CertManagerFree(parsedTrust.anchorsP);
     PalmTlsWolfFreeAnchorDates(parsedTrust.datesP);
-    if (parsedTrust.bytesP)
-        MemPtrFree(parsedTrust.bytesP);
+    if (parsedTrust.ownedP)
+        ReleaseTrust(parsedTrust.ownedP);
     parsedTrust.anchorsP = NULL;
-    parsedTrust.datesP = parsedTrust.bytesP = NULL;
+    parsedTrust.datesP = parsedTrust.ownedP = NULL;
     parsedTrust.size = 0;
 }
 
-static int LoadParsedTrust(WOLFSSL_CTX *contextP, const UInt8 *bytesP,
+static int LoadParsedTrust(WOLFSSL_CTX *contextP, PalmTrustBytes *ownedP,
                           UInt32 size, int format)
 {
     WOLFSSL_CERT_MANAGER *destP = wolfSSL_CTX_GetCertManager(contextP);
     PalmTlsTrustClock clock;
     if (parsedTrust.anchorsP && parsedTrust.size == size &&
-        MemCmp(parsedTrust.bytesP, bytesP, size) == 0) {
+        parsedTrust.ownedP == ownedP) {
         PalmTlsTrustProfileEnter(palmTlsTrustCache);
         WolfPalmTrustClockBegin(&clock);
         int valid = PalmTlsWolfCheckAnchorDates(parsedTrust.datesP);
@@ -764,24 +825,20 @@ static int LoadParsedTrust(WOLFSSL_CTX *contextP, const UInt8 *bytesP,
     FreeParsedTrust();
     void *datesP = NULL;
     WolfPalmTrustClockBegin(&clock);
-    int ret = PalmTlsWolfLoadAnchorDates(contextP, bytesP, size, format, &datesP);
+    int ret = PalmTlsWolfLoadAnchorDates(contextP, ownedP->data, size, format, &datesP);
     WolfPalmTrustClockEnd();
     if (ret != WOLFSSL_SUCCESS || !datesP)
         return ret;
 
     WOLFSSL_CERT_MANAGER *anchorsP = wolfSSL_CertManagerNew();
-    void *ownedP = WolfPalmMalloc(size);
-    if (anchorsP && ownedP && PalmTlsWolfCloneAnchors(anchorsP, destP) == WOLFSSL_SUCCESS) {
-        MemMove(ownedP, bytesP, size);
+    if (anchorsP && PalmTlsWolfCloneAnchors(anchorsP, destP) == WOLFSSL_SUCCESS) {
         parsedTrust.anchorsP = anchorsP;
         parsedTrust.datesP = datesP;
-        parsedTrust.bytesP = ownedP;
+        parsedTrust.ownedP = RetainTrust(ownedP);
         parsedTrust.size = size;
     } else {
         wolfSSL_CertManagerFree(anchorsP);
         PalmTlsWolfFreeAnchorDates(datesP);
-        if (ownedP)
-            MemPtrFree(ownedP);
     }
     return ret;
 }
@@ -859,19 +916,25 @@ static int ConfigureContext(const PalmTlsEngineParams *paramsP)
     }
 #endif
     if (length) {
+#ifdef PALM_WOLFSSL_PARSED_CA_CACHE
+        controlP->contextTrustP = AcquireTrust(paramsP, length);
+        if (controlP->contextTrustP) controlP->contextTrustLength = length;
+        else ret = MEMORY_E;
+#else
         controlP->contextTrustP = WolfPalmMalloc(length);
         if (!controlP->contextTrustP) ret = MEMORY_E;
         else {
             MemMove(controlP->contextTrustP, paramsP->trustedPeerP, length);
             controlP->contextTrustLength = length;
         }
+#endif
     }
     if (ret == WOLFSSL_SUCCESS && paramsP->verifyMode != palmTlsVerifyNone) {
         int format = paramsP->trustedPeerP[0] == 0x30 ?
             WOLFSSL_FILETYPE_ASN1 : WOLFSSL_FILETYPE_PEM;
         if (paramsP->verifyMode == palmTlsVerifyExactPeer)
             ret = wolfSSL_CTX_trust_peer_buffer(contextP,
-                controlP->contextTrustP, length, format);
+                TrustData(controlP->contextTrustP), length, format);
         else {
 #ifdef PALM_WOLFSSL_PARSED_CA_CACHE
             ret = LoadParsedTrust(contextP, controlP->contextTrustP, length, format);
@@ -1116,8 +1179,7 @@ static void OpenSession(const PalmTlsEngineParams *paramsP,
     }
     if (controlP->resumeSessionP &&
         (StrCompare(controlP->resumeHostname, paramsP->hostnameP) != 0 ||
-         !SameTrust(controlP->resumeVerifyMode, controlP->resumeTrustLength,
-                    controlP->resumeTrustP, paramsP))) FreeResume(controlP);
+         !SameResumeTrust(controlP, paramsP))) FreeResume(controlP);
     controlP->allowResume =
         (paramsP->options & PALM_TLS_SESSION_ALLOW_RESUME) != 0;
     if (controlP->allowResume) {

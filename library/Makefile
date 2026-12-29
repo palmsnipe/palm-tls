@@ -350,6 +350,7 @@ test: profiles $(ARMLET_HOST_TEST) $(ARMLET_ORACLE)
 	python3 tests/hkdf_bridge_test.py
 	python3 tests/cert_hash_bridge_test.py
 	python3 tests/rsa_public_bridge_test.py
+	python3 tests/trust_snapshot_test.py
 	python3 tests/public_ca_pem_test.py
 	python3 tests/asn_length_test.py
 	python3 tests/loader_relocation_test.py

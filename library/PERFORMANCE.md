@@ -1,5 +1,19 @@
 # PalmTLS performance review
 
+## OS 5 architecture measurements after `50b0b0c`
+
+On the Palm TX model, cold TLS 1.3 engine relocation took six native
+calls, down from 26. A dedicated ARM TLS 1.3 client took three network
+calls for a full handshake against the local test server, down from
+14. An eight-root context, ticket and parsed cache sharing a 4,560-byte
+trust bundle saved 9,116 bytes of retained payload. Receive buffering
+uses up to 2,056 extra bytes per opening session.
+
+The five paired rounds covered 600 TLS 1.3 opens. The mean changes
+were smaller than one 10 ms guest clock tick. The timing evidence
+does not establish a reliable speedup on a physical PXA270.
+[Per-round results, controls and reproduction](bench/baselines/pxa270-architecture-50b0b0c/)
+
 ## Five further ARM optimizations on the PXA270 after `4008d68`
 
 The largest instruction saving was in date checks for 32 cached

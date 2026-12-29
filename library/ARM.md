@@ -385,6 +385,14 @@ template parser before any attribute is stored. Attribute errors
 reported by `GetRDN` propagate directly.
 [Distinguished names and full handshakes](bench/baselines/2026-12-14-arm-dn/)
 
+The dedicated ARM TLS 1.3 engine can share one immutable, library-owned
+copy of the input trust bytes between the parsed anchor cache, session
+contexts and their tickets. Each owner retains its own reference.
+The engine still compares the caller's bytes and verification mode
+on each open. Only a ticket pointing to the already matched snapshot
+can skip a second byte comparison. Each context has its own mutable
+certificate manager.
+
 The dedicated ARM TLS 1.3 engine checks explicit trust anchors against
 a single Palm UTC clock reading during each synchronous import. Command
 28 combines the command 25 template walk with a check of both dates in
@@ -483,6 +491,12 @@ blocks use word-wide XOR. Unaligned data and partial blocks use byte
 accesses. The single-call command supports up to 65,536 bytes apiece of
 data and AAD. Larger public API inputs use wolfSSL's software path.
 [Single-call measurements](bench/baselines/2026-12-03-arm-aes-record) · [Per-key reuse on PXA255 and PXA270](bench/baselines/2026-12-03-arm-aes-cache)
+
+For unpinned connections the dedicated ARM TLS 1.3 engine reads up to
+2 KiB per NetLib receive during the handshake. It keeps any trailing
+records in the session's receive buffer until drained. Allocation
+failure leaves direct reads enabled. The buffer is released after
+the handshake once empty, or on cancellation, error or close.
 
 Protocol control, certificate policy, memory management and NetLib
 callbacks run through PACE. The ARMlet assists with the certificate
